@@ -1,0 +1,2 @@
+Put your games' WAD files in this folder (doom.wad, doom2.wad, freedoom1.wad ...).
+Saved games and the settings are kept here too.

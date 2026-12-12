@@ -1,8 +1,40 @@
-# NEXTDoom: skeleton plan
+# NEXTDoom: plan
 
-Planning document, 12 Dec 2026. No source yet. Figures marked *measured* come from
-an existing core's build reports; everything else is an estimate.
+Written 12 Dec 2026 before any source; "As built" was added the same day with the
+skeleton. Where the two differ, "As built" is right.
 
+## As built (v0.1 skeleton)
+
+- **Clocks:** control CPU and sound 48 MHz, game CPU and SRAM 96 MHz, in phase.
+- **Game CPU:** VexRiscv "Full" (RV32IM, 4 KB + 4 KB caches), ready-made Verilog.
+- **SRAM (next/sram_arb.v):** NEXTOric's pin timing, but no fixed slots (agreed with
+  Tyke). Whole cache lines; the control CPU goes first, then data, then code.
+- **The contract** is next/game_sys.v's header (CONTRACT 1), with its C side in
+  game/lib/ngame.h and the file requests in game/lib/service.h.
+- **Music is OPL2, not OPL3.** jtopl has no OPL3 in it. Doom's music plays on an OPL2 as
+  it did on an AdLib or a Sound Blaster: 9 voices, mono. The interface already
+  has the OPL3's second bank, so an OPL3 can go in later without changing the games.
+- **The control CPU sees the SRAM** at 0x2000_0000, so FatFs reads files straight into it.
+- **Pause:** the menu stops the game's clocks and sound; games need not know.
+
+Simulations (sim/): fwsim.py (the firmware with a card, pads and keys), tb_game.v (the
+game CPU and SRAM pins), tb_video.v, tb_sound.v, tb_core.v (from power-on to a
+running program).
+
+### Size estimate (20,800 LUTs, 50 block RAMs)
+
+| Part | LUTs | Block RAM | From |
+|---|---|---|---|
+| Control CPU and SoC | 2,000 | 13 | NEXTOric's, 1,911 measured |
+| Video, OSD, HDMI | 2,100 | 18 | NEXTOric's, 2,056 measured |
+| VexRiscv | 2,000 to 3,000 | 5 | estimate |
+| OPL2 | 1,000 to 1,700 | 1 | estimate; the Mega CD's jt12, a bigger chip, 1,727 measured |
+| SRAM arbiter, registers, queues | 700 to 1,000 | 1 | estimate |
+| Mixer, filters, DACs, pads, keyboard | 400 | 0 | estimate |
+| **Total** | **8,200 to 10,200 (39 to 49%)** | **about 38** | |
+
+The risk is speed rather than size: VexRiscv and the SRAM arbiter at 96 MHz. The first
+build's timing report decides it.
 ## Target for v0.1
 
 Doom (shareware, Doom, Ultimate Doom or Freedoom WAD) playable from the SD card,

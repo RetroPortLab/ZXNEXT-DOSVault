@@ -2,7 +2,8 @@
 """Builds the control CPU's firmware (RV32IMC, PicoRV32) into fw/hex/fw_?.hex,
 the 13 block RAMs of 1K x 32 that Vivado reads.
 
-    python build.py [--uart]        (--uart: debug text on joystick pin 7)
+    python build.py [--uart | --sim]     (--uart: debug text on joystick pin 7;
+        --sim: for sim/tb_core.v, into fw/build/simhex)
 
 Needs the RISC-V GCC that comes with Vivado 2026.2, or RISCV_PREFIX set to
 another (".../riscv64-unknown-elf-").
@@ -26,12 +27,13 @@ def tool(name, *a, out=False):
 
 
 b = os.path.join(HERE, 'build'); os.makedirs(b, exist_ok=True)
-h = os.path.join(HERE, 'hex'); os.makedirs(h, exist_ok=True)
+SIM = '--sim' in sys.argv
+h = os.path.join(HERE, 'build', 'simhex') if SIM else os.path.join(HERE, 'hex'); os.makedirs(h, exist_ok=True)
 objs = []
 inc = ['-I' + HERE, '-I' + os.path.join(HERE, 'fatfs')]
 for s in ['start.S'] + SRCS:
     o = os.path.join(b, 'start.o' if s == 'start.S' else os.path.basename(s) + '.o')
-    tool('gcc', *ARCH, *CFLAGS, *(['-DUART_DEBUG'] if '--uart' in sys.argv else []), *inc, '-c', os.path.join(HERE, s), '-o', o)
+    tool('gcc', *ARCH, *CFLAGS, *(['-DUART_DEBUG'] if '--uart' in sys.argv else []), *(['-DSIM'] if SIM else []), *inc, '-c', os.path.join(HERE, s), '-o', o)
     objs.append(o)
 libgcc = tool('gcc', '-march=rv32imc', '-mabi=ilp32', '-print-libgcc-file-name', out=True).strip()
 elf = os.path.join(b, 'fw.elf')

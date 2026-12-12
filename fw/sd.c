@@ -52,8 +52,13 @@ static int sd_init(int c)
 	use(c);
 	ok_[c] = 0;
 	spi_ctrl_div = 59;                 // 48 MHz / 120 = 400 kHz
+#ifdef SIM
+	spi_ctrl_div = 1;
+#endif
 	cs(0);
+#ifndef SIM
 	delay_ms(10);                      // some cards want time after power-up / a mode change
+#endif
 	for (int i = 0; i < 20; i++) xfer(0xFF);
 	cs(1);
 	uint8_t r = 0xFF;
@@ -156,6 +161,9 @@ static int sd_write(uint32_t lba, const uint8_t *buf)
 DSTATUS disk_status(BYTE pdrv)     { return pdrv < 2 && ok_[pdrv] ? 0 : STA_NOINIT; }
 DSTATUS disk_initialize(BYTE pdrv)
 {
+#ifdef SIM
+	if (pdrv) return STA_NOINIT;          // (one card)
+#endif
 	int r = pdrv < 2 && sd_init(pdrv);
 	return r ? 0 : STA_NOINIT;
 }

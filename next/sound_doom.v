@@ -39,11 +39,16 @@ module sound_doom
 
 // ------------------------------------------------------------------ the OPL2
 // 3.579545 MHz from 48 MHz: 4887 / 65536
+// (its reset lasts 300 of its clocks: its 18 operators go round one at a time,
+// and each must see it, also while the menu holds everything else still)
+reg [11:0] opl_rst = 12'hFFF;
+always @(posedge clk) if (reset) opl_rst <= 12'hFFF; else if (opl_rst != 0) opl_rst <= opl_rst - 1'd1;
+
 reg [15:0] fr = 0;
 reg        cen = 0;
 always @(posedge clk) begin
 	{cen, fr} <= {1'b0, fr} + 17'd4887;
-	if (pause) cen <= 0;
+	if (pause && opl_rst == 0) cen <= 0;
 end
 
 reg [10:0] w_t = 0;                  // 25 us = 1200 clocks
@@ -58,15 +63,13 @@ always @(posedge clk) begin
 		if (w_t == 11'd1000) begin o_a <= 1; o_d <= opl_wr_d[7:0];  o_wr <= 1; end
 		if (w_t == 11'd900)  opl_wr_take <= 1;
 	end
-	else if (opl_wr_v && !pause) begin
+	else if (opl_wr_v && !pause && opl_rst == 0) begin
 		if (opl_wr_d[16]) begin opl_wr_take <= 1; w_t <= 11'd4; end
 		else w_t <= 11'd1200;
 	end
 	if (reset) begin w_t <= 0; opl_wr_take <= 0; end
 end
 
-reg [7:0] opl_rst = 8'hFF;           // long enough for six of its clocks
-always @(posedge clk) if (reset) opl_rst <= 8'hFF; else if (opl_rst != 0) opl_rst <= opl_rst - 1'd1;
 
 wire signed [15:0] opl_snd;
 jtopl2 opl

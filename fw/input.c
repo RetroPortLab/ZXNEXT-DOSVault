@@ -442,8 +442,10 @@ void input_init(void)
 	memset(memb_sent, 0, sizeof(memb_sent));
 	memset(key_hold, 0, sizeof(key_hold));
 	memb_prev[0] = memb_prev[1] = 0;
+#ifndef SIM
 	ps2_probe(0);
 	ps2_probe(1);
+#endif
 }
 
 void input_poll(void)
