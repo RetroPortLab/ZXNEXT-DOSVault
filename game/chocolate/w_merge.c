@@ -48,6 +48,7 @@ typedef struct
     char sprname[4];
     char frame;
     lumpinfo_t *angle_lumps[8];
+    int next;                   // NEXTDoom: the next one of its chain, or -1
 } sprite_frame_t;
 
 static searchlist_t iwad;
@@ -62,6 +63,8 @@ static searchlist_t pwad_flats;
 static sprite_frame_t *sprite_frames;
 static int num_sprite_frames;
 static int sprite_frames_alloced;
+// NEXTDoom: found by chains (a WAD has thousands; searching them all took seconds)
+static int sprite_chain[256];
 
 // Search in a list to find a lump with a particular name
 // Linear search (slow!)
@@ -150,6 +153,7 @@ static void InitSpriteList(void)
     }
 
     num_sprite_frames = 0;
+    memset(sprite_chain, -1, sizeof(sprite_chain));
 }
 
 static boolean ValidSpriteLumpName(char *name)
@@ -186,7 +190,9 @@ static sprite_frame_t *FindSpriteFrame(char *name, int frame)
 
     // Search the list and try to find the frame
 
-    for (i=0; i<num_sprite_frames; ++i)
+    int chain = ((name[0] & 31) * 7 + (name[1] & 31) * 13 + (name[2] & 31) * 29 + (name[3] & 31) * 3 + frame * 5) & 255;
+
+    for (i = sprite_chain[chain]; i >= 0; i = sprite_frames[i].next)
     {
         sprite_frame_t *cur = &sprite_frames[i];
 
@@ -221,6 +227,9 @@ static sprite_frame_t *FindSpriteFrame(char *name, int frame)
 
     for (i=0; i<8; ++i)
         result->angle_lumps[i] = NULL;
+
+    result->next = sprite_chain[chain];
+    sprite_chain[chain] = num_sprite_frames;
 
     ++num_sprite_frames;
 
@@ -597,6 +606,9 @@ void W_MergeFile(const char *filename)
     // Perform the merge
 
     DoMerge();
+
+    Z_Free(sprite_frames);      // NEXTDoom: the game needs the memory
+    sprite_frames = NULL;
 }
 
 // Replace lumps in the given list with lumps from the PWAD

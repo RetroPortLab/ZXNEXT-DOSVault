@@ -458,7 +458,7 @@ void R_DrawViewBorder(void)
             dest += (SCREENWIDTH & 63);
         }
     }
-    for (x = viewwindowx; x < viewwindowx + viewwidth; x += 16)
+    for (x = viewwindowx; x < viewwindowx + scaledviewwidth /* NEXTDoom */; x += 16)
     {
         V_DrawPatch(x, viewwindowy - 4,
                     W_CacheLumpName(DEH_String("bordt"), PU_CACHE));
@@ -469,14 +469,14 @@ void R_DrawViewBorder(void)
     {
         V_DrawPatch(viewwindowx - 4, y,
                     W_CacheLumpName(DEH_String("bordl"), PU_CACHE));
-        V_DrawPatch(viewwindowx + viewwidth, y,
+        V_DrawPatch(viewwindowx + scaledviewwidth /* NEXTDoom */, y,
                     W_CacheLumpName(DEH_String("bordr"), PU_CACHE));
     }
     V_DrawPatch(viewwindowx - 4, viewwindowy - 4,
                 W_CacheLumpName(DEH_String("bordtl"), PU_CACHE));
-    V_DrawPatch(viewwindowx + viewwidth, viewwindowy - 4,
+    V_DrawPatch(viewwindowx + scaledviewwidth /* NEXTDoom */, viewwindowy - 4,
                 W_CacheLumpName(DEH_String("bordtr"), PU_CACHE));
-    V_DrawPatch(viewwindowx + viewwidth, viewwindowy + viewheight,
+    V_DrawPatch(viewwindowx + scaledviewwidth /* NEXTDoom */, viewwindowy + viewheight,
                 W_CacheLumpName(DEH_String("bordbr"), PU_CACHE));
     V_DrawPatch(viewwindowx - 4, viewwindowy + viewheight,
                 W_CacheLumpName(DEH_String("bordbl"), PU_CACHE));
@@ -526,23 +526,23 @@ void R_DrawTopBorder(void)
     }
     if (viewwindowy < 25)
     {
-        for (x = viewwindowx; x < viewwindowx + viewwidth; x += 16)
+        for (x = viewwindowx; x < viewwindowx + scaledviewwidth /* NEXTDoom */; x += 16)
         {
             V_DrawPatch(x, viewwindowy - 4,
                         W_CacheLumpName(DEH_String("bordt"), PU_CACHE));
         }
         V_DrawPatch(viewwindowx - 4, viewwindowy,
                     W_CacheLumpName(DEH_String("bordl"), PU_CACHE));
-        V_DrawPatch(viewwindowx + viewwidth, viewwindowy,
+        V_DrawPatch(viewwindowx + scaledviewwidth /* NEXTDoom */, viewwindowy,
                     W_CacheLumpName(DEH_String("bordr"), PU_CACHE));
         V_DrawPatch(viewwindowx - 4, viewwindowy + 16,
                     W_CacheLumpName(DEH_String("bordl"), PU_CACHE));
-        V_DrawPatch(viewwindowx + viewwidth, viewwindowy + 16,
+        V_DrawPatch(viewwindowx + scaledviewwidth /* NEXTDoom */, viewwindowy + 16,
                     W_CacheLumpName(DEH_String("bordr"), PU_CACHE));
 
         V_DrawPatch(viewwindowx - 4, viewwindowy - 4,
                     W_CacheLumpName(DEH_String("bordtl"), PU_CACHE));
-        V_DrawPatch(viewwindowx + viewwidth, viewwindowy - 4,
+        V_DrawPatch(viewwindowx + scaledviewwidth /* NEXTDoom */, viewwindowy - 4,
                     W_CacheLumpName(DEH_String("bordtr"), PU_CACHE));
     }
 }

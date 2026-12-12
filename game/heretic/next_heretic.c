@@ -22,8 +22,9 @@ void port_keys(void)
 }
 
 // with Strafe held the weapon buttons choose an item, and Use uses it
-int port_strafe_key(int k)
+int port_game_key(int k, int strafe)
 {
+    if (!strafe) return k;
     switch (k)
     {
         case '[': return key_invleft;

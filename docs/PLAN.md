@@ -3,6 +3,19 @@
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## Hexen as built (v0.5)
+
+- `game/chocolate/hexen`: changed only where marked NEXTDoom, the same changes as Heretic's
+  (drawing loops, low detail, no whole pictures read for their sizes, the line and texture
+  name tables). `game/port/hexen_none.c` stands for the 640 x 480 start-up picture and the CD.
+- `[` (the pads' "weapon before") jumps, as there are four weapons at most.
+- The log says how much memory each level leaves ("map 1: 1647 KB of memory free", the
+  graphics it may throw away included). On the nine stand-in levels: 931 to 1763 KB.
+- Simulated with made-up data only (Freedoom's levels put into Hexen's format, with small
+  scripts), not with Hexen's own: start, three classes, jumping, items, saving and loading,
+  going between levels and back, the ending, a Deathkings-shaped add-on, low detail, sizes.
+  16 to 35 pictures a second. Not tried: moving walls (polyobjects), real scripts.
+
 ## The music chip (v0.4)
 
 Our copy of jtopl was compared with Nuked OPL3 (Chocolate Doom's `opl/opl3.c`), one

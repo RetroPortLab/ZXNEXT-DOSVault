@@ -83,7 +83,7 @@ static void key_event(int code, boolean down)
     }
 
     if (k == key_strafe) strafe = down;
-    if (down) sent[k] = strafe && port_in_level() && !port_in_menu() && !port_typing() ? port_strafe_key(k) : k;
+    if (down) sent[k] = port_in_level() && !port_in_menu() && !port_typing() ? port_game_key(k, strafe) : k;
     if (sent[k]) k = sent[k];            // (the same key goes up as went down)
 
     // W A S D walk as well as the arrows, and E opens
