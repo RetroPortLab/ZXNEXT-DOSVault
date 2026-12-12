@@ -3,6 +3,21 @@
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## Doom as built (v0.2)
+
+- `game/chocolate`: Chocolate Doom, changed only where marked NEXTDoom (column, span,
+  wall and post loops, FixedMul/FixedDiv, texture lists read without the whole patches).
+  `game/port`: the Next's side of it. `game/doom`: the header, and what is Doom's own.
+- One pool of memory: malloc is Doom's zone, 3.1 MB. Every Freedoom level fits, the
+  largest with about 0.5 MB left for graphics.
+- Music: MUS and MIDI are read from the lump as they play (`midi_stream.c`), in the 140 Hz
+  timer interrupt. Effects: 16 channels at 11 kHz in the sample queue's interrupt.
+- The C library with Vivado's GCC reads words at any address; the CPU can't.
+  `game/lib/string.c` replaces those functions.
+- `sim/ngemu.c` runs a game on the PC with the CPU's time estimated; `game/simtest` on
+  `sim/tb_game.v` gave the same sums, and times about 8% longer. Freedoom's demo: 25 fps.
+- To go faster: a second-level cache in the free block RAM (a miss costs 38 clocks).
+
 ## As built (v0.1 skeleton)
 
 - **Clocks:** control CPU and sound 48 MHz, game CPU and SRAM 96 MHz, in phase.
@@ -144,7 +159,7 @@ LUTs and z386's at 19,303 to 21,964 (*measured*, Ideas folder).
    screen, no sound.
 5. Pads, keyboard, mouse.
 6. OPL music, then the sound effect mixer.
-7. Save games, menu options, core.nxi, README, build_all_0.1.bat, release zip.
+7. Save games, menu options, core.nxi, README, build_all_<version>.bat, release zip.
 
 ## To check
 

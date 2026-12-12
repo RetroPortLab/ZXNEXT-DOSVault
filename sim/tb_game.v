@@ -80,10 +80,12 @@ integer fsize = 0, n, k;
 reg [31:0] op, at, adr, cnt, w;
 reg [8*40-1:0] txt;
 reg done = 0;
+reg [8*60-1:0] prog;                    // +prog=simtest_sim.hex: another program
 task gettext(input [21:0] ad); begin txt = 0; k = 0; while (k < 40 && byte_at(ad + k) != 0) begin txt = {txt[8*39-1:0], byte_at(ad + k)}; k = k + 1; end end endtask
 
 initial begin
-	$readmemh("hwtest_sim.hex", mem);
+	if (!$value$plusargs("prog=%s", prog)) prog = "hwtest_sim.hex";
+	$readmemh(prog, mem);
 	repeat (40) @(posedge clk_sys);
 	// the host port alone
 	hwr(22'h3F0000, 32'h12345678, 4'hF); hwr(22'h3F0000, 32'hAAAABBAA, 4'h2); hrd(22'h3F0000, w);

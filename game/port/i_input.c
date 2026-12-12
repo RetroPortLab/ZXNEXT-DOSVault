@@ -92,7 +92,11 @@ static void key_event(int code, boolean down)
     if (!down) w = walking[k];
     walking[k] = down ? w : 0;
     post_key(k, down);
-    if (w) post_key(w, down);
+    if (w)
+    {
+        event_t e = { down ? ev_keydown : ev_keyup, w };    // (data2 0: not typed)
+        D_PostEvent(&e);
+    }
 }
 
 static int accelerate(int v)

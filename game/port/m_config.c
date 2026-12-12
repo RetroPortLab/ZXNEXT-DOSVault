@@ -48,10 +48,24 @@ void M_SetConfigFilenames(const char *main_config, const char *extra)
     M_snprintf(path, sizeof(path), "%s/%s", d ? d : "", extra);
 }
 
+void M_SaveDefaults(void);
+// a number that changes with any of the settings
+static uint32_t vars_sum(void)
+{
+    uint32_t h = 1;
+    for (int i = 0; i < vars_n; i++) h = h * 31 + (vars[i].type == 'i' ? *(uint32_t *) vars[i].at : 0);
+    return h;
+}
+static uint32_t saved_sum;
+// (the player may leave by the NEXTDoom menu, which the game doesn't see, so
+// the settings are saved as the game's own menu closes)
+void port_save_settings(void) { if (vars_sum() != saved_sum) M_SaveDefaults(); }
+
 void M_LoadDefaults(void)
 {
     FILE *f = fopen(path, "r");
     char line[128];
+    saved_sum = vars_sum();
     if (!f) return;
     while (fgets(line, sizeof(line), f))
     {
@@ -65,12 +79,14 @@ void M_LoadDefaults(void)
         M_SetVariable(line, v);
     }
     fclose(f);
+    saved_sum = vars_sum();
 }
 
 void M_SaveDefaults(void)
 {
     FILE *f = path[0] ? fopen(path, "w") : NULL;
     if (!f) return;
+    saved_sum = vars_sum();
     for (int i = 0; i < vars_n; i++)
         if (vars[i].type == 'i') fprintf(f, "%-30s %d\n", vars[i].name, *(int *) vars[i].at);
         else fprintf(f, "%-30s \"%s\"\n", vars[i].name, *(char **) vars[i].at ? *(char **) vars[i].at : "");

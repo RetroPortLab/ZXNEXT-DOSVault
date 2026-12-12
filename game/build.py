@@ -80,5 +80,6 @@ def build(name, sim):
 
 if __name__ == '__main__':
     a = [x for x in sys.argv[1:] if not x.startswith('--')]
-    for n in a or [os.path.basename(os.path.dirname(h)) for h in sorted(glob.glob(os.path.join(HERE, '*', 'header.inc')))]:
+    for n in a or [os.path.basename(os.path.dirname(h)) for h in sorted(glob.glob(os.path.join(HERE, '*', 'header.inc')))
+             if '--sim' in sys.argv or 'simtest' not in h]:
         build(n, '--sim' in sys.argv)

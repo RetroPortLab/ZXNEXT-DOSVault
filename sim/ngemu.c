@@ -7,7 +7,8 @@
 // folder stands for the card's /doom; out is where pictures (raw: 64000
 // colour numbers and 768 palette bytes), opl.txt and pcm.raw go.
 // script lines: "ms key code" (a tap), "ms down code", "ms up code",
-// "ms mouse dx dy buttons", "ms shot name", "ms settings value"
+// "ms mouse dx dy buttons", "ms shot name", "ms settings value",
+// "ms poke address word"
 //
 //   gcc -O2 -o ngemu.exe ngemu.c
 // GPL-2.0 or later
@@ -76,6 +77,7 @@ static void script(const char *f)
 		if (!strcmp(w, "up")) add(ms, 0, 1u << 30 | code, 0);
 		if (!strcmp(w, "mouse")) add(ms, 0, 2u << 30 | (uint32_t)c << 24 | (uint32_t)(atoi(a) & 0xFFF) << 12 | (b & 0xFFF), 0);
 		if (!strcmp(w, "shot")) add(ms, 1, 0, a);
+		if (!strcmp(w, "poke")) { add(ms, 3, strtoul(a, 0, 16), 0); for (int i = 0; i < sc_n; i++) if (sc[i].kind == 3 && sc[i].ms == ms) sprintf(sc[i].shot, "%d", b); }
 		if (!strcmp(w, "settings")) add(ms, 2, strtoul(a, 0, 16), 0);
 	}
 	fclose(s);
@@ -136,7 +138,7 @@ static void request(uint32_t a)
 // ------------------------------------------------------------ the caches (direct mapped, 4 KB, 32-byte lines)
 static uint32_t itag[128], dtag[128];
 static uint64_t imiss, dmiss, stores, loads;
-#define LINE_COST 40
+#define LINE_COST 38       // (measured: game/simtest on sim/tb_game.v)
 
 // ------------------------------------------------------------ registers
 static uint64_t frames_done, shown_at, slowest;
@@ -200,7 +202,11 @@ static inline void store(uint32_t a, uint32_t v, int n)
 {
 	stores++;
 	if (a >> 28 >= 9) { io_wr(a, v, n); return; }
-	clk += n == 4 ? 5 : 3;
+	{	// the SRAM takes a write while the CPU goes on, unless the next comes too soon
+		static uint64_t busy;
+		if (busy > clk) clk = busy;
+		busy = clk + (n == 4 ? 4 : 2);
+	}
 	memcpy(ram + (a & (MEM - 1)), &v, n);
 }
 
@@ -228,6 +234,7 @@ static uint32_t prof[MEM >> 4], prof_i[MEM >> 4]; static int profiling; static u
 static void run(void)
 {
 	uint64_t check = 0;
+	uint32_t ld = 0;
 	while (!stop) {
 		if (clk >= check) {
 			check = clk + 2000;
@@ -235,6 +242,7 @@ static void run(void)
 				sc_t *s = &sc[sc_i++];
 				if (s->kind == 0) { if (ev_w - ev_r < 63) evq[ev_w++ & 63] = s->ev; }
 				else if (s->kind == 1) shot(s->shot);
+				else if (s->kind == 3) { w32(s->ev, atoi(s->shot)); memset(dtag, 0xFF, sizeof(dtag)); }
 				else settings = s->ev;
 			}
 			if (tm_per && clk >= tm_next) { tm_irq = 1; tm_next += (uint64_t)tm_per * MHZ; }
@@ -254,6 +262,7 @@ static void run(void)
 		int32_t ii = (int32_t)in >> 20;
 		int wr = 1;
 		clk++; icount++;
+		if (ld) { if ((in >> 15 & 31) == ld || (in >> 20 & 31) == ld) clk += 2; ld = 0; }    // (a load just before)
 		switch (in & 127) {
 		case 0x37: r = in & 0xFFFFF000; break;
 		case 0x17: r = pc + (in & 0xFFFFF000); break;
@@ -264,7 +273,7 @@ static void run(void)
 			switch (f3) { case 0: t = a == b; break; case 1: t = a != b; break; case 4: t = (int32_t)a < (int32_t)b; break; case 5: t = (int32_t)a >= (int32_t)b; break; case 6: t = a < b; break; case 7: t = a >= b; break; }
 			int back = in >> 31;
 			if (t) npc = pc + ((int32_t)(in & 0x80000000) >> 19 | (in << 4 & 0x800) | (in >> 20 & 0x7E0) | (in >> 7 & 0x1E));
-			if (t != back) clk += 3;
+			if (t != back) clk += 6;
 		} break;
 		case 0x03: {
 			uint32_t ad = a + ii, v;
@@ -272,7 +281,7 @@ static void run(void)
 			if (ad >> 28 < 8 && ad >= MEM) { trap(5, ad); continue; }
 			v = load(ad, 0);
 			r = f3 == 0 ? (uint32_t)(int8_t)v : f3 == 1 ? (uint32_t)(int16_t)v : f3 == 4 ? (uint8_t)v : f3 == 5 ? (uint16_t)v : v;
-			clk += 1;
+			ld = rd;
 		} break;
 		case 0x23: {
 			uint32_t ad = a + (((int32_t)in >> 25) << 5 | (in >> 7 & 31));
@@ -352,6 +361,7 @@ int main(int argc, char **argv)
 	run();
 	shot("last");
 	if (zone) zone_report(zone);
+	{ uint32_t i = MEM - 65536; while (i < MEM && ram[i] == 0xA5) i++; printf("stack: %u bytes of 65536\n", MEM - i); }
 	if (fopl) fclose(fopl);
 	if (fpcm) fclose(fpcm);
 	printf("\nended at %.3f s: %s\n", us_now() / 1e6, why);

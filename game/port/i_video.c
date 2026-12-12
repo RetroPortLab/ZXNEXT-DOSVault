@@ -67,7 +67,11 @@ void I_BeginRead(void) {}
 void I_StartFrame(void)
 {
     static uint32_t before;
+    static int menu;
     uint32_t s = NG_SETTINGS;
+    int m = port_in_menu();
+    if (menu && !m) port_save_settings();
+    menu = m;
     if (s != before) { port_settings(s, before); before = s; }
 }
 

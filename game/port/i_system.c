@@ -12,6 +12,7 @@
 #include "i_endoom.h"
 #include "i_joystick.h"
 #include "m_argv.h"
+#include "m_controls.h"
 #include "m_misc.h"
 #include "z_zone.h"
 #include "ngame.h"
@@ -187,6 +188,8 @@ int main(int argc, char **argv)
     }
     args[n++] = "-dehlump";
     for (int i = 0; (a = ng_arg("arg", i)) && n < 32; i++) args[n++] = (char *) a;      // (for tests)
+    key_prevweapon = '[';        // (what the pads' weapon buttons send)
+    key_nextweapon = ']';
     myargc = n;
     myargv = args;
     D_DoomMain();
