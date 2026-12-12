@@ -3,6 +3,23 @@
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## The sound at 48 kHz (v0.7)
+
+Tyke found v0.4's sound scratchy. The music chip runs at 49.7 kHz and the games' samples at
+11 kHz; HDMI took whichever sample had arrived last. `next/resample.v` now works each output
+sample out with a 16-tap filter (`next/resample.hex`, made by `tools/resample_rom.py`).
+Measured on Freedoom's music (simulated chip) and effects, against the exact wave:
+
+| Band | Sound | Added before | Added now |
+|---|---|---|---|
+| Music, 1 to 3 kHz | 102 dB | 81 dB | 41 dB |
+| Music, 3 to 6 kHz | 95 dB | 83 dB | 41 dB |
+| Effects, 1 to 4 kHz | 120 dB | 101 dB | 70 dB |
+| Effects, 6 to 10 kHz (nothing belongs there) | none | 110 dB | 66 dB |
+
+It takes about 560 LUTs and one DSP block (synthesised alone). No mix clipped in the demo.
+`sim/tb_sound.v`: compile with -d SIMULATION, and resample.hex in the folder it runs in.
+
 ## Strife as built (v0.6)
 
 Made from Chocolate Doom's src/strife with Doom's drawing changes merged in. Tested only in

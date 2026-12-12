@@ -1,8 +1,11 @@
-# ZXNEXT-Doom v0.6
+# ZXNEXT-Doom v0.7
 
 A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen and Strife.
 
 ## What's new
+
+**v0.7: cleaner sound**
+- The scratchy edge on the music and the sound effects is taken out, in every game.
 
 **v0.6: Strife**
 - **Strife runs**, from your own WAD files, with its conversations, spoken voices, music, sound effects and saved games. This is its first test version.

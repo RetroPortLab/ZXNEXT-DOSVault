@@ -75,6 +75,7 @@ end
 
 
 wire signed [15:0] opl_snd;
+wire               opl_smp;
 jtopl2 opl
 (
 	.rst   (opl_rst != 0),
@@ -87,37 +88,51 @@ jtopl2 opl
 	.dout  (opl_status),
 	.irq_n (),
 	.snd   (opl_snd),
-	.sample()
+	.sample(opl_smp)
 );
+// (its sample changes as this ends)
+reg  opl_smp_q = 0;
+always @(posedge clk) opl_smp_q <= opl_smp;
+wire opl_new = opl_smp_q & ~opl_smp;
 
 // ------------------------------------------------------------------ the samples
 reg [23:0] ph = 0;
 reg signed [15:0] s_l = 0, s_r = 0;
 reg        tick = 0;
+reg  [7:0] ph_q = 0;                 // (in step with the sample's arrival in resample.v)
+// nothing waits: down to silence without a click
+wire signed [15:0] n_l = pcm_v ? $signed(pcm_q[31:16]) : s_l - (s_l >>> 4);
+wire signed [15:0] n_r = pcm_v ? $signed(pcm_q[15:0])  : s_r - (s_r >>> 4);
 always @(posedge clk) begin
 	pcm_take <= 0;
 	if (!pause) {tick, ph} <= {1'b0, ph} + {1'b0, pcm_step}; else tick <= 0;
-	if (tick) begin
-		if (pcm_v) begin {s_l, s_r} <= pcm_q; pcm_take <= 1; end
-		else begin
-			// nothing waits: down to silence without a click
-			s_l <= s_l - (s_l >>> 4); s_r <= s_r - (s_r >>> 4);
-		end
-	end
+	ph_q <= ph[23:16];
+	if (tick) begin {s_l, s_r} <= {n_l, n_r}; pcm_take <= pcm_v; end
 	if (reset) begin s_l <= 0; s_r <= 0; pcm_take <= 0; end
 end
 
+// ------------------------------------------------------------------ both at 48 kHz
+reg  [9:0] div = 0;
+wire signed [17:0] r_m, r_l, r_r;
+resample rs
+(
+	.clk(clk), .go(div == 10'd0),
+	.m_stb(opl_new), .m_in(opl_snd),
+	.s_stb(tick), .s_l(n_l), .s_r(n_r), .s_ph(ph_q),
+	.o_m(r_m), .o_l(r_l), .o_r(r_r)
+);
+
 // ------------------------------------------------------------------ the mix
-reg signed [24:0] m = 0, e_l = 0, e_r = 0, mo = 0;
-reg signed [25:0] x_l = 0, x_r = 0;
+reg signed [26:0] m = 0, e_l = 0, e_r = 0, mo = 0;
+reg signed [27:0] x_l = 0, x_r = 0;
 reg signed [15:0] y_l = 0, y_r = 0;
-function signed [15:0] sat(input signed [25:0] v);     // v / 128, held within 16 bits
-	sat = (v[25:22] == 4'h0 || v[25:22] == 4'hF) ? v[22:7] : v[25] ? 16'sh8000 : 16'sh7FFF;
+function signed [15:0] sat(input signed [27:0] v);     // v / 128, held within 16 bits
+	sat = (v[27:22] == 6'h00 || v[27:22] == 6'h3F) ? v[22:7] : v[27] ? 16'sh8000 : 16'sh7FFF;
 endfunction
 always @(posedge clk) begin
-	m   <= opl_snd * $signed({1'b0, vol_music});
-	e_l <= s_l * $signed({1'b0, vol_sfx});
-	e_r <= s_r * $signed({1'b0, vol_sfx});
+	m   <= r_m * $signed({1'b0, vol_music});
+	e_l <= r_l * $signed({1'b0, vol_sfx});
+	e_r <= r_r * $signed({1'b0, vol_sfx});
 	mo  <= ($signed(e_l) + $signed(e_r)) >>> 1;
 	x_l <= m + (mono ? mo : e_l);
 	x_r <= m + (mono ? mo : e_r);
@@ -131,7 +146,6 @@ sigma_delta2 dac_l (.clk(clk), .din(pcm_l), .dout(audio_l));
 sigma_delta2 dac_r (.clk(clk), .din(pcm_r), .dout(audio_r));
 
 // a sample for HDMI at 48 kHz
-reg [9:0] div = 0;
 always @(posedge clk) begin
 	pcm_ce <= (div == 10'd999);
 	div    <= (div == 10'd999) ? 10'd0 : div + 1'd1;
