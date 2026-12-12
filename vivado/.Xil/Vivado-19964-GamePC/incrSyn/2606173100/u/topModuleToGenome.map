@@ -1,0 +1,3 @@
+hdmi_tx: hdmi_tx__GC0, packet_picker, 
+packet_picker: packet_picker__GB2, packet_picker__GB1, packet_picker__GB0, 
+doomnext_core: doomnext_core__GB1, doomnext_core__GB0, 

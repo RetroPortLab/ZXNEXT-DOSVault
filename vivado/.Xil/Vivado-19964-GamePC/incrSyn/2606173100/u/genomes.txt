@@ -1,0 +1,8 @@
+doomnext_core__GB0
+doomnext_core__GB1
+packet_picker__GB0
+packet_picker__GB1
+packet_picker__GB2
+hdmi_tx__GC0
+video_doom__GC0
+doomnext_top__GC0

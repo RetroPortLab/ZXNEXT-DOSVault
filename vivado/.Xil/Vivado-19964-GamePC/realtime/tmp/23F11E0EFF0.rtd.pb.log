@@ -1,0 +1,259 @@
+xilinx rtfpga
+rt::do_reinfer_area_combined 1
+INFO: [Synth 8-4471] merging register 'u_reg/u_slot_cnt/rst_l_reg' into 'u_div/rst_l_reg' [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/jtopl/jtopl_slot_cnt.v:56]
+DSP Report: Generating DSP u_comb/u_sum/phinc_mul, operation Mode is: A2*B.
+DSP Report: register phinc_II_reg is absorbed into DSP u_comb/u_sum/phinc_mul.
+DSP Report: operator u_comb/u_sum/phinc_mul is absorbed into DSP u_comb/u_sum/phinc_mul.
+DSP Report: Generating DSP op_vol_full, operation Mode is: A*B.
+DSP Report: operator op_vol_full is absorbed into DSP op_vol_full.
+DSP Report: Generating DSP d, operation Mode is: C-A:B.
+DSP Report: operator d is absorbed into DSP d.
+DSP Report: Generating DSP acc_reg, operation Mode is: (P+A*B)'.
+DSP Report: register acc_reg is absorbed into DSP acc_reg.
+DSP Report: operator acc0 is absorbed into DSP acc_reg.
+DSP Report: operator acc1 is absorbed into DSP acc_reg.
+DSP Report: Generating DSP d, operation Mode is: C-A:B.
+DSP Report: operator d is absorbed into DSP d.
+DSP Report: Generating DSP acc_reg, operation Mode is: (P+A*B)'.
+DSP Report: register acc_reg is absorbed into DSP acc_reg.
+DSP Report: operator acc0 is absorbed into DSP acc_reg.
+DSP Report: operator acc1 is absorbed into DSP acc_reg.
+DSP Report: Generating DSP e1_reg, operation Mode is: (PCIN+A:B)'.
+DSP Report: register e1_reg is absorbed into DSP e1_reg.
+DSP Report: operator e10 is absorbed into DSP e1_reg.
+DSP Report: Generating DSP v, operation Mode is: C+A:B.
+DSP Report: operator v is absorbed into DSP v.
+DSP Report: Generating DSP v, operation Mode is: PCIN+A:B+1.
+DSP Report: operator v is absorbed into DSP v.
+DSP Report: Generating DSP e1_reg, operation Mode is: (PCIN+A:B)'.
+DSP Report: register e1_reg is absorbed into DSP e1_reg.
+DSP Report: operator e10 is absorbed into DSP e1_reg.
+DSP Report: Generating DSP v, operation Mode is: C+A:B.
+DSP Report: operator v is absorbed into DSP v.
+DSP Report: Generating DSP v, operation Mode is: PCIN+A:B+1.
+DSP Report: operator v is absorbed into DSP v.
+INFO: [Synth 8-4471] merging register 'decode_to_execute_IS_RS1_SIGNED_reg' into 'decode_to_execute_IS_RS2_SIGNED_reg' [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:2497]
+WARNING: [Synth 8-3936] Found unconnected internal register 'memory_to_writeBack_MUL_HH_reg' and it is trimmed from '34' to '32' bits. [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:2502]
+WARNING: [Synth 8-3936] Found unconnected internal register 'execute_to_memory_MUL_HH_reg' and it is trimmed from '34' to '32' bits. [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:2446]
+DSP Report: Generating DSP memory_to_writeBack_MUL_HH_reg, operation Mode is: (A*B)'.
+DSP Report: register memory_to_writeBack_MUL_HH_reg is absorbed into DSP memory_to_writeBack_MUL_HH_reg.
+DSP Report: register execute_to_memory_MUL_HH_reg is absorbed into DSP memory_to_writeBack_MUL_HH_reg.
+DSP Report: operator execute_MUL_HH is absorbed into DSP memory_to_writeBack_MUL_HH_reg.
+DSP Report: Generating DSP execute_to_memory_MUL_LH_reg, operation Mode is: (A*B)'.
+DSP Report: register execute_to_memory_MUL_LH_reg is absorbed into DSP execute_to_memory_MUL_LH_reg.
+DSP Report: operator execute_MUL_LH is absorbed into DSP execute_to_memory_MUL_LH_reg.
+DSP Report: Generating DSP execute_to_memory_MUL_HL_reg, operation Mode is: (A*B)'.
+DSP Report: register execute_to_memory_MUL_HL_reg is absorbed into DSP execute_to_memory_MUL_HL_reg.
+DSP Report: operator execute_MUL_HL is absorbed into DSP execute_to_memory_MUL_HL_reg.
+DSP Report: Generating DSP execute_to_memory_MUL_LL_reg, operation Mode is: (A*B)'.
+DSP Report: register execute_to_memory_MUL_LL_reg is absorbed into DSP execute_to_memory_MUL_LL_reg.
+DSP Report: operator execute_MUL_LL is absorbed into DSP execute_to_memory_MUL_LL_reg.
+INFO: [Synth 8-4471] merging register 'sound/s_l_reg[15:0]' into 'sound/s_l_reg[15:0]' [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/next/sound_doom.v:98]
+INFO: [Synth 8-4471] merging register 'sound/s_r_reg[15:0]' into 'sound/s_r_reg[15:0]' [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/next/sound_doom.v:98]
+INFO: [Synth 8-4471] merging register 'sound/s_r_reg[15:0]' into 'sound/s_r_reg[15:0]' [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/next/sound_doom.v:98]
+INFO: [Synth 8-4471] merging register 'sound/m_reg[24:0]' into 'sound/m_reg[24:0]' [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/next/sound_doom.v:115]
+INFO: [Synth 8-4471] merging register 'sound/e_r_reg[24:0]' into 'sound/e_r_reg[24:0]' [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/next/sound_doom.v:117]
+DSP Report: Generating DSP sound/e_l_reg, operation Mode is: (A2*B)'.
+DSP Report: register sound/s_l_reg is absorbed into DSP sound/e_l_reg.
+DSP Report: register sound/e_l_reg is absorbed into DSP sound/e_l_reg.
+DSP Report: operator sound/e_l0 is absorbed into DSP sound/e_l_reg.
+DSP Report: Generating DSP sound/mo1, operation Mode is: PCIN+(A2*B)'.
+DSP Report: register sound/s_r_reg is absorbed into DSP sound/mo1.
+DSP Report: register sound/e_r_reg is absorbed into DSP sound/mo1.
+DSP Report: operator sound/mo1 is absorbed into DSP sound/mo1.
+DSP Report: operator sound/e_r0 is absorbed into DSP sound/mo1.
+DSP Report: Generating DSP sound/x_l_reg, operation Mode is: (C+(A*B)')'.
+DSP Report: register sound/x_l_reg is absorbed into DSP sound/x_l_reg.
+DSP Report: register sound/m_reg is absorbed into DSP sound/x_l_reg.
+DSP Report: operator sound/x_l0 is absorbed into DSP sound/x_l_reg.
+DSP Report: operator sound/m0 is absorbed into DSP sound/x_l_reg.
+DSP Report: Generating DSP sound/e_r_reg, operation Mode is: (A2*B)'.
+DSP Report: register sound/s_r_reg is absorbed into DSP sound/e_r_reg.
+DSP Report: register sound/e_r_reg is absorbed into DSP sound/e_r_reg.
+DSP Report: operator sound/e_r0 is absorbed into DSP sound/e_r_reg.
+DSP Report: Generating DSP sound/x_r_reg, operation Mode is: (C' or PCIN)+(A*B)'.
+DSP Report: register sound/mo_reg is absorbed into DSP sound/x_r_reg.
+DSP Report: register sound/x_r_reg is absorbed into DSP sound/x_r_reg.
+DSP Report: register sound/m_reg is absorbed into DSP sound/x_r_reg.
+DSP Report: operator sound/x_r0 is absorbed into DSP sound/x_r_reg.
+DSP Report: operator sound/m0 is absorbed into DSP sound/x_r_reg.
+WARNING: [Synth 8-7129] Port i_addr[2] in module sram_arb is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/next/sram_arb.v:22]
+WARNING: [Synth 8-7129] Port i_addr[1] in module sram_arb is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/next/sram_arb.v:22]
+WARNING: [Synth 8-7129] Port i_addr[0] in module sram_arb is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/next/sram_arb.v:22]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_exclusiveOk in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writesPending in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_execute_address[31] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_execute_address[30] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_execute_address[29] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_execute_address[28] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_execute_address[27] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_execute_address[26] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_execute_address[25] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_execute_address[24] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_execute_address[23] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_execute_address[22] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_execute_address[21] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_execute_address[20] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_execute_address[19] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_execute_address[18] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_execute_address[17] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_execute_address[16] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_execute_address[15] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_execute_address[14] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_execute_address[13] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_execute_address[12] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_execute_args_totalyConsistent in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_memory_address[31] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_memory_address[30] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_memory_address[29] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_memory_address[28] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_memory_address[27] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_memory_address[26] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_memory_address[25] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_memory_address[24] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_memory_address[23] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_memory_address[22] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_memory_address[21] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_memory_address[20] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_memory_address[19] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_memory_address[18] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_memory_address[17] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_memory_address[16] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_memory_address[15] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_memory_address[14] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_memory_address[13] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_memory_address[12] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_memory_mmuRsp_allowExecute in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_memory_mmuRsp_bypassTranslation in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_isFiring in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_isUser in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[31] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[30] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[29] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[28] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[27] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[26] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[25] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[24] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[23] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[22] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[21] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[20] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[19] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[18] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[17] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[16] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[15] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[14] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[13] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[12] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[11] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[10] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[9] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[8] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[7] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[6] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[5] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[4] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[3] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[2] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[1] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_address[0] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_fence_SW in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_fence_SR in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_fence_SO in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_fence_SI in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_fence_PW in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_fence_PR in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_fence_PO in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_fence_PI in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_fence_FM[3] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_fence_FM[2] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_fence_FM[1] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_writeBack_fence_FM[0] in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_mem_rsp_payload_last in module DataCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:5507]
+WARNING: [Synth 8-7129] Port io_cpu_prefetch_isValid in module InstructionCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:6361]
+WARNING: [Synth 8-7129] Port io_cpu_prefetch_pc[31] in module InstructionCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:6361]
+WARNING: [Synth 8-7129] Port io_cpu_prefetch_pc[30] in module InstructionCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:6361]
+WARNING: [Synth 8-7129] Port io_cpu_prefetch_pc[29] in module InstructionCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:6361]
+WARNING: [Synth 8-7129] Port io_cpu_prefetch_pc[28] in module InstructionCache is either unconnected or has no load [C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/rtl/vexriscv/VexRiscv_Full.v:6361]
+INFO: [Common 17-14] Message 'Synth 8-7129' appears 100 times and further instances of the messages will be disabled. Use the Tcl command set_msg_config to change the current settings.
+INFO: [Synth 8-4652] Swapped enable and write-enable on 1 RAM instances of RAM banks_0_reg to conserve power
+INFO: [Synth 8-3971] The signal "game/cpu/RegFilePlugin_regFile_reg" was recognized as a true dual port RAM template.
+INFO: [Synth 8-3886] merging instance 'sound/opl/u_base/u_eg/u_fnumsh/bit_shifter[3].bits_reg[3][0]' (FDE) to 'sound/opl/u_base/u_pg/keycode_II_reg[0]'
+INFO: [Synth 8-3886] merging instance 'sound/opl/u_base/u_eg/u_blocksh/bit_shifter[2].bits_reg[2][0]' (FDE) to 'sound/opl/u_base/u_pg/keycode_II_reg[3]'
+INFO: [Synth 8-3886] merging instance 'sound/opl/u_base/u_eg/u_blocksh/bit_shifter[1].bits_reg[1][0]' (FDE) to 'sound/opl/u_base/u_pg/keycode_II_reg[2]'
+INFO: [Synth 8-3886] merging instance 'sound/opl/u_base/u_eg/u_blocksh/bit_shifter[0].bits_reg[0][0]' (FDE) to 'sound/opl/u_base/u_pg/keycode_II_reg[1]'
+INFO: [Synth 8-3333] propagating constant 0 across sequential element (\sound/opl/u_base /\u_eg/base_rate_II_reg[0] )
+INFO: [Synth 8-3333] propagating constant 0 across sequential element (game/cpu/\execute_to_memory_BRANCH_CALC_reg[0] )
+INFO: [Synth 8-3886] merging instance 'game/cpu/decode_to_execute_INSTRUCTION_reg[5]' (FDE) to 'game/cpu/decode_to_execute_MEMORY_WR_reg'
+INFO: [Synth 8-3333] propagating constant 0 across sequential element (game/cpu/IBusCachedPlugin_cache/lineLoader_hadError_reg)
+INFO: [Synth 8-3886] merging instance 'game/cpu/IBusCachedPlugin_fetchPc_pcReg_reg[1]' (FDE) to 'game/cpu/IBusCachedPlugin_fetchPc_pcReg_reg[0]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/_zz_IBusCachedPlugin_iBusRsp_stages_1_output_m2sPipe_payload_reg[1]' (FDE) to 'game/cpu/_zz_IBusCachedPlugin_iBusRsp_stages_1_output_m2sPipe_payload_reg[0]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/decode_to_execute_PC_reg[1]' (FDE) to 'game/cpu/decode_to_execute_PC_reg[0]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/execute_to_memory_PC_reg[1]' (FDE) to 'game/cpu/execute_to_memory_PC_reg[0]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/memory_to_writeBack_PC_reg[1]' (FDE) to 'game/cpu/memory_to_writeBack_PC_reg[0]'
+INFO: [Synth 8-3333] propagating constant 0 across sequential element (game/cpu/\IBusCachedPlugin_fetchPc_pcReg_reg[0] )
+INFO: [Synth 8-3886] merging instance 'game/cpu/CsrPlugin_interrupt_code_reg[1]' (FDSE) to 'game/cpu/CsrPlugin_interrupt_code_reg[0]'
+INFO: [Synth 8-3333] propagating constant 1 across sequential element (game/cpu/\CsrPlugin_interrupt_code_reg[0] )
+INFO: [Synth 8-3886] merging instance 'game/cpu/CsrPlugin_interrupt_targetPrivilege_reg[1]' (FDSE) to 'game/cpu/CsrPlugin_interrupt_targetPrivilege_reg[0]'
+INFO: [Synth 8-3333] propagating constant 1 across sequential element (game/cpu/\CsrPlugin_interrupt_targetPrivilege_reg[0] )
+INFO: [Synth 8-3333] propagating constant 0 across sequential element (game/cpu/IBusCachedPlugin_s1_tightlyCoupledHit_reg)
+INFO: [Synth 8-3886] merging instance 'game/cpu/IBusCachedPlugin_s2_tightlyCoupledHit_reg' (FDE) to 'game/cpu/_zz_IBusCachedPlugin_iBusRsp_stages_1_output_m2sPipe_payload_reg[0]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/externalInterruptArray_regNext_reg[3]' (FD) to 'game/cpu/externalInterruptArray_regNext_reg[4]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/externalInterruptArray_regNext_reg[4]' (FD) to 'game/cpu/externalInterruptArray_regNext_reg[5]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/externalInterruptArray_regNext_reg[30]' (FD) to 'game/cpu/externalInterruptArray_regNext_reg[5]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/externalInterruptArray_regNext_reg[27]' (FD) to 'game/cpu/externalInterruptArray_regNext_reg[5]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/externalInterruptArray_regNext_reg[28]' (FD) to 'game/cpu/externalInterruptArray_regNext_reg[5]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/externalInterruptArray_regNext_reg[29]' (FD) to 'game/cpu/externalInterruptArray_regNext_reg[5]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/externalInterruptArray_regNext_reg[24]' (FD) to 'game/cpu/externalInterruptArray_regNext_reg[5]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/externalInterruptArray_regNext_reg[25]' (FD) to 'game/cpu/externalInterruptArray_regNext_reg[5]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/externalInterruptArray_regNext_reg[26]' (FD) to 'game/cpu/externalInterruptArray_regNext_reg[5]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/externalInterruptArray_regNext_reg[21]' (FD) to 'game/cpu/externalInterruptArray_regNext_reg[5]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/externalInterruptArray_regNext_reg[22]' (FD) to 'game/cpu/externalInterruptArray_regNext_reg[5]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/externalInterruptArray_regNext_reg[23]' (FD) to 'game/cpu/externalInterruptArray_regNext_reg[5]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/externalInterruptArray_regNext_reg[18]' (FD) to 'game/cpu/externalInterruptArray_regNext_reg[5]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/externalInterruptArray_regNext_reg[19]' (FD) to 'game/cpu/externalInterruptArray_regNext_reg[5]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/externalInterruptArray_regNext_reg[20]' (FD) to 'game/cpu/externalInterruptArray_regNext_reg[5]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/externalInterruptArray_regNext_reg[16]' (FD) to 'game/cpu/externalInterruptArray_regNext_reg[5]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/externalInterruptArray_regNext_reg[17]' (FD) to 'game/cpu/externalInterruptArray_regNext_reg[5]'
+INFO: [Synth 8-3333] propagating constant 0 across sequential element (game/cpu/dataCache_1/loader_killReg_reg)
+INFO: [Synth 8-3886] merging instance 'game/cpu/execute_to_memory_INSTRUCTION_reg[5]' (FDE) to 'game/cpu/execute_to_memory_MEMORY_WR_reg'
+INFO: [Synth 8-3886] merging instance 'game/cpu/memory_to_writeBack_INSTRUCTION_reg[5]' (FDE) to 'game/cpu/memory_to_writeBack_MEMORY_WR_reg'
+INFO: [Synth 8-3886] merging instance 'game/cpu/externalInterruptArray_regNext_reg[31]' (FD) to 'game/cpu/externalInterruptArray_regNext_reg[5]'
+INFO: [Synth 8-3333] propagating constant 1 across sequential element (game/cpu/dataCache_1/\loader_waysAllocator_reg[0] )
+INFO: [Synth 8-3886] merging instance 'game/cpu/externalInterruptArray_regNext_reg[5]' (FD) to 'game/cpu/externalInterruptArray_regNext_reg[6]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/externalInterruptArray_regNext_reg[6]' (FD) to 'game/cpu/externalInterruptArray_regNext_reg[7]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/externalInterruptArray_regNext_reg[7]' (FD) to 'game/cpu/externalInterruptArray_regNext_reg[8]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/externalInterruptArray_regNext_reg[8]' (FD) to 'game/cpu/externalInterruptArray_regNext_reg[9]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/externalInterruptArray_regNext_reg[9]' (FD) to 'game/cpu/externalInterruptArray_regNext_reg[10]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/externalInterruptArray_regNext_reg[10]' (FD) to 'game/cpu/externalInterruptArray_regNext_reg[11]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/externalInterruptArray_regNext_reg[11]' (FD) to 'game/cpu/externalInterruptArray_regNext_reg[12]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/externalInterruptArray_regNext_reg[12]' (FD) to 'game/cpu/externalInterruptArray_regNext_reg[13]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/externalInterruptArray_regNext_reg[13]' (FD) to 'game/cpu/externalInterruptArray_regNext_reg[14]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/externalInterruptArray_regNext_reg[14]' (FD) to 'game/cpu/externalInterruptArray_regNext_reg[15]'
+INFO: [Synth 8-3333] propagating constant 0 across sequential element (game/cpu/\externalInterruptArray_regNext_reg[15] )
+INFO: [Synth 8-3886] merging instance 'game/cpu/decode_to_execute_ALU_BITWISE_CTRL_reg[1]' (FDE) to 'game/cpu/decode_to_execute_INSTRUCTION_reg[12]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/IBusCachedPlugin_cache/decodeStage_mmuRsp_exception_reg' (FDE) to 'game/cpu/IBusCachedPlugin_cache/decodeStage_mmuRsp_refilling_reg'
+INFO: [Synth 8-3333] propagating constant 1 across sequential element (game/cpu/IBusCachedPlugin_cache/decodeStage_mmuRsp_allowExecute_reg)
+INFO: [Synth 8-3886] merging instance 'game/cpu/IBusCachedPlugin_cache/decodeStage_mmuRsp_isPaging_reg' (FDE) to 'game/cpu/IBusCachedPlugin_cache/decodeStage_mmuRsp_refilling_reg'
+INFO: [Synth 8-3333] propagating constant 0 across sequential element (game/cpu/IBusCachedPlugin_cache/decodeStage_mmuRsp_refilling_reg)
+INFO: [Synth 8-3886] merging instance 'sound/mo_reg[23]' (FD) to 'sound/mo_reg[24]'
+INFO: [Synth 8-3333] propagating constant 0 across sequential element (game/cpu/dataCache_1/\stageA_wayInvalidate_reg[0] )
+INFO: [Synth 8-3886] merging instance 'game/arb/p0_hi_reg' (FDE) to 'game/arb/sram_a_reg[0]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/dataCache_1/stageB_mmuRsp_refilling_reg' (FDE) to 'game/cpu/dataCache_1/stageB_mmuRsp_exception_reg'
+INFO: [Synth 8-3886] merging instance 'game/cpu/dataCache_1/stageB_mmuRsp_exception_reg' (FDE) to 'game/cpu/dataCache_1/stageB_mmuRsp_isPaging_reg'
+INFO: [Synth 8-3886] merging instance 'game/cpu/dataCache_1/stageB_mmuRsp_allowWrite_reg' (FDE) to 'game/cpu/dataCache_1/stageB_mmuRsp_allowRead_reg'
+INFO: [Synth 8-3333] propagating constant 1 across sequential element (game/cpu/dataCache_1/stageB_mmuRsp_allowRead_reg)
+INFO: [Synth 8-3333] propagating constant 0 across sequential element (game/cpu/dataCache_1/stageB_mmuRsp_isPaging_reg)
+INFO: [Synth 8-3886] merging instance 'game/cpu/dataCache_1/stageB_mmuRsp_physicalAddress_reg[31]' (FDE) to 'game/cpu/dataCache_1/stageB_mmuRsp_isIoAccess_reg'
+INFO: [Synth 8-3333] propagating constant 0 across sequential element (game/cpu/dataCache_1/loader_error_reg)
+INFO: [Synth 8-3886] merging instance 'game/cpu/IBusCachedPlugin_cache/decodeStage_mmuRsp_refilling_reg' (FDE) to 'game/cpu/IBusCachedPlugin_cache/decodeStage_mmuRsp_physicalAddress_reg[0]'
+INFO: [Synth 8-3886] merging instance 'game/cpu/IBusCachedPlugin_cache/decodeStage_mmuRsp_physicalAddress_reg[0]' (FDE) to 'game/cpu/IBusCachedPlugin_cache/decodeStage_mmuRsp_physicalAddress_reg[1]'
+INFO: [Synth 8-3333] propagating constant 0 across sequential element (game/cpu/IBusCachedPlugin_cache/\decodeStage_mmuRsp_physicalAddress_reg[1] )
+INFO: [Synth 8-3886] merging instance 'game/cpu/CsrPlugin_mstatus_MPP_reg[0]' (FDSE) to 'game/cpu/CsrPlugin_mstatus_MPP_reg[1]'
+INFO: [Synth 8-3333] propagating constant 0 across sequential element (game/cpu/\_zz_IBusCachedPlugin_iBusRsp_stages_1_output_m2sPipe_payload_reg[0] )
+INFO: [Synth 8-3333] propagating constant 0 across sequential element (game/cpu/dataCache_1/\stageB_wayInvalidate_reg[0] )
+INFO: [Synth 8-3333] propagating constant 0 across sequential element (game/cpu/\decode_to_execute_PC_reg[0] )
+INFO: [Synth 8-3333] propagating constant 0 across sequential element (game/cpu/\execute_to_memory_PC_reg[0] )
+INFO: [Synth 8-3333] propagating constant 0 across sequential element (game/cpu/\memory_to_writeBack_PC_reg[0] )

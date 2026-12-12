@@ -56,5 +56,6 @@ A photo of the screen is the best way to report what you see.
 - FatFs by ChaN
 - HDMI transmitter from hdl-util/hdmi by Sameer Puri
 - On-screen menu from the MiSTer project
+- Cores-screen picture from [a photo of a Compaq Portable 486c](https://commons.wikimedia.org/wiki/File:Compaq_Portable_486c.jpg) by Uscleo on Wikimedia Commons, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/): cut out, made smaller and reduced in colours. The picture is under the same licence.
 
 Licence: GPL v3.

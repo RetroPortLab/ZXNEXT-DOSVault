@@ -1,0 +1,12 @@
+xilinx rtfpga
+rt::do_reinfer_area_combined 1
+INFO: [Synth 8-3886] merging instance 'packet_type_reg[3]' (FDRE) to 'packet_type_reg[4]'
+INFO: [Synth 8-3886] merging instance 'packet_type_reg[4]' (FDRE) to 'packet_type_reg[5]'
+INFO: [Synth 8-3886] merging instance 'packet_type_reg[5]' (FDRE) to 'packet_type_reg[6]'
+INFO: [Synth 8-3333] propagating constant 0 across sequential element (\packet_type_reg[6] )
+INFO: [Synth 8-3886] merging instance 'audio_sample_word_present_packet_reg[0]' (FDSE) to 'audio_sample_word_present_packet_reg[3]'
+INFO: [Synth 8-3886] merging instance 'audio_sample_word_present_packet_reg[1]' (FDSE) to 'audio_sample_word_present_packet_reg[3]'
+INFO: [Synth 8-3886] merging instance 'audio_sample_word_present_packet_reg[2]' (FDSE) to 'audio_sample_word_present_packet_reg[3]'
+INFO: [Synth 8-3333] propagating constant 1 across sequential element (\audio_sample_word_present_packet_reg[3] )
+INFO: [Synth 8-3333] propagating constant 0 across sequential element (frame_counter_inferred/\frame_counter_reg[0] )
+INFO: [Synth 8-3333] propagating constant 0 across sequential element (frame_counter_inferred/\frame_counter_reg[1] )
