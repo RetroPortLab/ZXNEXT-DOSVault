@@ -1,0 +1,7 @@
+vivado/build/
+release/
+fw/build/
+game/build/
+_to_delete/
+*.wad
+*.WAD
