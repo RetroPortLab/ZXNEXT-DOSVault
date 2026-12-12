@@ -1,0 +1,31 @@
+#ifndef GAMES_H
+#define GAMES_H
+
+#include <stdint.h>
+
+// ---- the games found (games.c)
+#define GAMES_MAX 24
+#define BINS_MAX  12
+typedef struct {
+	uint8_t bin;               // its program: bin_name[]
+	uint8_t addons;            // takes add-on files (PWADs)
+	char    title[26];         // shown in the list
+	char    id[14];            // its data file's name ("doom2.wad"), or "*": none needed
+} game_t;
+extern game_t game[GAMES_MAX];
+extern int games_n;
+extern char bin_name[BINS_MAX][16];
+
+void games_scan(void);                              // the programs on the card and the data files there are for them
+int  game_find(const char *bin, const char *id);    // its place in the list, or -1
+// the program into the SRAM with its arguments, ready to run; 0 and a reason if it can't be
+int  game_load(int g, const char *const *addon, int addons, const char **why);
+
+// ---- what a running game asks for (serve.c)
+extern char log_line[34];                           // the game's last line of text
+void serve_start(void);                             // forget all files, start the log
+void serve_stop(void);
+void serve_poll(void);
+int  serve_exited(char *why, int n);                // the game ended itself (once); why: its text
+
+#endif

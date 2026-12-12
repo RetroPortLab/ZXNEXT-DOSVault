@@ -1,0 +1,134 @@
+// NEXTDoom sound: the music chip (jotego's jtopl2, a YM3812 "OPL2": the AdLib
+// and the Sound Blaster's), the games' own sound effects (samples from
+// game_sys.v's queue), the two volumes of the menu, and the mix.
+// All on clk_sys (48 MHz).
+//
+// A game writes OPL registers as fast as it likes: they wait in game_sys.v's
+// queue and go to the chip one every 25 us, the time a real one needs.  Writes
+// to an OPL3's second register bank ([16]) are dropped: jtopl has no OPL3.
+//
+// GPL-3.0
+
+module sound_doom
+(
+	input             clk,
+	input             reset,          // also while no game runs
+	input             pause,          // the sound stands still, silent
+
+	input             opl_wr_v,
+	input      [16:0] opl_wr_d,
+	output reg        opl_wr_take = 0,
+	output      [7:0] opl_status,
+
+	input      [31:0] pcm_q,
+	input             pcm_v,
+	output reg        pcm_take = 0,
+	input      [23:0] pcm_step,
+
+	input       [7:0] vol_music,      // 0 .. 255 (128 = as it comes)
+	input       [7:0] vol_sfx,
+	input             mono,
+	input       [1:0] lp_mode,
+
+	output     [15:0] pcm_l,
+	output     [15:0] pcm_r,
+	output reg        pcm_ce = 0,     // 48 kHz, for HDMI
+	output            audio_l,
+	output            audio_r
+);
+
+// ------------------------------------------------------------------ the OPL2
+// 3.579545 MHz from 48 MHz: 4887 / 65536
+reg [15:0] fr = 0;
+reg        cen = 0;
+always @(posedge clk) begin
+	{cen, fr} <= {1'b0, fr} + 17'd4887;
+	if (pause) cen <= 0;
+end
+
+reg [10:0] w_t = 0;                  // 25 us = 1200 clocks
+reg  [7:0] o_d = 0;
+reg        o_a = 0, o_wr = 0;
+always @(posedge clk) begin
+	opl_wr_take <= 0;
+	o_wr <= 0;
+	if (w_t != 0) begin
+		w_t <= w_t - 1'd1;
+		if (w_t == 11'd1200) begin o_a <= 0; o_d <= opl_wr_d[15:8]; o_wr <= 1; end
+		if (w_t == 11'd1000) begin o_a <= 1; o_d <= opl_wr_d[7:0];  o_wr <= 1; end
+		if (w_t == 11'd900)  opl_wr_take <= 1;
+	end
+	else if (opl_wr_v && !pause) begin
+		if (opl_wr_d[16]) begin opl_wr_take <= 1; w_t <= 11'd4; end
+		else w_t <= 11'd1200;
+	end
+	if (reset) begin w_t <= 0; opl_wr_take <= 0; end
+end
+
+reg [7:0] opl_rst = 8'hFF;           // long enough for six of its clocks
+always @(posedge clk) if (reset) opl_rst <= 8'hFF; else if (opl_rst != 0) opl_rst <= opl_rst - 1'd1;
+
+wire signed [15:0] opl_snd;
+jtopl2 opl
+(
+	.rst   (opl_rst != 0),
+	.clk   (clk),
+	.cen   (cen),
+	.din   (o_d),
+	.addr  (o_a),
+	.cs_n  (1'b0),
+	.wr_n  (~o_wr),
+	.dout  (opl_status),
+	.irq_n (),
+	.snd   (opl_snd),
+	.sample()
+);
+
+// ------------------------------------------------------------------ the samples
+reg [23:0] ph = 0;
+reg signed [15:0] s_l = 0, s_r = 0;
+reg        tick = 0;
+always @(posedge clk) begin
+	pcm_take <= 0;
+	if (!pause) {tick, ph} <= {1'b0, ph} + {1'b0, pcm_step}; else tick <= 0;
+	if (tick) begin
+		if (pcm_v) begin {s_l, s_r} <= pcm_q; pcm_take <= 1; end
+		else begin
+			// nothing waits: down to silence without a click
+			s_l <= s_l - (s_l >>> 4); s_r <= s_r - (s_r >>> 4);
+		end
+	end
+	if (reset) begin s_l <= 0; s_r <= 0; pcm_take <= 0; end
+end
+
+// ------------------------------------------------------------------ the mix
+reg signed [24:0] m = 0, e_l = 0, e_r = 0, mo = 0;
+reg signed [25:0] x_l = 0, x_r = 0;
+reg signed [15:0] y_l = 0, y_r = 0;
+function signed [15:0] sat(input signed [25:0] v);     // v / 128, held within 16 bits
+	sat = (v[25:22] == 4'h0 || v[25:22] == 4'hF) ? v[22:7] : v[25] ? 16'sh8000 : 16'sh7FFF;
+endfunction
+always @(posedge clk) begin
+	m   <= opl_snd * $signed({1'b0, vol_music});
+	e_l <= s_l * $signed({1'b0, vol_sfx});
+	e_r <= s_r * $signed({1'b0, vol_sfx});
+	mo  <= ($signed(e_l) + $signed(e_r)) >>> 1;
+	x_l <= m + (mono ? mo : e_l);
+	x_r <= m + (mono ? mo : e_r);
+	y_l <= pause ? 16'sd0 : sat(x_l);
+	y_r <= pause ? 16'sd0 : sat(x_r);
+end
+
+lowpass1 lp_l (.clk(clk), .mode(lp_mode), .x(y_l), .y(pcm_l));
+lowpass1 lp_r (.clk(clk), .mode(lp_mode), .x(y_r), .y(pcm_r));
+sigma_delta2 dac_l (.clk(clk), .din(pcm_l), .dout(audio_l));
+sigma_delta2 dac_r (.clk(clk), .din(pcm_r), .dout(audio_r));
+
+// a sample for HDMI at 48 kHz
+reg [9:0] div = 0;
+always @(posedge clk) begin
+	pcm_ce <= (div == 10'd999);
+	div    <= (div == 10'd999) ? 10'd0 : div + 1'd1;
+end
+
+endmodule

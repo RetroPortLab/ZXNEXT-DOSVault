@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""Runs the control firmware (fw/build/fw.bin) in a simulator with an SD card,
+pads and keys, and a stand-in for the running game, and checks the menu, the
+game loader and the files a game asks for.
+
+    python fwsim.py folder-for-the-pictures
+"""
+import os, struct, sys, zlib
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from rv32 import CPU
+from fatimg import Card
+OUT = sys.argv[1]
+TOP = os.path.dirname(HERE)
+PER_MS = 8000                      # instructions a millisecond (the real one: about 10,000)
+
+
+def crc16(d):
+    c = 0
+    for b in d:
+        c ^= b << 8
+        for _ in range(8): c = (c << 1 ^ 0x1021 if c & 0x8000 else c << 1) & 0xFFFF
+    return c
+
+
+class SD:
+    """an SDHC card on the SPI bus, a byte at a time"""
+    def __init__(self, card): self.c = card; self.out = []; self.cmd = b''; self.acmd = 0; self.multi = None; self.w = None; self.idle = 1; self.log = []
+    def block(self, n): d = self.c.rd(n); return [0xFF, 0xFE, *d, *crc16(d).to_bytes(2, 'big')]
+    def byte(self, b):
+        if not self.out and self.multi is not None: self.out = self.block(self.multi); self.multi += 1
+        r = self.out.pop(0) if self.out else 0xFF
+        if self.w is not None:
+            lba, buf = self.w
+            if buf is None:
+                if b == 0xFE: self.w = (lba, b'')
+                return r
+            buf += bytes([b]); self.w = (lba, buf)
+            if len(buf) == 514: self.c.wr(lba, buf[:512]); self.w = None; self.out = [0xE5, 0, 0]
+            return r
+        if self.cmd or b & 0xC0 == 0x40: self.cmd += bytes([b])
+        if len(self.cmd) == 6:
+            n, a = self.cmd[0] & 63, struct.unpack('>I', self.cmd[1:5])[0]
+            self.cmd = b''
+            ac, self.acmd = self.acmd, 0
+            if n == 0: self.idle = 1; self.out = [0xFF, 1]
+            elif n == 8: self.out = [0xFF, 1, 0, 0, 1, 0xAA]
+            elif n == 55: self.acmd = 1; self.out = [0xFF, self.idle]
+            elif n == 41 and ac: self.idle = 0; self.out = [0xFF, 0]
+            elif n == 58: self.out = [0xFF, 0, 0xC0, 0xFF, 0x80, 0]
+            elif n == 17: self.out = [0xFF, 0] + self.block(a)
+            elif n == 18: self.out = [0xFF, 0]; self.multi = a
+            elif n == 12: self.multi = None; self.out = [0xFF, 0, 0]
+            elif n == 24: self.out = [0xFF, 0]; self.w = (a, None)
+            else: self.out = [0xFF, 4]
+        return r
+
+
+class HW:
+    def __init__(self, card):
+        self.sd = SD(card); self.sram = bytearray(4 << 20); self.reg = [0] * 64
+        self.rx = 0xFF; self.sel = 1; self.which = 0; self.burst = []; self.crc = 0
+        self.kbd = []; self.joy = 0; self.memb = 0; self.btn = 0; self.ev = []; self.rq = None
+        self.osd = [bytearray(256) for _ in range(16)]; self.osd_on = 0; self.ob = None; self.fg = self.bg = bytes(16); self.writes = []
+        self.cpu = CPU(open(os.path.join(TOP, 'fw', 'build', 'fw.bin'), 'rb').read(), 53248, self.rd, self.wr)
+
+    def spi(self, b): return self.sd.byte(b) if not self.sel and not self.which else 0xFF
+
+    def rd(self, a, n):
+        if a >> 28 == 2: o = a & 0x3FFFFF; return int.from_bytes(self.sram[o:o + n], 'little')
+        assert a >> 28 == 1 and n == 4, 'read %x' % a
+        r = a >> 2 & 63
+        if r == 2: return self.rx
+        if r == 4: return 0x100 | self.kbd.pop(0) if self.kbd else 0
+        if r == 6: return self.memb & 0xFFFFFFFF
+        if r == 7: return self.memb >> 32
+        if r == 0x0A: return 15
+        if r == 0x0D: return self.btn << 16 | (self.joy >> 11 & 63) << 8 | self.joy & 63
+        if r == 0x0E: return self.cpu.n // PER_MS + self.cpu_part()
+        if r == 0x18:
+            v = int.from_bytes(bytes(self.burst[:4]), 'little'); self.burst = self.burst[4:]; return v
+        if r == 0x1A: return self.joy
+        if r == 0x1F: return self.crc
+        if r == 0x22: return 1 << 31 | self.rq if self.rq is not None else 0
+        if r in (0x1C, 0x1D, 0x21): return self.reg[r]
+        return 0
+
+    def cpu_part(self): self.t = getattr(self, 't', 0) + 1; return self.t // 60       # (time goes on in a polling loop)
+
+    def wr(self, a, v, n):
+        if a >> 28 == 2: o = a & 0x3FFFFF; self.sram[o:o + n] = v.to_bytes(n, 'little'); return
+        assert a >> 28 == 1 and n == 4, 'write %x' % a
+        r = a >> 2 & 63
+        self.reg[r] = v
+        if r == 0:
+            if v & 4: self.ob = bytearray()
+            elif self.ob:
+                c = self.ob[0]
+                if c >> 4 == 4: self.osd_on = c & 1
+                elif c >> 5 == 1: self.osd[c & 15] = self.ob[1:257]
+                elif c == 0x60: self.fg, self.bg = self.ob[1:17], self.ob[17:33]
+                self.ob = None
+        elif r == 1 and self.ob is not None: self.ob.append(v & 255)
+        elif r == 2: self.rx = self.spi(v & 255)
+        elif r == 3: self.sel = v & 1; self.which = v >> 1 & 1; self.div = v >> 8
+        elif r == 0x18:
+            d = [self.spi(0xFF) for _ in range(v)]
+            self.crc = int(crc16(d) != 0); self.burst = d
+        elif r == 0x20: self.ev.append(v)
+        elif r == 0x22: self.rq = None
+        elif r == 0x1C and not v & 1: self.rq = None
+
+    # ---- from outside
+    def ms(self, n): self.cpu.run(n * PER_MS)
+    def key(self, *codes):
+        for c in codes:
+            e = [0xE0] if c & 0x100 else []
+            self.kbd += e + [c & 255]; self.ms(25)
+            self.kbd += e + [0xF0, c & 255]; self.ms(25)
+    def pad(self, bits, ms=40): self.joy = bits; self.ms(ms); self.joy = 0; self.ms(ms)
+    def text(self):
+        """the menu's text, by the font's shapes"""
+        out = []
+        for l in self.osd: out.append(''.join(FONT.get(bytes(l[c * 8:c * 8 + 8]), FONT.get(bytes(b & 0x7F for b in l[c * 8:c * 8 + 8]), '?')) for c in range(32)).rstrip())
+        return out
+    def png(self, name):
+        rows = b''
+        col = lambda c: bytes(((c >> 5) * 255 // 7, (c >> 2 & 7) * 255 // 7, (c & 3) * 85))
+        for y in range(128):
+            l = self.osd[y >> 3]
+            r = b''.join((col(self.fg[y >> 3]) if l[x] >> (y & 7) & 1 else col(self.bg[y >> 3])) * 2 for x in range(256))
+            rows += (b'\0' + r) * 2
+        ch = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
+        open(os.path.join(OUT, name + '.png'), 'wb').write(b'\x89PNG\r\n\x1a\n' + ch(b'IHDR', struct.pack('>IIBBBBB', 512, 256, 8, 2, 0, 0, 0)) + ch(b'IDAT', zlib.compress(rows)) + ch(b'IEND', b''))
+    def show(self, name):
+        print('---- %s %s' % (name, '' if self.osd_on else '(menu closed)'))
+        if self.osd_on: print('\n'.join('|%-32s|' % t for t in self.text())); self.png(name)
+
+    def ask(self, op, h=0, at=0, mem=0, n=0):
+        """what a game does to ask for something (service.h)"""
+        struct.pack_into('<iiIIiiI', self.sram, 0x200000, op, h, at, mem, n, 0x55555555, 0)
+        self.rq = 0x200000
+        for _ in range(400):
+            self.ms(1)
+            if self.rq is None: return struct.unpack_from('<iI', self.sram, 0x200000 + 20)
+        return None
+
+
+def font():
+    import re
+    f = {}
+    t = open(os.path.join(TOP, 'fw', 'font.h')).read()
+    g = [bytes(int(v, 16) for v in re.findall(r'0x([0-9a-fA-F]+)', m)) for m in re.findall(r'\{([^{}]*)\}', t)]
+    for i, b in enumerate(g):
+        if len(b) == 8 and 32 + i < 127: f.setdefault(b, chr(32 + i))
+    return f
+FONT = font()
+
+hwt = open(os.path.join(TOP, 'game', 'bin', 'hwtest.bin'), 'rb').read()
+def prog(title, files, flags=1, contract=None):
+    """a stand-in program with a header of its own, 90 KB"""
+    b = bytearray(os.urandom(90000)); b[:2048] = hwt[:2048]
+    off = HDR
+    struct.pack_into('<I', b, off['bytes'], len(b)); struct.pack_into('<I', b, off['flags'], flags)
+    if contract: struct.pack_into('<I', b, off['contract'], contract)
+    b[0x20:0x40] = title.encode().ljust(32, b'\0'); b[0x40:0x60] = b'/doom'.ljust(32, b'\0')
+    b[0x80:0x480] = files.encode().ljust(1024, b'\0')
+    return bytes(b)
+HDR = {'contract': 8, 'bytes': 12, 'flags': 16}
+assert struct.unpack_from('<I', hwt, HDR['bytes'])[0] == len(hwt), 'the header has moved'
+
+
+# ------------------------------------------------------------------ the test
+if __name__ == '__main__':
+    UP, DOWN, LEFT, RIGHT, ENTER, ESC, F12 = 0x175, 0x172, 0x16B, 0x174, 0x5A, 0x76, 0x07
+    wad = os.urandom(300000)
+    doom = prog('Doom', 'doom.wad:The Ultimate Doom;doom1.wad:Doom (shareware);doom2.wad:Doom II;freedoom1.wad:Freedoom Phase 1;tnt.wad:Final Doom: TNT')
+    mods = {'a long name for an add-on, longer than a line of the menu %02d.wad' % i: b'x' for i in range(30)}
+    card = Card().build({'machines': {'nextdoom': {'games': {'hwtest.bin': hwt, 'doom.bin': doom, 'new.bin': prog('New', '*:Too new a game', 0, 2), 'readme.txt': b'no'}},
+                                      'next': {'config.ini': b'scandoubler=1\r\n'}},
+                         'doom': {'doom2.wad': wad, 'DOOM1.WAD': b'IWAD' + bytes(50), 'mods': mods, 'one.wad': b'PWAD', 'notes.txt': b'hello'}})
+    hw = HW(card)
+    bad = []
+    def check(ok, what):
+        print(('good: ' if ok else 'WRONG: ') + what)
+        if not ok: bad.append(what)
+
+    hw.ms(700)
+    hw.show('1 main'); t = hw.text()
+    check(hw.osd_on and 'NEXTDoom' in t[0] and 'choose one' in t[1], 'the menu opens on a new card')
+    check(hw.reg[0x1B] & 0x4000 and hw.reg[0x1B] & 8, 'a new install starts at 720p, 4:3')
+    hw.key(ENTER); hw.ms(200); hw.show('2 games'); t = hw.text()
+    check('Doom (shareware)' in t[1] and 'Doom II' in t[2] and 'Too new' in t[3] and 'Hardware test' in t[4], 'the games found, in order')
+    hw.key(DOWN, ENTER); hw.ms(600)
+    check(not hw.osd_on and hw.reg[0x1C] & 3 == 1, 'Doom II starts')
+    check(hw.sram[:0x480] == doom[:0x480] and hw.sram[0x800:90000] == doom[0x800:], 'the program is in the SRAM, whole')
+    a = bytes(hw.sram[0x480:0x800]).split(b'\0')[0].decode(); print(a)
+    check('data=/doom/doom2.wad\n' in a and 'saves=/doom/saves/doom2\n' in a, 'its arguments')
+
+    # what the game asks for
+    hw.sram[0x201000:0x201020] = b'/doom/doom2.wad'.ljust(32, b'\0')
+    r = hw.ask(1, mem=0x201000); check(r == (0, len(wad)), 'open: %s' % (r,)); h = r[0]
+    r = hw.ask(2, h, 123457, 0x300000, 70001); check(r[0] == 70001 and hw.sram[0x300000:0x300000 + 70001] == wad[123457:123457 + 70001], 'read from the middle')
+    r = hw.ask(2, h, 0, 0x300001, 999); check(r[0] == 999 and hw.sram[0x300001:0x300001 + 999] == wad[:999], 'read back at the start, to an odd address')
+    r = hw.ask(2, h, 299990, 0x300000, 100); check(r[0] == 10, 'a read past the end stops there')
+    r = hw.ask(2, 5, 0, 0x300000, 100); check(r[0] < 0, 'a file that is not open is refused')
+    r = hw.ask(2, h, 0, 0x3FFFF0, 100); check(r[0] < 0, 'a read past the end of the memory is refused')
+    hw.sram[0x201000:0x201040] = b'/doom/saves/doom2/game1.sav'.ljust(64, b'\0')
+    r = hw.ask(1, at=1, mem=0x201000); w = r[0]; check(w == 1, 'a save is made')
+    r = hw.ask(3, w, 0, 0x300000, 5000); hw.ask(4, w)
+    check(card.read('/doom/saves/doom2/game1.sav') == bytes(hw.sram[0x300000:0x300000 + 5000]), 'and is on the card')
+    hw.sram[0x201100:0x201110] = b'loading levels\0\0'
+    hw.ask(6, mem=0x201100)
+
+    # events
+    hw.ev = []; hw.pad(1 << 4); hw.ms(20)
+    check(hw.ev == [0x40000000 | 0x11D, 0x40000000 | 0x1D], "the pad's B is Ctrl: " + str([hex(e) for e in hw.ev]))
+    hw.ev = []; hw.pad(1 << 3); check(hw.ev == [0x400001C8, 0x400000C8], 'up is the cursor key')
+    hw.ev = []; hw.key(0x1C); check(hw.ev == [0x4000011E, 0x4000001E], 'the letter A')
+    hw.ev = []; hw.pad(1 << 10); hw.ms(80); check(hw.ev == [0x40000101, 0x40000001], 'Start let go is Esc')
+    hw.ev = []; hw.memb = 1 << 49; hw.ms(40); hw.memb = 0; hw.ms(40); check(hw.ev == [0x40000139, 0x40000039], "the Next's Space")
+    hw.ev = []; hw.pad(1 << 10 | 1 << 6)
+    check(hw.osd_on and hw.reg[0x1C] & 2, 'Start + Z opens the menu and the game pauses'); check(all(not e & 0x100 for e in hw.ev[-1:]), 'no key is left down')
+    hw.show('3 running')
+    hw.key(DOWN, ENTER); hw.ms(100); hw.show('4 add-ons')
+    hw.key(DOWN); hw.key(ENTER); hw.ms(150)
+    for _ in range(16): hw.key(DOWN); hw.ms(60)
+    hw.show('5 many files')
+    hw.key(ENTER); hw.ms(150); hw.show('6 chosen')
+    for n, name in ((3, '7 game options'), (1, '8 controls'), (1, '9 picture'), (1, '10 sound')):
+        hw.key(*[DOWN] * n, ENTER); hw.ms(60); hw.show(name)
+        if n == 1 and name[0] == '8':
+            hw.key(DOWN, DOWN, ENTER); hw.ms(30); hw.pad(1 << 5); hw.ms(60); hw.show('8b button learnt')
+            check('C' == hw.text()[3].split()[-1] and 'B' == hw.text()[4].split()[-1], 'Fire takes C, and Use the B it had')
+        hw.key(ESC); hw.ms(40)
+    cfg = (card.read('/doom/nextdoom.cfg') or b'').decode(); print(cfg)
+    check('game_data=doom2.wad' in cfg and 'addon1=/doom/mods/' in cfg and 'pad_buttons=1,0,' in cfg, 'the settings file')
+    hw.key(ESC); hw.ms(40); check(not hw.osd_on and hw.reg[0x1C] & 3 == 1, 'Esc goes back to the game')
+    # the game ends itself
+    hw.sram[0x201100:0x201120] = b'out of memory'.ljust(32, b'\0')
+    hw.ask(7, mem=0x201100); hw.ms(100)
+    check(hw.osd_on and not hw.reg[0x1C] & 1 and 'out of memory' in hw.text()[15], 'a game that ends opens the menu with its reason'); hw.show('11 ended')
+    check((card.read('/doom/nextdoom.log') or b'').startswith(b'loading levels\n'), 'the log')
+    # a game for a newer core
+    hw.key(ENTER); hw.ms(200); hw.key(DOWN, ENTER); hw.ms(200); check('newer core' in hw.text()[15], 'a program for a newer core is refused'); hw.show('12 newer')
+    # switched on again
+    hw.key(UP, ENTER); hw.ms(100)
+    cfg = card.read('/doom/nextdoom.cfg').decode().replace('game=new.bin', 'game=doom.bin').replace('game_data=*', 'game_data=doom2.wad').replace('addon1=\n', 'addon1=/doom/one.wad\n')
+    card2 = Card().build({'machines': {'nextdoom': {'games': {'doom.bin': doom}}}, 'doom': {'doom2.wad': wad, 'one.wad': b'PWAD', 'nextdoom.cfg': cfg.encode()}})
+    hw = HW(card2); hw.ms(1200)
+    check(not hw.osd_on and hw.reg[0x1C] & 1 and b'addon=/doom/one.wad\n' in hw.sram[0x480:0x800], 'switched on again, it goes straight to the last game, with its add-on')
+    print('\n%s' % ('ALL GOOD' if not bad else 'WRONG: ' + '; '.join(bad)))
+    sys.exit(bool(bad))

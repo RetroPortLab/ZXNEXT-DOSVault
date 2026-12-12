@@ -1,0 +1,240 @@
+// NEXTDoom: the games' library (ngame.h), and newlib's way to the files
+//
+// GPL-2.0 or later
+#include <errno.h>
+#include <fcntl.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include "ngame.h"
+#include "service.h"
+
+extern int main(int argc, char **argv);
+extern char __heap_start[], __heap_end[];
+extern char ng_args[896];
+
+// ------------------------------------------------------------ requests
+static game_request rq __attribute__((aligned(32)));
+#define RQ ((volatile game_request *)NG_UNCACHED(&rq))
+
+static int request(int op, int h, uint32_t at, const void *mem, uint32_t n)
+{
+	while (NG_REQUEST & 1) ;
+	RQ->op = op; RQ->h = h; RQ->at = at; RQ->mem = (uint32_t)mem; RQ->n = n; RQ->result = -1;
+	(void)RQ->result;                     // (read back: the words are in the SRAM)
+	NG_REQUEST = (uint32_t)&rq;
+	while (NG_REQUEST & 1) ;
+	return RQ->result;
+}
+
+static struct { uint8_t used; uint32_t size; } file[8];
+
+int ng_open(const char *path, int mode)
+{
+	int h = request(RQ_OPEN, 0, mode, path, 0);
+	if (h >= 0 && h < 8) { file[h].used = 1; file[h].size = RQ->size; }
+	return h;
+}
+int ng_size(int h) { return file[h].size; }
+int ng_read(int h, uint32_t at, void *to, uint32_t n)
+{
+	int r = n ? request(RQ_READ, h, at, to, n) : 0;
+	ng_cache_flush();
+	return r;
+}
+int ng_write(int h, uint32_t at, const void *from, uint32_t n)
+{
+	int r = n ? request(RQ_WRITE, h, at, from, n) : 0;
+	if (r > 0 && at + r > file[h].size) file[h].size = at + r;
+	return r;
+}
+void ng_close(int h) { request(RQ_CLOSE, h, 0, 0, 0); file[h].used = 0; }
+int  ng_delete(const char *path) { return request(RQ_DELETE, 0, 0, path, 0); }
+void ng_log(const char *text) { request(RQ_LOG, 0, 0, text, 0); }
+void ng_exit(const char *why) { request(RQ_EXIT, 0, 0, why, 0); for (;;) ; }
+
+const char *ng_arg(const char *key, int n)
+{
+	// (each line was ended with a 0 by ng_main)
+	size_t k = strlen(key);
+	for (const char *p = ng_args; *p; p += strlen(p) + 1)
+		if (!strncmp(p, key, k) && p[k] == '=' && !n--) return p + k + 1;
+	return 0;
+}
+
+// ------------------------------------------------------------ picture
+static uint8_t pal_rgb[768];
+static int pal_bright = -1;
+
+// the menu's brightness, 0 .. 4: the colour's curve bent upwards, by thirds
+// towards its square root
+static int bright(int c, int b)
+{
+	if (!b) return c;
+	int r = 0;                            // sqrt(c * 255)
+	for (int bit = 128; bit; bit >>= 1) if ((r + bit) * (r + bit) <= c * 255) r += bit;
+	return c + (r - c) * b / 4;
+}
+
+static void pal_send(void)
+{
+	pal_bright = NG_SET_BRIGHT(NG_SETTINGS);
+	for (int i = 0; i < 256; i++)
+		NG_PALETTE[i] = ((uint32_t)bright(pal_rgb[i * 3], pal_bright) << 16) |
+		                ((uint32_t)bright(pal_rgb[i * 3 + 1], pal_bright) << 8) | bright(pal_rgb[i * 3 + 2], pal_bright);
+}
+void ng_palette(const uint8_t *rgb) { memcpy(pal_rgb, rgb, 768); pal_send(); }
+
+// the frame rate: 4 x 6 digits, doubled, in the picture's brightest colour
+static const uint16_t digit[10] = { 0x7B6F, 0x2C97, 0x73E7, 0x73CF, 0x5BC9, 0x79CF, 0x79EF, 0x7249, 0x7BEF, 0x7BCF };
+static void fps_draw(int n)
+{
+	int hi = 0, best = -1;
+	for (int i = 0; i < 256; i++) {
+		int s = pal_rgb[i * 3] + 2 * pal_rgb[i * 3 + 1] + pal_rgb[i * 3 + 2];
+		if (s > best) { best = s; hi = i; }
+	}
+	for (int d = 0, x = 310; d < 3 && (n || !d); d++, n /= 10, x -= 8)
+		for (int r = 0; r < 5; r++)
+			for (int c = 0; c < 3; c++)
+				if ((digit[n % 10] >> (14 - r * 3 - c)) & 1)
+					for (int k = 0; k < 4; k++) NG_FRAME[(2 + r * 2 + (k >> 1)) * NG_W + x + c * 2 + (k & 1)] = hi;
+}
+
+void ng_show(const void *pixels, int wait)
+{
+	static uint32_t t0, count, fps;
+	uint32_t s = NG_SETTINGS;
+	if (pal_bright >= 0 && pal_bright != (int)NG_SET_BRIGHT(s)) pal_send();
+	// the copy (2 ms) stays ahead of the beam when it begins in the blank
+	if (wait) while (!(NG_VBLANK & 1)) ;
+	const uint32_t *p = pixels;
+	volatile uint32_t *q = (volatile uint32_t *)NG_FRAME;
+	for (int i = 0; i < NG_W * NG_H / 4; i += 8, p += 8, q += 8) {
+		uint32_t a = p[0], b = p[1], c = p[2], d = p[3], e = p[4], f = p[5], g = p[6], h = p[7];
+		q[0] = a; q[1] = b; q[2] = c; q[3] = d; q[4] = e; q[5] = f; q[6] = g; q[7] = h;
+	}
+	NG_FINISHED = 1;
+	count++;
+	uint32_t now = NG_MS;
+	if (now - t0 >= 1000) { fps = count * 1000 / (now - t0); count = 0; t0 = now; }
+	if (s & NG_SET_FPS) fps_draw(fps);
+}
+
+// ------------------------------------------------------------ input
+int ng_event_get(ng_event *e)
+{
+	uint32_t v = NG_EVENT;
+	memset(e, 0, sizeof(*e));
+	e->type = v >> 30;
+	switch (e->type) {
+	case NG_EV_KEY:   e->down = (v >> 8) & 1; e->code = v & 0xFF; break;
+	case NG_EV_MOUSE: e->buttons = (v >> 24) & 7; e->dx = (int16_t)((int32_t)(v << 8) >> 20); e->dy = (int16_t)((int32_t)(v << 20) >> 20); break;
+	case NG_EV_PAD:   e->buttons = (v >> 16) & 1; e->pad = v & 0xFFF; break;
+	}
+	return v != 0;
+}
+
+// ------------------------------------------------------------ sound
+void ng_opl(int reg, int val)
+{
+	while (NG_OPL & 0x100) ;              // (its queue: 126 writes, 25 us each)
+	NG_OPL = ((uint32_t)(reg & 0x1FF) << 8) | (val & 0xFF);
+}
+void ng_pcm_rate(int hz) { NG_PCM_RATE = (uint32_t)(((uint64_t)hz << 24) / 48000000u); }
+
+// ------------------------------------------------------------ start, traps
+void (*ng_irq)(uint32_t cause);
+
+void ng_trap(uint32_t cause, uint32_t pc, uint32_t val)
+{
+	if (cause >> 31) { if (ng_irq) ng_irq(cause & 0xFF); return; }
+	static char t[40] = "Crash 00 at 00000000 (00000000)";
+	const char *hex = "0123456789ABCDEF";
+	t[6] = hex[(cause >> 4) & 15]; t[7] = hex[cause & 15];
+	for (int i = 0; i < 8; i++) { t[12 + i] = hex[(pc >> (28 - i * 4)) & 15]; t[22 + i] = hex[(val >> (28 - i * 4)) & 15]; }
+	ng_exit(t);
+}
+
+void ng_main(void)
+{
+	for (char *p = ng_args; *p; p++) if (*p == '\n') *p = 0;
+	if ((NG_ID >> 16) != 0x4E47 || (NG_ID & 0xFFFF) != NG_CONTRACT) ng_exit("This game needs another core version");
+	char *argv[2] = { "game", 0 };
+	main(1, argv);
+	ng_exit(0);
+}
+
+// ------------------------------------------------------------ newlib
+static struct { int h; uint32_t at; } fd_[8];        // descriptors 3 .. 10
+
+int _open(const char *path, int flags, int mode)
+{
+	(void)mode;
+	int w = flags & O_ACCMODE, m = w == O_RDONLY ? NG_RD : (flags & (O_CREAT | O_TRUNC)) ? NG_WR : NG_RDWR;
+	int i;
+	for (i = 0; i < 8 && fd_[i].h; i++) ;
+	if (i == 8) { errno = EMFILE; return -1; }
+	int h = ng_open(path, m);
+	if (h < 0) { errno = ENOENT; return -1; }
+	fd_[i].h = h + 1;
+	fd_[i].at = (flags & O_APPEND) ? ng_size(h) : 0;
+	return i + 3;
+}
+static int fd_ok(int fd) { if (fd >= 3 && fd < 11 && fd_[fd - 3].h) return 1; errno = EBADF; return 0; }
+int _close(int fd) { if (fd < 3) return 0; if (!fd_ok(fd)) return -1; ng_close(fd_[fd - 3].h - 1); fd_[fd - 3].h = 0; return 0; }
+int _read(int fd, void *p, size_t n)
+{
+	if (fd < 3) return 0;
+	if (!fd_ok(fd)) return -1;
+	int r = ng_read(fd_[fd - 3].h - 1, fd_[fd - 3].at, p, n);
+	if (r < 0) { errno = EIO; return -1; }
+	fd_[fd - 3].at += r;
+	return r;
+}
+int _write(int fd, const void *p, size_t n)
+{
+	if (fd < 3) {
+		// text for people: the log, a line at a time
+		static char line[80]; static unsigned at;
+		for (size_t i = 0; i < n; i++) {
+			char c = ((const char *)p)[i];
+			if (c != '\n' && at < sizeof(line) - 1) line[at++] = c;
+			if (c == '\n') { line[at] = 0; if (at) ng_log(line); at = 0; }
+		}
+		return n;
+	}
+	if (!fd_ok(fd)) return -1;
+	int r = ng_write(fd_[fd - 3].h - 1, fd_[fd - 3].at, p, n);
+	if (r < 0) { errno = EIO; return -1; }
+	fd_[fd - 3].at += r;
+	return r;
+}
+off_t _lseek(int fd, off_t to, int from)
+{
+	if (fd < 3) return 0;
+	if (!fd_ok(fd)) return -1;
+	uint32_t base = from == 0 ? 0 : from == 1 ? fd_[fd - 3].at : (uint32_t)ng_size(fd_[fd - 3].h - 1);
+	return fd_[fd - 3].at = base + to;
+}
+int _fstat(int fd, struct stat *s)
+{
+	memset(s, 0, sizeof(*s));
+	if (fd < 3) { s->st_mode = S_IFCHR; return 0; }
+	if (!fd_ok(fd)) return -1;
+	s->st_mode = S_IFREG; s->st_size = ng_size(fd_[fd - 3].h - 1);
+	return 0;
+}
+int _isatty(int fd) { return fd < 3; }
+int _unlink(const char *path) { return ng_delete(path) < 0 ? -1 : 0; }
+int _getpid(void) { return 1; }
+int _kill(int pid, int sig) { (void)pid; (void)sig; return -1; }
+void _exit(int code) { (void)code; ng_exit(code ? "The game stopped with an error" : 0); }
+void *_sbrk(ptrdiff_t n)
+{
+	static char *brk = __heap_start;
+	if (brk + n > __heap_end) { errno = ENOMEM; return (void *)-1; }
+	char *p = brk;
+	brk += n;
+	return p;
+}

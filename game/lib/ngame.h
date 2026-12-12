@@ -1,0 +1,109 @@
+// NEXTDoom: what a game program sees of the machine (next/game_sys.v) and of
+// the control CPU's services (fw/serve.c).  A game is a program for
+// rv32im_zicsr/ilp32, linked with game.ld at 0, that starts in main().
+//
+// GPL-2.0 or later
+#ifndef NGAME_H
+#define NGAME_H
+
+#include <stdint.h>
+
+#define NG_CONTRACT 1
+
+// ------------------------------------------------------------ hardware
+#define NG_W 320
+#define NG_H 200
+#define NG_FRAME   ((volatile uint8_t *)0xA0000000u)
+#define NG_PALETTE ((volatile uint32_t *)0xB0000000u)     // 0x00RRGGBB
+#define NG_REG(n)  (*(volatile uint32_t *)(0xC0000000u + (n)))
+#define NG_ID        NG_REG(0x00)
+#define NG_MS        NG_REG(0x04)   // these two stop while the menu is open
+#define NG_US        NG_REG(0x08)
+#define NG_TIMER     NG_REG(0x0C)   // period in us; read: waiting
+#define NG_TIMER_ACK NG_REG(0x10)
+#define NG_VBLANK    NG_REG(0x14)   // [31:1] frames shown, [0] in the blank; write: interrupt taken
+#define NG_EVENT     NG_REG(0x18)
+#define NG_SETTINGS  NG_REG(0x1C)
+#define NG_REQUEST   NG_REG(0x20)
+#define NG_OPL       NG_REG(0x24)
+#define NG_PCM       NG_REG(0x28)
+#define NG_PCM_RATE  NG_REG(0x2C)
+#define NG_PCM_LOW   NG_REG(0x30)
+#define NG_FINISHED  NG_REG(0x34)
+
+// the same memory, past the cache
+#define NG_UNCACHED(p) ((void *)((uint32_t)(p) | 0x80000000u))
+
+// ------------------------------------------------------------ picture
+// a finished picture of 320 x 200 colour numbers (4-byte aligned) to the
+// screen; waits for the vertical blank first if wait is set.  Draws the
+// frame rate in a corner when the menu asks for it.
+void ng_show(const void *pixels, int wait);
+// 256 colours, 3 bytes each, 8 bits a gun; the menu's brightness is applied
+// (and applied again by ng_show when it is changed)
+void ng_palette(const uint8_t *rgb);
+
+// ------------------------------------------------------------ input events
+enum { NG_EV_KEY = 1, NG_EV_MOUSE = 2, NG_EV_PAD = 3 };
+typedef struct {
+	uint8_t type;
+	uint8_t down;             // KEY: 1 pressed, 0 let go
+	uint16_t code;            // KEY: PC scan code set 1, | 0x80 for an extended (E0) key
+	int16_t dx, dy;           // MOUSE: right and up are positive
+	uint8_t buttons;          // MOUSE: 1 left, 2 right, 4 middle;  PAD: which pad (0, 1)
+	uint16_t pad;             // PAD: all its buttons (NG_PAD_*)
+} ng_event;
+#define NG_PAD_RIGHT 0x001
+#define NG_PAD_LEFT  0x002
+#define NG_PAD_DOWN  0x004
+#define NG_PAD_UP    0x008
+#define NG_PAD_B     0x010
+#define NG_PAD_C     0x020
+#define NG_PAD_Z     0x040
+#define NG_PAD_Y     0x080
+#define NG_PAD_X     0x100
+#define NG_PAD_A     0x200
+#define NG_PAD_START 0x400
+#define NG_PAD_MODE  0x800
+int ng_event_get(ng_event *e);     // 0: none waits
+
+// ------------------------------------------------------------ the menu's settings
+#define NG_SET_BRIGHT(s)  ((s) & 7)            // 0 .. 4
+#define NG_SET_FPS        0x08
+#define NG_SET_RUN        0x10                 // always run
+#define NG_SET_LOWDETAIL  0x20
+#define NG_SET_SIZE(s)    (((s) >> 8) & 15)    // 0: the game's own; else 3 .. 11
+
+// ------------------------------------------------------------ sound
+void ng_opl(int reg, int val);                 // reg: 0x000-0x0FF (0x100-0x1FF: an OPL3's, dropped)
+void ng_pcm_rate(int hz);
+static inline int  ng_pcm_waiting(void) { return NG_PCM & 1023; }
+static inline void ng_pcm(int l, int r) { NG_PCM = ((uint32_t)l << 16) | (r & 0xFFFF); }
+
+// ------------------------------------------------------------ files (on the SD card)
+// also under newlib's open / read / fopen ...  Paths are the card's, from its
+// root; names the menu gave come in the arguments.
+#define NG_RD     0
+#define NG_WR     1                            // made, or emptied
+#define NG_RDWR   2                            // must exist
+int  ng_open(const char *path, int mode);      // a handle (0-7), or < 0
+int  ng_size(int h);
+int  ng_read(int h, uint32_t at, void *to, uint32_t n);         // bytes read, or < 0
+int  ng_write(int h, uint32_t at, const void *from, uint32_t n);
+void ng_close(int h);
+int  ng_delete(const char *path);
+void ng_log(const char *text);                 // the last line shows in the menu's footer
+void ng_exit(const char *why) __attribute__((noreturn));   // back to the menu (why: shown there, or 0)
+
+// the menu's arguments, "key=value" lines: the value of the n-th with that
+// key, or 0
+const char *ng_arg(const char *key, int n);
+
+// the data cache holds what memory had: after something else wrote there
+static inline void ng_cache_flush(void) { __asm__ volatile(".word 0x500F" ::: "memory"); }
+
+// interrupts: called with the cause (7 timer, 11 external)
+extern void (*ng_irq)(uint32_t cause);
+static inline void ng_irq_on(uint32_t mie_bits) { __asm__ volatile("csrs mie, %0\n csrsi mstatus, 8" :: "r"(mie_bits)); }
+
+#endif
