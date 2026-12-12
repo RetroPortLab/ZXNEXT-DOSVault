@@ -1,0 +1,20 @@
+// NEXTDoom: between the parts of the port
+#ifndef PORT_H
+#define PORT_H
+#include <stdint.h>
+
+// the game CPU's interrupts (the music and the mixer run in them)
+static inline uint32_t irq_off(void) { uint32_t s; __asm__ volatile("csrrci %0, mstatus, 8" : "=r"(s) :: "memory"); return s & 8; }
+static inline void irq_back(uint32_t s) { __asm__ volatile("csrs mstatus, %0" :: "r"(s) : "memory"); }
+
+void port_irq_start(void);          // the interrupt handler in place, interrupts on
+void mixer_irq(void);               // i_sfx.c: the sample queue runs low
+void opl_tick(void);                // opl_next.c: 140 times a second
+
+// what differs between the games (game/<name>/*.c)
+int  port_in_menu(void);            // the game's own menu is up
+int  port_typing(void);             // the player types a text
+int  port_in_level(void);           // keys W A S D walk
+void port_settings(uint32_t now, uint32_t before);      // the menu's settings word changed
+
+#endif

@@ -1,0 +1,3 @@
+chocolate/*.c
+chocolate/doom/*.c
+port/*.c

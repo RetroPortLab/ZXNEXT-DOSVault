@@ -1,0 +1,366 @@
+// NEXTDoom: runs a game program on the PC, as fast as the Next would or
+// faster: the game CPU (RV32IM, with its caches' and the SRAM's time
+// estimated), next/game_sys.v's registers, and the files from a folder.
+//
+//   ngemu game.bin folder out seconds [key=value ...] [-s script] [-p every_ms] [-S settings]
+//
+// folder stands for the card's /doom; out is where pictures (raw: 64000
+// colour numbers and 768 palette bytes), opl.txt and pcm.raw go.
+// script lines: "ms key code" (a tap), "ms down code", "ms up code",
+// "ms mouse dx dy buttons", "ms shot name", "ms settings value"
+//
+//   gcc -O2 -o ngemu.exe ngemu.c
+// GPL-2.0 or later
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define MEM (4u << 20)
+static uint8_t ram[MEM + 8], fb[65536];
+static uint32_t pal[256];
+static uint32_t x[32], pc;
+static uint64_t clk, icount;
+static uint32_t mstatus, mie, mtvec, mepc, mcause, mtval, mscratch, extmask;
+static const char *folder, *outdir;
+static uint64_t end_clk;
+static char why[256];
+static int stop;
+
+// ------------------------------------------------------------ time
+#define MHZ 96
+static uint32_t us_now(void) { return clk / MHZ; }
+static uint32_t settings;
+static uint32_t tm_per, tm_irq; static uint64_t tm_next;
+static uint32_t pcm_step = 3854, pf_low, pf_n; static uint64_t pf_clk;
+static uint64_t of_clk; static uint32_t of_n;
+static uint32_t vb_acked;
+static FILE *fopl, *fpcm;
+static uint32_t pf_q[1024], pf_w, pf_r;
+static uint64_t underruns;
+
+static void pcm_run(void)
+{
+	uint64_t per = (uint64_t)((double)(1 << 24) / pcm_step * 2);    // clocks a sample (48 MHz counter)
+	while (pf_clk + per <= clk) {
+		pf_clk += per;
+		uint32_t v = 0;
+		if (pf_n) { v = pf_q[pf_r++ & 1023]; pf_n--; } else if (pf_low) underruns++;
+		if (fpcm) { int16_t s[2] = { (int16_t)(v >> 16), (int16_t)v }; fwrite(s, 2, 2, fpcm); }
+	}
+}
+static void opl_run(void) { while (of_n && of_clk + 25 * MHZ <= clk) { of_clk += 25 * MHZ; of_n--; } if (!of_n) of_clk = clk; }
+
+// ------------------------------------------------------------ events
+typedef struct { uint32_t ms, ev; char shot[32]; int kind; } sc_t;
+static sc_t sc[4096]; static int sc_n, sc_i;
+static uint32_t evq[64], ev_w, ev_r;
+static void add(uint32_t ms, int kind, uint32_t ev, const char *shot)
+{
+	sc_t s = { ms, ev, "", kind };
+	int i = sc_n++;
+	if (shot) snprintf(s.shot, sizeof(s.shot), "%s", shot);
+	for (; i > 0 && sc[i - 1].ms > ms; i--) sc[i] = sc[i - 1];
+	sc[i] = s;
+}
+static void script(const char *f)
+{
+	FILE *s = fopen(f, "r"); char l[200], w[20], a[60]; int ms, b, c;
+	if (!s) { printf("no script %s\n", f); exit(2); }
+	while (fgets(l, sizeof(l), s)) {
+		b = c = 0;
+		if (sscanf(l, "%d %19s %59s %d %d", &ms, w, a, &b, &c) < 2) continue;
+		uint32_t code = strtoul(a, 0, 16) & 0xFF;
+		if (!strcmp(w, "key")) { add(ms, 0, 1u << 30 | 0x100 | code, 0); add(ms + (b ? b : 80), 0, 1u << 30 | code, 0); }
+		if (!strcmp(w, "down")) add(ms, 0, 1u << 30 | 0x100 | code, 0);
+		if (!strcmp(w, "up")) add(ms, 0, 1u << 30 | code, 0);
+		if (!strcmp(w, "mouse")) add(ms, 0, 2u << 30 | (uint32_t)c << 24 | (uint32_t)(atoi(a) & 0xFFF) << 12 | (b & 0xFFF), 0);
+		if (!strcmp(w, "shot")) add(ms, 1, 0, a);
+		if (!strcmp(w, "settings")) add(ms, 2, strtoul(a, 0, 16), 0);
+	}
+	fclose(s);
+}
+static void shot(const char *name)
+{
+	char p[300]; FILE *f;
+	snprintf(p, sizeof(p), "%s/%s.raw", outdir, name);
+	if (!(f = fopen(p, "wb"))) return;
+	fwrite(fb, 1, 64000, f);
+	for (int i = 0; i < 256; i++) { uint8_t c[3] = { pal[i] >> 16, pal[i] >> 8, pal[i] }; fwrite(c, 1, 3, f); }
+	fclose(f);
+}
+
+// ------------------------------------------------------------ files
+static FILE *fh[8]; static uint32_t fsz[8];
+static uint64_t rd_bytes, rd_reqs;
+static uint32_t r32(uint32_t a) { uint32_t v; memcpy(&v, ram + (a & (MEM - 1)), 4); return v; }
+static void w32(uint32_t a, uint32_t v) { memcpy(ram + (a & (MEM - 1)), &v, 4); }
+static const char *host(uint32_t a)
+{
+	static char p[400];
+	const char *s = (char *)ram + (a & (MEM - 1));
+	snprintf(p, sizeof(p), "%s%s", folder, strncmp(s, "/doom", 5) ? s : s + 5);
+	return p;
+}
+static uint64_t rq_busy;
+static void request(uint32_t a)
+{
+	uint32_t op = r32(a), h = r32(a + 4), at = r32(a + 8), mem = r32(a + 12), n = r32(a + 16);
+	int32_t res = -1;
+	uint64_t cost = 300;                       // us
+	switch (op) {
+	case 1: {
+		const char *p = host(mem);
+		for (h = 0; h < 8 && fh[h]; h++) ;
+		if (h == 8) break;
+		fh[h] = fopen(p, at == 1 ? "w+b" : at == 2 ? "r+b" : "rb");
+		if (!fh[h]) { res = -4; break; }
+		fseek(fh[h], 0, SEEK_END); fsz[h] = ftell(fh[h]);
+		w32(a + 24, fsz[h]); res = h; cost = 3000;
+	} break;
+	case 2: if (h < 8 && fh[h]) {
+		fseek(fh[h], at, SEEK_SET);
+		res = fread(ram + (mem & (MEM - 1)), 1, n, fh[h]);
+		rd_bytes += res; rd_reqs++; cost = 500 + (uint64_t)res * 1000000 / 1500000;
+	} break;
+	case 3: if (h < 8 && fh[h]) { fseek(fh[h], at, SEEK_SET); res = fwrite(ram + (mem & (MEM - 1)), 1, n, fh[h]); cost = 1000 + n / 1; } break;
+	case 4: if (h < 8 && fh[h]) { fclose(fh[h]); fh[h] = 0; } res = 0; break;
+	case 5: res = remove(host(mem)) ? -4 : 0; cost = 3000; break;
+	case 6: printf("%8.3f  %s\n", us_now() / 1e6, (char *)ram + (mem & (MEM - 1))); res = 0; cost = 3000; break;
+	case 7: snprintf(why, sizeof(why), "%s", (mem & (MEM - 1)) ? (char *)ram + (mem & (MEM - 1)) : "(no message)"); stop = 1; return;
+	}
+	w32(a + 20, res);
+	rq_busy = clk + cost * MHZ;
+}
+
+// ------------------------------------------------------------ the caches (direct mapped, 4 KB, 32-byte lines)
+static uint32_t itag[128], dtag[128];
+static uint64_t imiss, dmiss, stores, loads;
+#define LINE_COST 40
+
+// ------------------------------------------------------------ registers
+static uint64_t frames_done, shown_at, slowest;
+static uint32_t every, next_shot;
+static uint32_t frame_log[200000];
+static uint32_t io_rd(uint32_t a)
+{
+	clk += 4;
+	if ((a >> 28) == 0xA) { uint32_t v; memcpy(&v, fb + (a & 0xFFFC), 4); return v; }
+	if ((a >> 28) != 0xC) return 0;
+	uint32_t us = us_now();
+	switch (a & 0x3C) {
+	case 0x00: return 0x4E470001;
+	case 0x04: return us / 1000;
+	case 0x08: return us;
+	case 0x0C: return tm_irq;
+	case 0x14: { uint32_t f = us / 16667, r = us % 16667; return f << 1 | (r < 1400); }
+	case 0x18: return ev_r != ev_w ? evq[ev_r++ & 63] : 0;
+	case 0x1C: return settings;
+	case 0x20: return rq_busy > clk;
+	case 0x24: opl_run(); return (of_n != 0) << 9 | (of_n >= 126) << 8;
+	case 0x28: pcm_run(); return pf_n;
+	}
+	return 0;
+}
+static void io_wr(uint32_t a, uint32_t v, int n)
+{
+	clk += 4;
+	if ((a >> 28) == 0xA) { memcpy(fb + (a & 0xFFFF), &v, n); return; }
+	if ((a >> 28) == 0xB) { pal[a >> 2 & 255] = v & 0xFFFFFF; return; }
+	switch (a & 0x3C) {
+	case 0x0C: tm_per = v; tm_next = clk + (uint64_t)v * MHZ; tm_irq = 0; break;
+	case 0x10: tm_irq = 0; break;
+	case 0x14: vb_acked = us_now() / 16667; break;
+	case 0x20: request(v & (MEM - 1)); break;
+	case 0x24: opl_run(); of_n++; if (fopl) fprintf(fopl, "%u %03X %02X\n", us_now(), v >> 8 & 0x1FF, v & 255); break;
+	case 0x28: pcm_run(); if (pf_n < 1023) { pf_q[pf_w++ & 1023] = v; pf_n++; } break;
+	case 0x2C: pcm_run(); pcm_step = v & 0xFFFFFF; break;
+	case 0x30: pf_low = v & 1023; break;
+	case 0x34:
+		if (frames_done < 200000) frame_log[frames_done] = us_now();
+		frames_done++;
+		if (every && us_now() / 1000 >= next_shot) { char s[20]; snprintf(s, sizeof(s), "t%06u", us_now() / 1000); shot(s); next_shot += every; }
+		break;
+	}
+}
+
+static inline uint32_t load(uint32_t a, int n)
+{
+	loads++;
+	if (a >> 28 >= 9) return io_rd(a) >> (8 * (a & 3));
+	if (a >> 31) clk += 12;
+	else {
+		uint32_t t = a >> 12, i = a >> 5 & 127;
+		if (dtag[i] != t) { dtag[i] = t; dmiss++; clk += LINE_COST; }
+	}
+	uint32_t v; memcpy(&v, ram + (a & (MEM - 1)), 4);
+	return v;
+}
+static inline void store(uint32_t a, uint32_t v, int n)
+{
+	stores++;
+	if (a >> 28 >= 9) { io_wr(a, v, n); return; }
+	clk += n == 4 ? 5 : 3;
+	memcpy(ram + (a & (MEM - 1)), &v, n);
+}
+
+static uint32_t *csr(uint32_t n)
+{
+	static uint32_t none;
+	switch (n) {
+	case 0x300: return &mstatus; case 0x304: return &mie; case 0x305: return &mtvec; case 0x340: return &mscratch;
+	case 0x341: return &mepc; case 0x342: return &mcause; case 0x343: return &mtval; case 0xBC0: return &extmask;
+	}
+	none = 0;
+	return &none;
+}
+static void trap(uint32_t cause, uint32_t val)
+{
+	mepc = pc; mcause = cause; mtval = val;
+	mstatus = (mstatus & ~0x88) | (mstatus & 8) << 4;
+	pc = mtvec & ~3;
+	clk += 4;
+}
+
+// a profile: instructions' clocks by address, 16 bytes a bin
+static uint32_t prof[MEM >> 4], prof_i[MEM >> 4]; static int profiling; static uint64_t prof_from, idle;
+
+static void run(void)
+{
+	uint64_t check = 0;
+	while (!stop) {
+		if (clk >= check) {
+			check = clk + 2000;
+			while (sc_i < sc_n && sc[sc_i].ms <= us_now() / 1000) {
+				sc_t *s = &sc[sc_i++];
+				if (s->kind == 0) { if (ev_w - ev_r < 63) evq[ev_w++ & 63] = s->ev; }
+				else if (s->kind == 1) shot(s->shot);
+				else settings = s->ev;
+			}
+			if (tm_per && clk >= tm_next) { tm_irq = 1; tm_next += (uint64_t)tm_per * MHZ; }
+			pcm_run();
+			if (clk >= end_clk) { snprintf(why, sizeof(why), "(time is up)"); return; }
+			if (mstatus & 8) {
+				if (tm_irq && mie & 1 << 7) trap(0x80000007, 0);
+				else if (pf_n < pf_low && extmask & 1 && mie & 1 << 11) trap(0x8000000B, 0);
+			}
+		}
+		uint64_t c0 = clk;
+		uint32_t p0 = pc;
+		if (pc >= MEM || pc & 3) { trap(pc & 3 ? 0 : 1, pc); if (pc >= MEM) { snprintf(why, sizeof(why), "lost at %08X", p0); return; } continue; }
+		{ uint32_t t = pc >> 12, i = pc >> 5 & 127; if (itag[i] != t) { itag[i] = t; imiss++; clk += LINE_COST; } }
+		uint32_t in; memcpy(&in, ram + pc, 4);
+		uint32_t rd = in >> 7 & 31, f3 = in >> 12 & 7, a = x[in >> 15 & 31], b = x[in >> 20 & 31], npc = pc + 4, r = 0;
+		int32_t ii = (int32_t)in >> 20;
+		int wr = 1;
+		clk++; icount++;
+		switch (in & 127) {
+		case 0x37: r = in & 0xFFFFF000; break;
+		case 0x17: r = pc + (in & 0xFFFFF000); break;
+		case 0x6F: r = npc; npc = pc + ((int32_t)(in & 0x80000000) >> 11 | (in & 0xFF000) | (in >> 9 & 0x800) | (in >> 20 & 0x7FE)); clk += 1; break;
+		case 0x67: r = npc; npc = (a + ii) & ~1u; clk += 3; break;
+		case 0x63: {
+			int t = 0; wr = 0;
+			switch (f3) { case 0: t = a == b; break; case 1: t = a != b; break; case 4: t = (int32_t)a < (int32_t)b; break; case 5: t = (int32_t)a >= (int32_t)b; break; case 6: t = a < b; break; case 7: t = a >= b; break; }
+			int back = in >> 31;
+			if (t) npc = pc + ((int32_t)(in & 0x80000000) >> 19 | (in << 4 & 0x800) | (in >> 20 & 0x7E0) | (in >> 7 & 0x1E));
+			if (t != back) clk += 3;
+		} break;
+		case 0x03: {
+			uint32_t ad = a + ii, v;
+			if ((f3 & 3) == 1 && ad & 1 || (f3 & 3) == 2 && ad & 3) { trap(4, ad); continue; }
+			if (ad >> 28 < 8 && ad >= MEM) { trap(5, ad); continue; }
+			v = load(ad, 0);
+			r = f3 == 0 ? (uint32_t)(int8_t)v : f3 == 1 ? (uint32_t)(int16_t)v : f3 == 4 ? (uint8_t)v : f3 == 5 ? (uint16_t)v : v;
+			clk += 1;
+		} break;
+		case 0x23: {
+			uint32_t ad = a + (((int32_t)in >> 25) << 5 | (in >> 7 & 31));
+			if (f3 == 1 && ad & 1 || f3 == 2 && ad & 3) { trap(6, ad); continue; }
+			if (ad >> 28 < 8 && ad >= MEM || ad < 0x480) { trap(7, ad); continue; }
+			store(ad, b, 1 << f3); wr = 0;
+		} break;
+		case 0x13: switch (f3) {
+			case 0: r = a + ii; break; case 1: r = a << (ii & 31); break; case 2: r = (int32_t)a < ii; break; case 3: r = a < (uint32_t)ii; break;
+			case 4: r = a ^ ii; break; case 5: r = in >> 30 & 1 ? (uint32_t)((int32_t)a >> (ii & 31)) : a >> (ii & 31); break; case 6: r = a | ii; break; case 7: r = a & ii; break;
+		} break;
+		case 0x33:
+			if (in >> 25 == 1) switch (f3) {
+				case 0: r = a * b; clk++; break; case 1: r = (uint64_t)((int64_t)(int32_t)a * (int32_t)b) >> 32; clk++; break;
+				case 2: r = (uint64_t)((int64_t)(int32_t)a * (int64_t)(uint64_t)b) >> 32; clk++; break; case 3: r = (uint64_t)a * b >> 32; clk++; break;
+				case 4: r = !b ? ~0u : a == 0x80000000 && b == ~0u ? a : (uint32_t)((int32_t)a / (int32_t)b); clk += 34; break;
+				case 5: r = b ? a / b : ~0u; clk += 34; break;
+				case 6: r = !b ? a : a == 0x80000000 && b == ~0u ? 0 : (uint32_t)((int32_t)a % (int32_t)b); clk += 34; break;
+				case 7: r = b ? a % b : a; clk += 34; break;
+			} else switch (f3) {
+				case 0: r = in >> 30 & 1 ? a - b : a + b; break; case 1: r = a << (b & 31); break; case 2: r = (int32_t)a < (int32_t)b; break; case 3: r = a < b; break;
+				case 4: r = a ^ b; break; case 5: r = in >> 30 & 1 ? (uint32_t)((int32_t)a >> (b & 31)) : a >> (b & 31); break; case 6: r = a | b; break; case 7: r = a & b; break;
+			}
+			break;
+		case 0x0F: wr = 0; if (in == 0x500F) { memset(dtag, 0xFF, sizeof(dtag)); clk += 128; } break;
+		case 0x73:
+			if (in == 0x30200073) { mstatus = (mstatus & ~8u) | (mstatus >> 4 & 8) | 0x80; npc = mepc; wr = 0; clk += 3; check = 0; }
+			else if (f3) {
+				uint32_t *c = csr(in >> 20), o = *c, v = f3 & 4 ? in >> 15 & 31 : a;
+				switch (f3 & 3) { case 1: *c = v; break; case 2: *c = o | v; break; case 3: *c = o & ~v; break; }
+				r = o; check = 0;
+			} else { trap(in == 0x73 ? 11 : 3, pc); continue; }
+			break;
+		default: trap(2, in); continue;
+		}
+		if (wr && rd) x[rd] = r;
+		pc = npc;
+		if (profiling && clk >= prof_from) { prof[p0 >> 4] += clk - c0; prof_i[p0 >> 4]++; }
+	}
+}
+
+// the game's memory at the end: Doom's zone, by tag (zone: where mainzone is)
+static void zone_report(uint32_t zone)
+{
+	uint32_t z = r32(zone), b = r32(z + 4 + 16), t[12] = { 0 }, big = 0;
+	for (int n = 0; b != z + 4 && n < 100000; n++, b = r32(b + 16)) {
+		uint32_t size = r32(b), tag = r32(b + 8);
+		t[tag < 12 ? tag : 0] += size;
+		if (tag == 4 && size > big) big = size;
+	}
+	printf("memory, KB: all %u; static %u, sound %u, music %u, free %u (largest %u), level %u, special %u, cache %u\n", r32(z) >> 10, t[1] >> 10, t[2] >> 10, t[3] >> 10, t[4] >> 10, big >> 10, t[5] >> 10, t[6] >> 10, (t[7] + t[8]) >> 10);
+}
+
+int main(int argc, char **argv)
+{
+	FILE *f; char p[400]; uint32_t n;
+	if (argc < 5) { printf("ngemu game.bin folder out seconds [key=value ...] [-s script] [-p ms] [-S settings] [-P from_ms]\n"); return 2; }
+	folder = argv[2]; outdir = argv[3];
+	if (!(f = fopen(argv[1], "rb"))) return 2;
+	memset(ram, 0xA5, MEM);                    // (not zero: as the SRAM may be)
+	n = fread(ram, 1, MEM, f); fclose(f);
+	end_clk = (uint64_t)(atof(argv[4]) * 1e6) * MHZ;
+	uint32_t zone = 0;
+	char *a = (char *)ram + 0x480;             // game_header.args
+	a[0] = 0;
+	for (int i = 5; i < argc; i++) {
+		if (!strcmp(argv[i], "-s")) script(argv[++i]);
+		else if (!strcmp(argv[i], "-p")) every = atoi(argv[++i]);
+		else if (!strcmp(argv[i], "-S")) settings = strtoul(argv[++i], 0, 16);
+		else if (!strcmp(argv[i], "-Z")) zone = strtoul(argv[++i], 0, 16);
+		else if (!strcmp(argv[i], "-P")) { profiling = 1; prof_from = (uint64_t)atoi(argv[++i]) * 1000 * MHZ; }
+		else { strcat(a, argv[i]); strcat(a, "\n"); }
+	}
+	snprintf(p, sizeof(p), "%s/opl.txt", outdir); fopl = fopen(p, "w");
+	snprintf(p, sizeof(p), "%s/pcm.raw", outdir); fpcm = fopen(p, "wb");
+	memset(itag, 0xFF, sizeof(itag)); memset(dtag, 0xFF, sizeof(dtag));
+	run();
+	shot("last");
+	if (zone) zone_report(zone);
+	if (fopl) fclose(fopl);
+	if (fpcm) fclose(fpcm);
+	printf("\nended at %.3f s: %s\n", us_now() / 1e6, why);
+	printf("%llu M instructions, %.2f clocks each; %.1f code and %.1f data lines a thousand, %.0f%% stores, %.0f%% loads\n",
+		(unsigned long long)(icount / 1000000), (double)clk / icount, imiss * 1e3 / icount, dmiss * 1e3 / icount, stores * 100.0 / icount, loads * 100.0 / icount);
+	printf("%llu pictures, %llu reads, %llu KB read, %llu samples missing\n", (unsigned long long)frames_done, (unsigned long long)rd_reqs, (unsigned long long)(rd_bytes >> 10), (unsigned long long)underruns);
+	// pictures a second, for each two seconds
+	if (frames_done) { printf("rate:"); uint32_t i = 0; for (uint32_t t = 0; t <= us_now() / 2000000; t++) { int c = 0; while (i < frames_done && i < 200000 && frame_log[i] / 2000000 == t) { c++; i++; } printf(" %.0f", c / 2.0); } printf("\n"); }
+	snprintf(p, sizeof(p), "%s/frames.txt", outdir); if ((f = fopen(p, "w"))) { for (uint32_t i = 0; i < frames_done && i < 200000; i++) fprintf(f, "%u\n", frame_log[i]); fclose(f); }
+	if (profiling) { snprintf(p, sizeof(p), "%s/prof.txt", outdir); f = fopen(p, "w"); for (uint32_t i = 0; i < MEM >> 4; i++) if (prof[i]) fprintf(f, "%x %u %u\n", i << 4, prof[i], prof_i[i]); fclose(f); }
+	return 0;
+}

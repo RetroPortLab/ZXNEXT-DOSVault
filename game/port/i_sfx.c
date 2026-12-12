@@ -1,0 +1,133 @@
+// NEXTDoom: the sound effects, mixed at 11025 Hz in the sample queue's interrupt
+// GPL-2.0 or later
+#include <string.h>
+#include "doomtype.h"
+#include "deh_str.h"
+#include "i_sound.h"
+#include "m_misc.h"
+#include "w_wad.h"
+#include "z_zone.h"
+#include "ngame.h"
+#include "port.h"
+
+#define RATE     11025
+#define CHANNELS 16
+#define CHUNK    128                // samples a turn
+#define QUEUE    384                // kept waiting: 35 ms
+
+typedef struct { const byte *p; uint32_t pos, step, end; int l, r; int lump; } chan_t;
+static volatile chan_t chan[CHANNELS];      // end: 0 when silent
+static boolean use_prefix;
+
+void mixer_irq(void)
+{
+    static int32_t mix[CHUNK * 2];
+    int any = 0;
+    for (int c = 0; c < CHANNELS; c++)
+    {
+        volatile chan_t *v = &chan[c];
+        uint32_t pos = v->pos, step = v->step, end = v->end;
+        const byte *p = v->p;
+        int l = v->l, r = v->r, n = CHUNK;
+        int32_t *m = mix;
+        if (!end) continue;
+        if (!any) memset(mix, 0, sizeof(mix));
+        any = 1;
+        while (n-- && pos < end)
+        {
+            int s = p[pos >> 12] - 128;
+            *m++ += s * l;
+            *m++ += s * r;
+            pos += step;
+        }
+        v->pos = pos;
+        if (pos >= end) v->end = 0;
+    }
+    if (any) for (int i = 0; i < CHUNK * 2; i += 2)
+    {
+        int l = mix[i] >> 1, r = mix[i + 1] >> 1;
+        if (l > 32767) l = 32767; else if (l < -32768) l = -32768;
+        if (r > 32767) r = 32767; else if (r < -32768) r = -32768;
+        ng_pcm(l, r);
+    }
+    else for (int i = 0; i < CHUNK; i++) ng_pcm(0, 0);
+}
+
+// a sound's lump stays in memory while any channel plays it
+static void let_go(int c)
+{
+    int lump = chan[c].lump;
+    chan[c].lump = -1;
+    if (lump < 0) return;
+    for (int i = 0; i < CHANNELS; i++) if (chan[i].lump == lump) return;
+    W_ReleaseLumpNum(lump);
+}
+
+static void Sfx_Stop(int c)
+{
+    if (c < 0 || c >= CHANNELS) return;
+    chan[c].end = 0;
+    let_go(c);
+}
+
+static void Sfx_Params(int c, int vol, int sep)
+{
+    if (c < 0 || c >= CHANNELS) return;
+    chan[c].l = ((254 - sep) * vol) / 127;
+    chan[c].r = (sep * vol) / 127;
+}
+
+static int Sfx_Start(sfxinfo_t *s, int c, int vol, int sep, int pitch)
+{
+    const byte *d;
+    int lump = s->lumpnum, len, n, rate;
+    uint32_t step, q;
+    if (c < 0 || c >= CHANNELS) return -1;
+    Sfx_Stop(c);
+    if (lump < 0) return -1;
+    len = W_LumpLength(lump);
+    if (len < 8 + 49) return -1;
+    d = W_CacheLumpNum(lump, PU_STATIC);
+    chan[c].lump = lump;
+    rate = d[2] | d[3] << 8;
+    n = d[4] | d[5] << 8 | d[6] << 16 | d[7] << 24;
+    if (d[0] != 3 || d[1] != 0 || n > len - 8 || n <= 48) { let_go(c); return -1; }
+    step = rate == RATE ? 4096 : rate * 4096 / RATE;
+    if (snd_pitchshift && pitch != NORM_PITCH) step = step * (pitch + 128) / (NORM_PITCH + 128);
+    Sfx_Params(c, vol, sep);
+    q = irq_off();
+    chan[c].p = d + 8 + 16;         // (the first and last 16 samples are padding)
+    chan[c].pos = 0;
+    chan[c].step = step;
+    chan[c].end = (uint32_t) (n - 32) << 12;
+    irq_back(q);
+    return c;
+}
+
+static boolean Sfx_Playing(int c) { return c >= 0 && c < CHANNELS && chan[c].end != 0; }
+static void Sfx_Update(void) { for (int c = 0; c < CHANNELS; c++) if (!chan[c].end && chan[c].lump >= 0) let_go(c); }
+
+// (a sound that isn't in the WAD is silent; it doesn't stop the game)
+static int Sfx_Lump(sfxinfo_t *s)
+{
+    char name[9];
+    if (s->link) s = s->link;
+    if (use_prefix) M_snprintf(name, sizeof(name), "ds%s", DEH_String(s->name));
+    else M_StringCopy(name, DEH_String(s->name), sizeof(name));
+    return W_CheckNumForName(name);
+}
+
+static boolean Sfx_Init(GameMission_t mission)
+{
+    use_prefix = mission == doom || mission == strife;
+    for (int c = 0; c < CHANNELS; c++) chan[c].lump = -1;
+    ng_pcm_rate(RATE);
+    port_irq_start();
+    NG_PCM_LOW = QUEUE;
+    return true;
+}
+static void Sfx_Shutdown(void) { NG_PCM_LOW = 0; }
+
+static const snddevice_t devices[] = { SNDDEVICE_SB };
+const sound_module_t sound_next_module = {
+    devices, 1, Sfx_Init, Sfx_Shutdown, Sfx_Lump, Sfx_Update, Sfx_Params, Sfx_Start, Sfx_Stop, Sfx_Playing, NULL };
