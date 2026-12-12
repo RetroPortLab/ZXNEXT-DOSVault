@@ -1,8 +1,12 @@
-# ZXNEXT-Doom v0.5
+# ZXNEXT-Doom v0.6
 
-A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic and Hexen.
+A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen and Strife.
 
 ## What's new
+
+**v0.6: Strife**
+- **Strife runs**, from your own WAD files, with its conversations, spoken voices, music, sound effects and saved games. This is its first test version.
+- The core and its `games` folder can stay on one SD card while your WAD files are on the other.
 
 **v0.5: Hexen**
 - **Hexen runs**, from your own WAD file (version 1.1, or the 4-level demo), with its three classes, music, sound effects, saved games and add-ons. This is its first test version.
@@ -29,9 +33,11 @@ A machine for the classic DOS games whose source code has been released, for the
 
 ## Installing
 
-1. Copy the `machines`, `doom`, `heretic` and `hexen` folders from this zip to the root of your Next's SD card.
-2. Put your Doom WAD files in the `doom` folder, with their usual names: `doom1.wad` (shareware), `doom.wad`, `doom2.wad`, `tnt.wad`, `plutonia.wad`, `freedoom1.wad`, `freedoom2.wad`. Heretic's (`heretic.wad`, or `heretic1.wad` for the shareware) goes in the `heretic` folder, and Hexen's (`hexen.wad`) in the `hexen` folder. Add-ons go with their game, or in folders inside its folder.
+1. Copy the `machines`, `doom`, `heretic`, `hexen` and `strife` folders from this zip to the root of your Next's SD card.
+2. Put your Doom WAD files in the `doom` folder, with their usual names: `doom1.wad` (shareware), `doom.wad`, `doom2.wad`, `tnt.wad`, `plutonia.wad`, `freedoom1.wad`, `freedoom2.wad`. Heretic's (`heretic.wad`, or `heretic1.wad` for the shareware) goes in the `heretic` folder, and Hexen's (`hexen.wad`) in the `hexen` folder. Strife's two files (`strife1.wad`, and `voices.wad` for the speech) go in the `strife` folder. Add-ons go with their game, or in folders inside its folder.
 3. Choose **NEXTDoom** from the Next's cores menu.
+
+If you use two SD cards, the `machines` folder goes on the card your Next starts from, and the game folders can be on either card, but keep them all on the same one. Saved games and settings are kept with the WAD files.
 
 SD cards can be FAT32 or exFAT. No WAD files come with this core. Freedoom is a free set of levels from [freedoom.github.io](https://freedoom.github.io).
 
@@ -68,6 +74,8 @@ A photo of the screen is the best way to report what you see.
 
 **Hexen:** the same as Heretic, and / jumps. On the pad, X jumps and Z goes to the next weapon. Deathkings of the Dark Citadel (`hexdd.wad`) goes in the `hexen` folder: choose Hexen as the game and `hexdd.wad` as an add-on.
 
+**Strife:** Space or E talks to people, and up, down and Enter choose what to say. / jumps, ; and ' choose a thing you carry, Enter uses it and Backspace drops it. O shows your mission, Z what you carry and K your keys. On the pad, X jumps, Z goes to the next weapon and C talks; hold Strafe (Y) and press X or Z to choose a thing you carry, C to use it, or Mode to see your mission. A new game asks for a name: Fire takes the one offered.
+
 **The Next's keyboard:** CAPS SHIFT is Shift, SYMBOL SHIFT is Ctrl, GRAPH is Alt, CAPS LOCK is Tab, EDIT and BREAK are Esc. EXTEND with a number is F1 to F10.
 
 **The Next's buttons:** Drive opens the menu, NMI is Esc, Reset starts the game again (hold it for two seconds to go back to the Next).
@@ -77,7 +85,8 @@ A photo of the screen is the best way to report what you see.
 - Made for the ZX Spectrum Next by **Tyke** (Retro Port Lab)
 - Doom by id Software, who released its source code
 - Heretic and Hexen by Raven Software, who released their source code
-- Chocolate Doom by Simon Howard and others: the version of Doom, Heretic and Hexen this core runs
+- Strife by Rogue Entertainment; its program was rebuilt for Chocolate Doom by James Haley and Samuel Villarreal
+- Chocolate Doom by Simon Howard and others: the version of Doom, Heretic, Hexen and Strife this core runs
 - VexRiscv processor by Charles Papon (SpinalHDL)
 - JTOPL music chip by Jose Tejada (jotego)
 - PicoRV32 by Claire Xenia Wolf
@@ -86,4 +95,4 @@ A photo of the screen is the best way to report what you see.
 - On-screen menu from the MiSTer project
 - Cores-screen picture from [a photo of a Compaq Portable 486c](https://commons.wikimedia.org/wiki/File:Compaq_Portable_486c.jpg) by Uscleo on Wikimedia Commons, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/): cut out, made smaller and reduced in colours. The picture is under the same licence.
 
-Licence: GPL v3. The Doom, Heretic and Hexen programs: GPL v2 or later.
+Licence: GPL v3. The Doom, Heretic, Hexen and Strife programs: GPL v2 or later.

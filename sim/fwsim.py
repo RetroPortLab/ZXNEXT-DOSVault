@@ -57,14 +57,14 @@ class SD:
 
 
 class HW:
-    def __init__(self, card):
-        self.sd = SD(card); self.sram = bytearray(4 << 20); self.reg = [0] * 64
+    def __init__(self, card, other=None):
+        self.sds = [SD(card) if card else None, SD(other) if other else None]; self.sram = bytearray(4 << 20); self.reg = [0] * 64
         self.rx = 0xFF; self.sel = 1; self.which = 0; self.burst = []; self.crc = 0
         self.kbd = []; self.joy = 0; self.memb = 0; self.btn = 0; self.ev = []; self.rq = None
         self.osd = [bytearray(256) for _ in range(16)]; self.osd_on = 0; self.ob = None; self.fg = self.bg = bytes(16); self.writes = []
         self.cpu = CPU(open(os.path.join(TOP, 'fw', 'build', 'fw.bin'), 'rb').read(), 53248, self.rd, self.wr)
 
-    def spi(self, b): return self.sd.byte(b) if not self.sel and not self.which else 0xFF
+    def spi(self, b): return self.sds[self.which].byte(b) if not self.sel and self.sds[self.which] else 0xFF
 
     def rd(self, a, n):
         if a >> 28 == 2: o = a & 0x3FFFFF; return int.from_bytes(self.sram[o:o + n], 'little')
@@ -249,5 +249,19 @@ if __name__ == '__main__':
     card2 = Card().build({'machines': {'nextdoom': {'games': {'doom.bin': doom}}}, 'doom': {'doom2.wad': wad, 'one.wad': b'PWAD', 'nextdoom.cfg': cfg.encode()}})
     hw = HW(card2); hw.ms(1200)
     check(not hw.osd_on and hw.reg[0x1C] & 1 and b'addon=/doom/one.wad\n' in hw.sram[0x480:0x800], 'switched on again, it goes straight to the last game, with its add-on')
+    # the programs on the Next's card, the WADs on the other
+    boot = Card().build({'machines': {'nextdoom': {'games': {'doom.bin': doom}}}, 'doom': {'Put your WAD files here.txt': b'x'}})
+    ext = Card().build({'doom': {'doom2.wad': wad, 'doom1.wad': b'IWAD' + bytes(50)}})
+    hw = HW(boot, ext); hw.ms(1500); hw.key(ENTER); hw.ms(300); hw.show('13 two cards'); t = hw.text()
+    check('Doom (shareware)' in t[1] and 'Doom II' in t[2], 'the WADs on the second card are found')
+    hw.key(DOWN, ENTER); hw.ms(900)
+    check(not hw.osd_on and hw.reg[0x1C] & 1 and hw.sram[0x800:90000] == doom[0x800:], 'a game starts from the two cards')
+    hw.sram[0x201000:0x201020] = b'/doom/doom2.wad'.ljust(32, b'\0')
+    check(hw.ask(1, mem=0x201000) == (0, len(wad)), 'and opens its WAD there')
+    check(ext.read('/doom/nextdoom.cfg') and not boot.read('/doom/nextdoom.cfg'), 'the settings are with the WADs')
+    # everything on the second card but the core, as v0.5 had it
+    ext2 = Card().build({'machines': {'nextdoom': {'games': {'doom.bin': doom}}}, 'doom': {'doom2.wad': wad}})
+    hw = HW(Card().build({'machines': {'nextdoom': {'core.cfg': b'x'}}}), ext2); hw.ms(1500); hw.key(ENTER); hw.ms(300)
+    check('Doom II' in hw.text()[1], 'all of it on the second card')
     print('\n%s' % ('ALL GOOD' if not bad else 'WRONG: ' + '; '.join(bad)))
     sys.exit(bool(bad))

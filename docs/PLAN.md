@@ -3,6 +3,19 @@
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## Strife as built (v0.6)
+
+Made from Chocolate Doom's src/strife with Doom's drawing changes merged in. Tested only in
+sim/ngemu, on a stand-in strife1.wad and voices.wad made from Freedoom: not on Strife's own data.
+
+- Program 618 KB. Free memory after loading a level: 780 to 1,590 KB (nine Freedoom-sized levels).
+- Speed in simulation: 14 to 35 pictures a second.
+- The screen fade never gave back its three 64 KB pictures (a memory leak in the source): fixed.
+- Saved games are flat files, strfsavN.*, in /strife/saves/strife1; slot 6 is the temporary one.
+- Samples over 48 KB (voices) play through a 32 KB ring filled from the card, one at a time (all games).
+- The strife0.wad demo is not supported: Chocolate Doom has no support for it.
+- Firmware: programs are looked for on both cards; the home card is the one with more games' WADs.
+
 ## Hexen as built (v0.5)
 
 - `game/chocolate/hexen`: changed only where marked NEXTDoom, the same changes as Heretic's

@@ -17,6 +17,7 @@ extern int games_n;
 extern char bin_name[BINS_MAX][16];
 
 void games_scan(void);                              // the programs on the card and the data files there are for them
+int  games_with_data(void);                         // how many of them aren't just a program
 int  game_find(const char *bin, const char *id);    // its place in the list, or -1
 // the program into the SRAM with its arguments, ready to run; 0 and a reason if it can't be
 int  game_load(int g, const char *const *addon, int addons, const char **why);

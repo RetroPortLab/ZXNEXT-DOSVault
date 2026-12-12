@@ -3,12 +3,12 @@ setlocal enabledelayedexpansion
 rem NEXTDoom (KS3): builds the core in a fresh Vivado, then copies the
 rem bitstream to any Next SD card it finds (TBBLUE.FW or \machines), into
 rem \machines\nextdoom (made if missing, with its core.cfg, core.nxi and the
-rem game programs), and makes \doom, \heretic and \hexen for the WAD files.
-rem This file is named for the version (build_all_0.5.bat now) and is renamed
+rem game programs), and makes \doom, \heretic, \hexen and \strife for the WAD files.
+rem This file is named for the version (build_all_0.6.bat now) and is renamed
 rem with every one.
 rem It also makes a release named after the version in fw\main.c:
-rem release\ZXNEXT-Doom v0.5\ (the files as they go on the SD card) and
-rem release\ZXNEXT-Doom v0.5.zip.
+rem release\ZXNEXT-Doom v0.6\ (the files as they go on the SD card) and
+rem release\ZXNEXT-Doom v0.6.zip.
 rem Vivado's output goes to vivado\build\vivado.log too.
 rem If the build fails, vivado\build\utilization_synth_hier.rpt says how
 rem big each part came out (it is written before placing).
@@ -28,11 +28,11 @@ if not defined VIV (
 )
 echo Vivado: !VIV!
 
-rem ---- the release name: VERSION in fw\main.c ("NEXTDoom 0.5" -> ZXNEXT-Doom v0.5)
+rem ---- the release name: VERSION in fw\main.c ("NEXTDoom 0.6" -> ZXNEXT-Doom v0.6)
 set REL=
 for /f tokens^=2^ delims^=^" %%V in ('findstr /c:"#define VERSION " "..\fw\main.c"') do set "REL=%%V"
 if not defined REL set "REL=NEXTDoom 0.0"
-rem ("NEXTDoom 0.5" -> ZXNEXT-Doom v0.5: every release zip is ZXNEXT-<Machine> v<version>.zip)
+rem ("NEXTDoom 0.6" -> ZXNEXT-Doom v0.6: every release zip is ZXNEXT-<Machine> v<version>.zip)
 for /f "tokens=2" %%A in ("!REL!") do set "VER=%%A"
 set "REL=ZXNEXT-Doom v!VER!"
 echo Release: !REL!
@@ -53,6 +53,7 @@ if exist "build\nextdoom.bit" (
 	if not exist "..\release\!REL!\doom\" mkdir "..\release\!REL!\doom"
 	if not exist "..\release\!REL!\heretic\" mkdir "..\release\!REL!\heretic"
 	if not exist "..\release\!REL!\hexen\" mkdir "..\release\!REL!\hexen"
+	if not exist "..\release\!REL!\strife\" mkdir "..\release\!REL!\strife"
 	copy /y "build\nextdoom.bit" "..\release\!REL!\machines\nextdoom\core3.bit" >nul
 	copy /y "..\sdcard\machines\nextdoom\core.cfg" "..\release\!REL!\machines\nextdoom\" >nul
 	if exist "..\sdcard\machines\nextdoom\core.nxi" copy /y "..\sdcard\machines\nextdoom\core.nxi" "..\release\!REL!\machines\nextdoom\" >nul
@@ -60,6 +61,7 @@ if exist "build\nextdoom.bit" (
 	copy /y "..\sdcard\doom\*.txt" "..\release\!REL!\doom\" >nul
 	copy /y "..\sdcard\heretic\*.txt" "..\release\!REL!\heretic\" >nul
 	copy /y "..\sdcard\hexen\*.txt" "..\release\!REL!\hexen\" >nul
+	copy /y "..\sdcard\strife\*.txt" "..\release\!REL!\strife\" >nul
 	copy /y "..\README.md" "..\release\!REL!\" >nul
 	if exist "..\release\!REL!.zip" del "..\release\!REL!.zip"
 	powershell -NoProfile -Command "Compress-Archive -Path '..\release\!REL!\*' -DestinationPath '..\release\!REL!.zip' -Force" && echo   release\!REL!.zip
@@ -86,6 +88,7 @@ for %%L in (D E F G H I J K L M N O P Q R S T U V W X Y Z) do (
 		if not exist "%%L:\doom\" mkdir "%%L:\doom"
 		if not exist "%%L:\heretic\" mkdir "%%L:\heretic"
 		if not exist "%%L:\hexen\" mkdir "%%L:\hexen"
+		if not exist "%%L:\strife\" mkdir "%%L:\strife"
 	)
 ) )
 if not defined FOUND echo No Next SD card found: copy vivado\build\nextdoom.bit to \machines\nextdoom\core3.bit by hand.

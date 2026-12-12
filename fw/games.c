@@ -11,6 +11,7 @@
 #include "../game/lib/service.h"
 
 #define BIN_DIR "/machines/nextdoom/games"
+static const char *bin_dir = "0:" BIN_DIR;   // (the programs may be on the other card than the data files)
 #define CONTRACT 1                      // next/game_sys.v's
 
 game_t game[GAMES_MAX];
@@ -31,7 +32,7 @@ static game_header *header(const char *name)
 	FIL f; UINT n;
 	char path[64];
 	game_header *h = (game_header *)scratch;
-	snprintf_(path, sizeof(path), BIN_DIR "/%s", name);
+	snprintf_(path, sizeof(path), "%s/%s", bin_dir, name);
 	if (f_open(&f, path, FA_READ) != FR_OK) return 0;
 	int ok = f_read(&f, h, offsetof(game_header, args), &n) == FR_OK && n == offsetof(game_header, args) && h->magic == GH_MAGIC;
 	f_close(&f);
@@ -62,11 +63,24 @@ static void add_games(int b)
 	}
 }
 
+// how many games of the list have a data file on the card
+int games_with_data(void)
+{
+	int n = 0;
+	for (int g = 0; g < games_n; g++) n += game[g].id[0] != '*';
+	return n;
+}
+
 void games_scan(void)
 {
 	DIR d; FILINFO fi;
 	bins_n = games_n = 0;
-	if (f_opendir(&d, BIN_DIR) != FR_OK) return;
+	// on the card the core came from, as they belong together, or the other
+	static const char *const dirs[] = { "0:" BIN_DIR, "1:" BIN_DIR };
+	int i = 0;
+	while (i < 2 && f_opendir(&d, dirs[i]) != FR_OK) i++;
+	if (i == 2) return;
+	bin_dir = dirs[i];
 	while (bins_n < BINS_MAX && f_readdir(&d, &fi) == FR_OK && fi.fname[0]) {
 		const char *e = strrchr(fi.fname, '.');
 		if ((fi.fattrib & (AM_DIR | AM_HID | AM_SYS)) || !e || strcasecmp(e, ".bin") || strlen(fi.fname) > 15) continue;
@@ -93,7 +107,7 @@ int game_load(int g, const char *const *addon, int addons, const char **why)
 	uint32_t size = h->bytes;
 	char dir[32]; strlcpy_(dir, h->dir, sizeof(dir));
 
-	snprintf_(path, sizeof(path), BIN_DIR "/%s", bin_name[game[g].bin]);
+	snprintf_(path, sizeof(path), "%s/%s", bin_dir, bin_name[game[g].bin]);
 	if (f_open(&f, path, FA_READ) != FR_OK) return 0;
 	int ok = size == f_size(&f) && size < SRAM_SIZE - 0x20000 && f_read(&f, ram, size, &n) == FR_OK && n == size;
 	f_close(&f);

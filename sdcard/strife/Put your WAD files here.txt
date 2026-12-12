@@ -1,0 +1,3 @@
+Put your Strife WAD files in this folder: strife1.wad, and voices.wad for the speech.
+The strife0.wad demo will not run.
+Saved games and the settings are kept here too.

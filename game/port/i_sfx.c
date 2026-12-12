@@ -15,8 +15,17 @@
 #define CHUNK    128                // samples a turn
 #define QUEUE    384                // kept waiting: 35 ms
 
-typedef struct { const byte *p; uint32_t pos, step, end; int l, r; int lump; } chan_t;
-static volatile chan_t chan[CHANNELS];      // end: 0 when silent
+// p: the samples, of which those before "have" are there (pos, have and end
+// with 12 bits of fraction); end: 0 when silent
+typedef struct { const byte *p; uint32_t pos, step, end, have, mask; int l, r; int lump; } chan_t;
+static volatile chan_t chan[CHANNELS];
+
+// a long sample (Strife's voices are up to half a minute) is read from the
+// card as it plays, one at a time, into a ring that holds 3 seconds
+#define LONG 49152
+#define RING 32768
+#define PART 8192
+static struct { byte *ring; int chan; wad_file_t *wad; uint32_t at, have, n; } st = { NULL, -1 };
 static boolean use_prefix;
 
 void mixer_irq(void)
@@ -26,16 +35,16 @@ void mixer_irq(void)
     for (int c = 0; c < CHANNELS; c++)
     {
         volatile chan_t *v = &chan[c];
-        uint32_t pos = v->pos, step = v->step, end = v->end;
+        uint32_t pos = v->pos, step = v->step, end = v->end, have = v->have, mask = v->mask;
         const byte *p = v->p;
         int l = v->l, r = v->r, n = CHUNK;
         int32_t *m = mix;
         if (!end) continue;
         if (!any) memset(mix, 0, sizeof(mix));
         any = 1;
-        while (n-- && pos < end)
+        while (n-- && pos < have)
         {
-            int s = p[pos >> 12] - 128;
+            int s = p[pos >> 12 & mask] - 128;
             *m++ += s * l;
             *m++ += s * r;
             pos += step;
@@ -63,10 +72,26 @@ static void let_go(int c)
     W_ReleaseLumpNum(lump);
 }
 
+// the ring filled as far as it goes
+static void st_fill(void)
+{
+    while (st.chan >= 0 && st.have < st.n)
+    {
+        uint32_t played = chan[st.chan].pos >> 12, at = st.have & (RING - 1), n = st.n - st.have;
+        if (n > PART) n = PART;
+        if (n > RING - at) n = RING - at;
+        if (st.have + n > played + RING) return;
+        if (W_Read(st.wad, st.at + st.have, st.ring + at, n) != n) st.n = st.have + n;     // (a bad card: what there is)
+        st.have += n;
+        chan[st.chan].have = st.have << 12;
+    }
+}
+
 static void Sfx_Stop(int c)
 {
     if (c < 0 || c >= CHANNELS) return;
     chan[c].end = 0;
+    if (st.chan == c) st.chan = -1;
     let_go(c);
 }
 
@@ -80,6 +105,8 @@ static void Sfx_Params(int c, int vol, int sep)
 static int Sfx_Start(sfxinfo_t *s, int c, int vol, int sep, int pitch)
 {
     const byte *d;
+    byte head[8];
+    boolean is_long;
     int lump = s->lumpnum, len, n, rate;
     uint32_t step, q;
     if (c < 0 || c >= CHANNELS) return -1;
@@ -87,25 +114,46 @@ static int Sfx_Start(sfxinfo_t *s, int c, int vol, int sep, int pitch)
     if (lump < 0) return -1;
     len = W_LumpLength(lump);
     if (len < 8 + 49) return -1;
-    d = W_CacheLumpNum(lump, PU_STATIC);
-    chan[c].lump = lump;
+    is_long = len > LONG && st.chan < 0;
+    if (is_long) { W_ReadLumpStart(lump, head, 8); d = head; }
+    else { d = W_CacheLumpNum(lump, PU_STATIC); chan[c].lump = lump; }
     rate = d[2] | d[3] << 8;
     n = d[4] | d[5] << 8 | d[6] << 16 | d[7] << 24;
     if (d[0] != 3 || d[1] != 0 || n > len - 8 || n <= 48) { let_go(c); return -1; }
     step = rate == RATE ? 4096 : rate * 4096 / RATE;
     if (snd_pitchshift && pitch != NORM_PITCH) step = step * (pitch + 128) / (NORM_PITCH + 128);
     Sfx_Params(c, vol, sep);
+    // (the first and last 16 samples are padding)
     q = irq_off();
-    chan[c].p = d + 8 + 16;         // (the first and last 16 samples are padding)
+    chan[c].p = d + 8 + 16;
+    chan[c].mask = ~0u;
     chan[c].pos = 0;
     chan[c].step = step;
+    chan[c].have = is_long ? 0 : (uint32_t) (n - 32) << 12;
+    if (is_long)
+    {
+        if (!st.ring) st.ring = Z_Malloc(RING, PU_STATIC, 0);
+        chan[c].p = st.ring;
+        chan[c].mask = RING - 1;
+        st.wad = lumpinfo[lump]->wad_file;
+        st.at = lumpinfo[lump]->position + 8 + 16;
+        st.have = 0;
+        st.n = n - 32;
+        st.chan = c;
+    }
     chan[c].end = (uint32_t) (n - 32) << 12;
     irq_back(q);
+    if (is_long) st_fill();
     return c;
 }
 
 static boolean Sfx_Playing(int c) { return c >= 0 && c < CHANNELS && chan[c].end != 0; }
-static void Sfx_Update(void) { for (int c = 0; c < CHANNELS; c++) if (!chan[c].end && chan[c].lump >= 0) let_go(c); }
+static void Sfx_Update(void)
+{
+    for (int c = 0; c < CHANNELS; c++) if (!chan[c].end && chan[c].lump >= 0) let_go(c);
+    if (st.chan >= 0 && !chan[st.chan].end) st.chan = -1;
+    st_fill();
+}
 
 // (a sound that isn't in the WAD is silent; it doesn't stop the game)
 static int Sfx_Lump(sfxinfo_t *s)

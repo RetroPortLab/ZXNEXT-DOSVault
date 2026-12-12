@@ -1,0 +1,3 @@
+chocolate/*.c
+chocolate/strife/*.c
+port/*.c

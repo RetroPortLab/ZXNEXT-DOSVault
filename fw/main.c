@@ -13,7 +13,7 @@
 #include "games.h"
 #include "fatfs/ff.h"
 
-#define VERSION "NEXTDoom 0.5"
+#define VERSION "NEXTDoom 0.6"
 
 // Drives: 0: and 1: are the first FAT32 or exFAT partition of SD0 (the card the
 // Next boots from) and SD1; 2: and 3: are SD0's partitions 2 and 3
@@ -65,6 +65,7 @@ static const struct { const char *key; uint8_t *v; uint8_t max; } cfg_num[] = {
 static void cfg_save(void)
 {
 	FIL fl; UINT n; char *line = (char *)scratch;
+	f_mkdir("/doom");                     // (a card with other games only)
 	if (f_open(&fl, cfg_name(), FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) return;
 	#define ADD(...) do { int l = strlen(line); snprintf_(line + l, sizeof(scratch) - l, __VA_ARGS__); } while (0)
 	snprintf_(line, sizeof(scratch), "game=%s\ngame_data=%s\n", last_bin, last_id);
@@ -463,7 +464,7 @@ static void draw_menu(void)
 			osd_item(1 + i, n == cur ? IC_CHECK : IC_MACHINE, game[n].title, game[n].id[0] == '*' ? "" : game[n].id, n == menu_sel, 0);
 		}
 		osd_scrollbar(1, 14, menu_top, 14, games_n);
-		if (!games_n) osd_item(2, 0, "Put WAD files in /doom", 0, 0, 0);
+		if (!games_n) osd_item(2, 0, "No games on the SD cards", 0, 0, 0);
 		draw_footer("Enter start   Esc back", 0);
 	}
 	else {
@@ -699,12 +700,18 @@ static void learn_poll(void)
 }
 
 // ------------------------------------------------------------ main
+// the card with the WAD files: the one with more games, or the one the Next
+// starts from if they are equal
 static __attribute__((noinline)) void pick_home_card(void)
 {
-	FILINFO fi;
-	int has0 = card_ok[0] && f_stat("0:/doom", &fi) == FR_OK;
-	int has1 = card_ok[1] && f_stat("1:/doom", &fi) == FR_OK;
-	home_card = (!has0 && has1) || (!card_ok[0] && card_ok[1]);
+	int n[2] = { -1, -1 };
+	for (int c = 0; c < 2; c++) {
+		if (!card_ok[c]) continue;
+		f_chdrive(c ? "1:" : "0:");
+		games_scan();
+		n[c] = games_with_data();
+	}
+	home_card = n[1] > n[0];
 	f_chdrive(home_card ? "1:" : "0:");
 }
 
