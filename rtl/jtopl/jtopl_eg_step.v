@@ -52,7 +52,7 @@ reg [2:0] cnt;
 
 reg [4:0] mux_sel;
 always @(*) begin
-    mux_sel = attack ? (rate[5:2]+4'd1): {1'b0,rate[5:2]};
+    mux_sel = {1'b0,rate[5:2]};     // NEXTDoom: the attack's too (it ran twice as fast as an OPL2's)
 end
 
 always @(*) 

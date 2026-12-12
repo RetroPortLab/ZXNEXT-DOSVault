@@ -7,7 +7,7 @@ def px(x, y):
     if x in (0, 319) or y in (0, 199): return 255
     if x % 8 == 0 and y % 8 == 0: return 254
     return ((y >> 4) & 7) << 4 | ((x >> 4) & 15)
-def pal(c): return 0xFFFFFF if c == 255 else 0xFF0000 if c == 254 else ((c >> 4) & 7) << 21 | (c & 15) << 12 | 64
+def pal(c): return 0xFFFFFF if c == 255 else 0xFF0000 if c == 254 else ((c * 0x12D6A5) ^ 0x3C5A69) & 0xFFFFFF      # (all 24 bits are used)
 half = lambda c: (c >> 1) & 0x7F7F7F
 
 def rows(n, d):            # the rows shown on n lines: a row is d fifths of a line high

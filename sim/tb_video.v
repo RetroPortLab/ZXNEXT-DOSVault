@@ -42,7 +42,7 @@ begin
 end endtask
 initial begin
 	repeat (10) @(posedge clk_mem);
-	for (x = 0; x < 256; x = x + 1) begin @(posedge clk_mem); pal_we <= 1; pal_a <= x; pal_d <= x == 255 ? 24'hFFFFFF : x == 254 ? 24'hFF0000 : {x[6:4], 5'd0, x[3:0], 4'd0, 8'd64}; end
+	for (x = 0; x < 256; x = x + 1) begin @(posedge clk_mem); pal_we <= 1; pal_a <= x; pal_d <= x == 255 ? 24'hFFFFFF : x == 254 ? 24'hFF0000 : 24'((x * 24'h12D6A5) ^ 24'h3C5A69); end
 	@(posedge clk_mem) pal_we <= 0;
 	for (y = 0; y < 200; y = y + 1) for (x = 0; x < 320; x = x + 4) begin
 		@(posedge clk_mem); fb_a <= (y * 320 + x) / 4; fb_we <= 4'hF; fb_d <= {px(x + 3, y), px(x + 2, y), px(x + 1, y), px(x, y)};

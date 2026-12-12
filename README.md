@@ -1,8 +1,11 @@
-# ZXNEXT-Doom v0.3
+# ZXNEXT-Doom v0.4
 
 A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom and Heretic.
 
 ## What's new
+
+**v0.4: the music put right**
+- The music now sounds as it does on a real AdLib: instruments have their proper tone, and notes no longer come out too quiet or too loud.
 
 **v0.3: Heretic**
 - **Heretic runs**, from your own WAD file: the shareware, the full game or Shadow of the Serpent Riders, with its music, sound effects, saved games and add-ons. This is its first test version.

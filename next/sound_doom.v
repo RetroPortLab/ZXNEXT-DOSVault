@@ -4,7 +4,7 @@
 // All on clk_sys (48 MHz).
 //
 // A game writes OPL registers as fast as it likes: they wait in game_sys.v's
-// queue and go to the chip one every 25 us, the time a real one needs.  Writes
+// queue and go to the chip one every 26 us, the time a real one needs.  Writes
 // to an OPL3's second register bank ([16]) are dropped: jtopl has no OPL3.
 //
 // GPL-3.0
@@ -51,7 +51,10 @@ always @(posedge clk) begin
 	if (pause && opl_rst == 0) cen <= 0;
 end
 
-reg [10:0] w_t = 0;                  // 25 us = 1200 clocks
+// (a value needs up to 88 of the chip's clocks, 1180 of ours, to reach its
+// operator, and the next write, its number's too, stops it: until v0.4 1000
+// clocks were left, and about one volume in eight was lost)
+reg [10:0] w_t = 0;                  // 26 us = 1250 clocks
 reg  [7:0] o_d = 0;
 reg        o_a = 0, o_wr = 0;
 always @(posedge clk) begin
@@ -59,13 +62,13 @@ always @(posedge clk) begin
 	o_wr <= 0;
 	if (w_t != 0) begin
 		w_t <= w_t - 1'd1;
-		if (w_t == 11'd1200) begin o_a <= 0; o_d <= opl_wr_d[15:8]; o_wr <= 1; end
-		if (w_t == 11'd1000) begin o_a <= 1; o_d <= opl_wr_d[7:0];  o_wr <= 1; end
+		if (w_t == 11'd1250) begin o_a <= 0; o_d <= opl_wr_d[15:8]; o_wr <= 1; end
+		if (w_t == 11'd1240) begin o_a <= 1; o_d <= opl_wr_d[7:0];  o_wr <= 1; end
 		if (w_t == 11'd900)  opl_wr_take <= 1;
 	end
 	else if (opl_wr_v && !pause && opl_rst == 0) begin
 		if (opl_wr_d[16]) begin opl_wr_take <= 1; w_t <= 11'd4; end
-		else w_t <= 11'd1200;
+		else w_t <= 11'd1250;
 	end
 	if (reset) begin w_t <= 0; opl_wr_take <= 0; end
 end

@@ -50,7 +50,7 @@ static void pcm_run(void)
 		if (fpcm) { int16_t s[2] = { (int16_t)(v >> 16), (int16_t)v }; fwrite(s, 2, 2, fpcm); }
 	}
 }
-static void opl_run(void) { while (of_n && of_clk + 25 * MHZ <= clk) { of_clk += 25 * MHZ; of_n--; } if (!of_n) of_clk = clk; }
+static void opl_run(void) { while (of_n && of_clk + 26 * MHZ <= clk) { of_clk += 26 * MHZ; of_n--; } if (!of_n) of_clk = clk; }
 
 // ------------------------------------------------------------ events
 typedef struct { uint32_t ms, ev; char shot[32]; int kind; } sc_t;

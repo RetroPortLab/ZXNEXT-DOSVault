@@ -138,7 +138,7 @@ int ng_event_get(ng_event *e)
 // ------------------------------------------------------------ sound
 void ng_opl(int reg, int val)
 {
-	while (NG_OPL & 0x100) ;              // (its queue: 126 writes, 25 us each)
+	while (NG_OPL & 0x100) ;              // (its queue: 126 writes, 26 us each)
 	NG_OPL = ((uint32_t)(reg & 0x1FF) << 8) | (val & 0xFF);
 }
 void ng_pcm_rate(int hz) { NG_PCM_RATE = (uint32_t)(((uint64_t)hz << 24) / 48000000u); }

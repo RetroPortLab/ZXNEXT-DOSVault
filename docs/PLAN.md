@@ -3,6 +3,19 @@
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## The music chip (v0.4)
+
+Our copy of jtopl was compared with Nuked OPL3 (Chocolate Doom's `opl/opl3.c`), one
+feature at a time and with Doom's own music.  Put right, marked NEXTDoom in
+`rtl/jtopl` (the download has these faults too, so a new copy needs them again):
+- `jtopl_acc.v`: a test build's volumes for channels 1 to 3 (2 to 3 dB down) taken out.
+- `jtopl_op.v`: the modulator's feedback was half of what it should be.
+- `jtopl_eg_final.v`: KSL 1 and 2 (3 and 1.5 dB an octave) were the other way round.
+- `jtopl_eg_step.v`, `jtopl_eg_pure.v`: attacks ran twice as fast.
+- `next/sound_doom.v`: a write to an operator needs up to 88 of the chip's clocks
+  before the next write; it had 75, and 125 of 1080 volumes were lost in simulation.
+What still differs: the vibrato's phase at the start, and noisy instruments' detail.
+
 ## Heretic as built (v0.3)
 
 - `game/chocolate/heretic`: changed only where marked NEXTDoom. The drawing loops are
