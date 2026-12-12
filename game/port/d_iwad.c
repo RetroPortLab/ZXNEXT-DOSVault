@@ -12,7 +12,7 @@ static const struct { const char *name; GameMission_t mission; } iwads[] = {
     { "doom.wad", doom }, { "doomu.wad", doom }, { "doom1.wad", doom }, { "freedoom1.wad", doom },
     { "doom2.wad", doom2 }, { "doom2f.wad", doom2 }, { "freedoom2.wad", doom2 }, { "freedm.wad", doom2 },
     { "tnt.wad", pack_tnt }, { "plutonia.wad", pack_plut }, { "chex.wad", pack_chex }, { "hacx.wad", pack_hacx },
-    { "heretic.wad", heretic }, { "heretic1.wad", heretic }, { "hexen.wad", hexen }, { "strife1.wad", strife } };
+    { "heretic.wad", heretic }, { "heretic1.wad", heretic }, { "blasphem.wad", heretic }, { "hexen.wad", hexen }, { "strife1.wad", strife } };
 
 char *D_FindIWAD(int mask, GameMission_t *mission)
 {

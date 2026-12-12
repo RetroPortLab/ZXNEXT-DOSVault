@@ -1,0 +1,2 @@
+Put your Heretic WAD file in this folder (heretic.wad, or heretic1.wad for the shareware).
+Saved games and the settings are kept here too.

@@ -67,6 +67,8 @@ static void post_key(int k, boolean down)
 static void key_event(int code, boolean down)
 {
     static byte walking[256];        // (the key a letter went down as)
+    static byte sent[256];           // (and what a key was with Strafe held)
+    static boolean strafe;
     int k = code & 0x80 ? extended(code & 0x7F) : code < (int) sizeof(plain) ? plain[code] : 0;
     int w = 0;
     if (!k) return;
@@ -79,6 +81,10 @@ static void key_event(int code, boolean down)
         D_PostEvent(&e);
         return;
     }
+
+    if (k == key_strafe) strafe = down;
+    if (down) sent[k] = strafe && port_in_level() && !port_in_menu() && !port_typing() ? port_strafe_key(k) : k;
+    if (sent[k]) k = sent[k];            // (the same key goes up as went down)
 
     // W A S D walk as well as the arrows, and E opens
     if (down && port_in_level() && !port_in_menu() && !port_typing()) switch (k)

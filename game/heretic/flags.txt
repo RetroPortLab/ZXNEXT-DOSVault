@@ -1,0 +1,1 @@
+-Ichocolate -Ichocolate/heretic -Iport -DDISABLE_SDL2MIXER -std=gnu11 -Wno-unused -Wno-sign-compare -Wno-format-truncation -Wno-stringop-truncation -Wno-stringop-overflow -Wno-char-subscripts -Wno-cpp

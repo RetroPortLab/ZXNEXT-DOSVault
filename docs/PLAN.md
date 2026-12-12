@@ -3,6 +3,16 @@
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## Heretic as built (v0.3)
+
+- `game/chocolate/heretic`: changed only where marked NEXTDoom. The drawing loops are
+  Doom's; the sectors' lines and the texture names are found quicker (a big level loaded
+  in 3 s, not 13); the divide of 0 by 0 in R_PointToDist is mended;
+  low detail is ours (half the width drawn, then doubled).
+- `port_strafe_key`: with Strafe held the pads' weapon and Use buttons are the items'.
+- Tested only with a stand-in WAD made from Freedoom (its levels and pictures under
+  Heretic's names), not with Heretic's own data.
+
 ## Doom as built (v0.2)
 
 - `game/chocolate`: Chocolate Doom, changed only where marked NEXTDoom (column, span,

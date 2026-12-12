@@ -9,6 +9,8 @@
 #include "m_config.h"
 #include "v_diskicon.h"
 #include "v_video.h"
+#include "w_wad.h"
+#include "z_zone.h"
 #include "tables.h"
 #include "ngame.h"
 #include "port.h"
@@ -28,6 +30,7 @@ void I_InitGraphics(void)
 {
     V_RestoreBuffer();
     memset(screen, 0, sizeof(screen));
+    I_SetPalette(W_CacheLumpName("PLAYPAL", PU_CACHE));      // (Heretic leaves the first one to us)
 }
 
 void I_SetPalette(byte *p)

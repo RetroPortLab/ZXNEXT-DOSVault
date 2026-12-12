@@ -16,6 +16,9 @@ int port_in_menu(void)  { return menuactive || messageToPrint; }
 int port_typing(void)   { return saveStringEnter || chat_on; }
 int port_in_level(void) { return gamestate == GS_LEVEL && !demoplayback; }
 
+void port_keys(void) {}
+int port_strafe_key(int k) { return k; }
+
 // the NEXTDoom menu's game options; what is left to the game there stays as
 // the game's own menu has it
 void port_settings(uint32_t now, uint32_t before)

@@ -1,8 +1,12 @@
-# ZXNEXT-Doom v0.2
+# ZXNEXT-Doom v0.3
 
-A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). Doom comes first.
+A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom and Heretic.
 
 ## What's new
+
+**v0.3: Heretic**
+- **Heretic runs**, from your own WAD file: the shareware, the full game or Shadow of the Serpent Riders, with its music, sound effects, saved games and add-ons. This is its first test version.
+- Carried items work from the pad: hold Strafe and use the weapon buttons to choose one, and the Use button to use it.
 
 **v0.2: Doom**
 - **Doom runs**, from your own WAD files: Doom (shareware or full), The Ultimate Doom, Doom II, Final Doom, Freedoom and others made like them.
@@ -18,8 +22,8 @@ A machine for the classic DOS games whose source code has been released, for the
 
 ## Installing
 
-1. Copy the `machines` and `doom` folders from this zip to the root of your Next's SD card.
-2. Put your WAD files in the `doom` folder, with their usual names: `doom1.wad` (shareware), `doom.wad`, `doom2.wad`, `tnt.wad`, `plutonia.wad`, `freedoom1.wad`, `freedoom2.wad`. Add-ons can go there too, or in folders inside it.
+1. Copy the `machines`, `doom` and `heretic` folders from this zip to the root of your Next's SD card.
+2. Put your Doom WAD files in the `doom` folder, with their usual names: `doom1.wad` (shareware), `doom.wad`, `doom2.wad`, `tnt.wad`, `plutonia.wad`, `freedoom1.wad`, `freedoom2.wad`. Heretic's (`heretic.wad`, or `heretic1.wad` for the shareware) goes in the `heretic` folder. Add-ons go with their game, or in folders inside its folder.
 3. Choose **NEXTDoom** from the Next's cores menu.
 
 SD cards can be FAT32 or exFAT. No WAD files come with this core. Freedoom is a free set of levels from [freedoom.github.io](https://freedoom.github.io).
@@ -49,9 +53,11 @@ A photo of the screen is the best way to report what you see.
 
 **The pad, unless you change it:** B fires, C opens doors, A runs, Y strafes, X and Z change weapon, Mode shows the map, Start opens the game's own menu.
 
-**In Doom's own menus:** up and down choose, Fire or Enter accepts (and means yes to a question), the Use button goes back (and means no), Start or Esc closes. Saving with the pad names the saved game after its level.
+**In the games' own menus:** up and down choose, Fire or Enter accepts (and means yes to a question), the Use button goes back (and means no), Start or Esc closes. Saving with the pad names the saved game after its level.
 
 **Keyboard and mouse in Doom:** the cursor keys or W A S D move, Ctrl fires, Space or E opens doors, Shift runs, Alt strafes, 1 to 7 choose a weapon, Tab shows the map. The left mouse button fires.
+
+**Heretic:** the same, and for the things you carry: ; and ' choose one and Enter uses it. On the pad, hold Strafe (Y) and press X or Z to choose, and C to use. Page Up and Insert fly up and down, Page Down and Delete look up and down, and Home and End level out again.
 
 **The Next's keyboard:** CAPS SHIFT is Shift, SYMBOL SHIFT is Ctrl, GRAPH is Alt, CAPS LOCK is Tab, EDIT and BREAK are Esc. EXTEND with a number is F1 to F10.
 
@@ -61,7 +67,8 @@ A photo of the screen is the best way to report what you see.
 
 - Made for the ZX Spectrum Next by **Tyke** (Retro Port Lab)
 - Doom by id Software, who released its source code
-- Chocolate Doom by Simon Howard and others: the version of Doom this core runs
+- Heretic by Raven Software, who released its source code
+- Chocolate Doom by Simon Howard and others: the version of Doom and Heretic this core runs
 - VexRiscv processor by Charles Papon (SpinalHDL)
 - JTOPL music chip by Jose Tejada (jotego)
 - PicoRV32 by Claire Xenia Wolf
@@ -70,4 +77,4 @@ A photo of the screen is the best way to report what you see.
 - On-screen menu from the MiSTer project
 - Cores-screen picture from [a photo of a Compaq Portable 486c](https://commons.wikimedia.org/wiki/File:Compaq_Portable_486c.jpg) by Uscleo on Wikimedia Commons, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/): cut out, made smaller and reduced in colours. The picture is under the same licence.
 
-Licence: GPL v3. The Doom program: GPL v2 or later.
+Licence: GPL v3. The Doom and Heretic programs: GPL v2 or later.

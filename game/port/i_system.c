@@ -190,6 +190,7 @@ int main(int argc, char **argv)
     for (int i = 0; (a = ng_arg("arg", i)) && n < 32; i++) args[n++] = (char *) a;      // (for tests)
     key_prevweapon = '[';        // (what the pads' weapon buttons send)
     key_nextweapon = ']';
+    port_keys();
     myargc = n;
     myargv = args;
     D_DoomMain();
