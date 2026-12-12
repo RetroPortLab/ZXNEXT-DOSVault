@@ -9,6 +9,33 @@ Doom (shareware, Doom, Ultimate Doom or Freedoom WAD) playable from the SD card,
 with OPL3 music, sound effects, pads and keyboard, and the standard menu.
 Doom II, Heretic, Hexen and PWADs come after.
 
+## One core, a firmware per game
+
+From Tyke's notes (pc-games-next-notes.md, 12 Dec 2026): the hardware is a general
+"PC game machine". Each game is its own program file on the SD card, and the menu
+offers the games whose data files it finds. The bitstream holds nothing about Doom.
+
+- **Game programs** are files on the SD card (proposed: \machines\nextdoom\games\*.bin).
+  The PicoRV32 loads one into the SRAM, then starts the VexRiscv. Adding a
+  game, or fixing one, then needs no new Vivado build.
+- **Finding games:** the menu checks for each game's known data files (DOOM.WAD,
+  HERETIC.WAD, HEXEN.WAD, STRIFE1.WAD, *.WL6, ...) and lists only what is there.
+- **The contract between the core and a game** is fixed early and versioned: 320x200x8
+  frame and palette, vertical blank, OPL register writes, PCM channels, input
+  events, file open/read/write/seek through the mailbox, a millisecond and a
+  programmable timer, and the menu's settings. Every game uses the same small library.
+- **Timer:** each game has its own tick and music rate, so the rate is set by the game.
+- **Settings and saves** are kept per game. The menu shows common pages plus the few
+  options the running game says it has.
+- **Licences** are per game program, each with its own source and credits.
+
+Order (Tyke's): Doom; then Doom II, Heretic, Hexen, Strife (same source tree); then
+Wolfenstein 3D / Spear, Catacomb, Tyrian; then Rise of the Triad, Blake Stone,
+Prince of Persia, Abuse. Quake, Hexen II, Duke Nukem 3D, Shadow Warrior, Descent and
+System Shock need about 8 MB, so they wait for the Pi memory pager.
+Not built now, but not shut out: the game CPU's memory path goes through
+one arbiter, where a pager could be added.
+
 ## Layout: two CPUs
 
 - **PicoRV32** (host_soc.v, as in the other cores): SD card, FatFs, the menu, the pads
@@ -78,9 +105,11 @@ LUTs and z386's at 19,303 to 21,964 (*measured*, Ideas folder).
 ## Order of work
 
 1. Skeleton from NEXTOric: top, clocks, host SoC, OSD, video test pattern, menu.
-2. Game CPU running a test program from SRAM, with a memory test and a speed figure.
+2. Game CPU running a test program loaded from the SD card, with a memory test and a
+   speed figure. This proves the game loader before any game is ported.
 3. Frame buffer and palette.
-4. File mailbox; Doom's WAD reading over it. Doom on screen, no sound.
+4. File mailbox and the shared game library; Doom's WAD reading over it. Doom on
+   screen, no sound.
 5. Pads, keyboard, mouse.
 6. OPL music, then the sound effect mixer.
 7. Save games, menu options, core.nxi, README, build_all_0.1.bat, release zip.
@@ -92,4 +121,7 @@ LUTs and z386's at 19,303 to 21,964 (*measured*, Ideas folder).
   otherwise one has to be generated with SpinalHDL.
 - Licences when the sources are imported: Chocolate Doom is GPL-2.0, jtopl GPL-3.0,
   VexRiscv's ready-made package MIT (as GitHub lists them).
-- Real zone use per game, on a PC build with the zone limited to 3 MB.
+- Each later game's licence before porting it (Wolfenstein 3D and Blake Stone especially;
+  the notes list Build and Descent as non-commercial).
+- Real memory use per game (the notes' figures are not measured), and Doom's zone use
+ on a PC build with the zone limited to 3 MB.
