@@ -13,7 +13,7 @@
 #include "games.h"
 #include "fatfs/ff.h"
 
-#define VERSION "NEXTDOSVAULT 0.15"
+#define VERSION "NEXTDOSVAULT 0.16"
 
 // Drives: 0: and 1: are the first FAT32 or exFAT partition of SD0 (the card the
 // Next boots from) and SD1; 2: and 3: are SD0's partitions 2 and 3
@@ -38,6 +38,7 @@ static uint8_t vga_mode;         // VGA connector: 0 as the Next is set up, 1 31
 static int8_t  next_rgb = -1;    // the Next's config.ini: 1 scandoubler=0 (RGB), 0 VGA, -1 not found
 static uint8_t vol_music = 8, vol_sfx = 8;   // 0 .. 10; 8: as it comes
 static uint8_t mono, lowpass;
+static uint8_t opl_wide = 1, reverb = 2, chorus = 1, bass = 5, treble = 4;    // next/fx.v
 static uint8_t gen_midi;         // the music: the AdLib, or General MIDI with the instruments of a SoundFont, a .sf2 file
 static char gm_name[48];         // the file chosen
 static char gm_path[80];         // where that is, or empty
@@ -62,7 +63,9 @@ static const cfg_t cfg_num[] = {       // (the first ones are a game's own)
 	{ "screen_size", &screen_size, 11, 0 },
 #define CFG_OWN 9
 	{ "hdmi_720p", &hdmi720, 1, 1 }, { "aspect43", &aspect43, 1, 1 }, { "scanlines", &scanlines, 3, 0 },
-	{ "show_fps", &show_fps, 1, 0 }, { "vga", &vga_mode, 2, 0 }, { "mono", &mono, 1, 0 }, { "lowpass", &lowpass, 2, 0 }, { "hdmi_audio", &hdmi_audio, 1, 1 },
+	{ "show_fps", &show_fps, 1, 0 }, { "vga", &vga_mode, 2, 0 }, { "mono", &mono, 1, 0 }, { "lowpass", &lowpass, 2, 0 },
+	{ "adlib_stereo", &opl_wide, 1, 1 }, { "reverb", &reverb, 3, 2 }, { "chorus", &chorus, 3, 1 }, { "bass", &bass, 8, 5 }, { "treble", &treble, 8, 4 },
+	 { "hdmi_audio", &hdmi_audio, 1, 1 },
 	{ "megadrive_pads", &mdpad, 1, 1 }, { "swap_ports", &joyswap, 1, 0 }, { "autoload", &autoload, 1, 1 },
 };
 #define CFG_NUMS (sizeof(cfg_num) / sizeof(cfg_num[0]))
@@ -182,7 +185,8 @@ static void apply(void)
 	if (mdpad) c |= CC_MDPAD;
 	cfg_shadow = c;
 	CORE_CFG  = c;
-	CORE_CFG2 = vol[vol_music] | ((uint32_t)vol[vol_sfx] << 8);
+	CORE_CFG2 = vol[vol_music] | ((uint32_t)vol[vol_sfx] << 8) | ((uint32_t)(opl_wide && !mono) << 16) | ((uint32_t)reverb << 17)
+		| ((uint32_t)chorus << 19) | ((uint32_t)bass << 21) | ((uint32_t)treble << 25);
 	GAME_SET  = bright | (show_fps ? 0x08 : 0) | (always_run ? 0x10 : 0) | (low_detail ? 0x20 : 0) | ((uint32_t)screen_size << 8);
 	input_pad_setup(joyswap);
 	input_mouse_setup(mouse, mouse_speed);
@@ -371,6 +375,9 @@ static const char *const n_vga[]    = { "as Next", "31 kHz", "15 kHz RGB" };
 static const char *const n_lp[]     = { "off", "light", "strong" };
 static const char *const n_music[]  = { "AdLib", "General MIDI" };
 static const char *const n_mono[]   = { "stereo", "mono" };
+static const char *const n_wide[]   = { "as it was", "wide stereo" };
+static const char *const n_much[]   = { "off", "light", "medium", "strong" };
+static const char *const n_tone[]   = { "-8 dB", "-6 dB", "-4 dB", "-2 dB", "0", "+2 dB", "+4 dB", "+6 dB", "+8 dB" };
 static const char *const n_dvi[]    = { "off (DVI)", "on" };
 static const char *const n_port[]   = { "left port", "right port" };
 static const char *const n_start[]  = { "this menu", "the last game" };
@@ -420,8 +427,13 @@ static const item_t it_sound[] = {
 	DO(IC_FILE, "Instruments", DO_GM, 0, 1),
 	NUM(IC_AUDIO, "Music volume", vol_music, 0, 10, 0),
 	NUM(IC_AUDIO, "Effects volume", vol_sfx, 0, 10, 0),
-	PICK(IC_AUDIO, "Sound", mono, n_mono, 0),
+	PICK(IC_AUDIO, "AdLib", opl_wide, n_wide, 0),
+	PICK(IC_AUDIO, "Reverb", reverb, n_much, 0),
+	PICK(IC_AUDIO, "Chorus", chorus, n_much, 0),
+	PICK(IC_AUDIO, "Bass", bass, n_tone, 0),
+	PICK(IC_AUDIO, "Treble", treble, n_tone, 0),
 	PICK(IC_AUDIO, "Low-pass filter", lowpass, n_lp, 0),
+	PICK(IC_AUDIO, "Sound", mono, n_mono, 0),
 	PICK(IC_AUDIO, "HDMI audio", hdmi_audio, n_dvi, 1),
 	DO(IC_EXIT, "Back", DO_BACK, 0, 0),
 };
@@ -440,6 +452,7 @@ static int item_off(const item_t *i)
 	if (i->v == &hdmi720) return rgb;
 	if (i->v == &scanlines) return rgb || !hdmi720;
 	if (i->v == &mouse_speed) return !mouse;
+	if (i->v == &opl_wide) return mono;
 	return 0;
 }
 

@@ -189,7 +189,7 @@ sram_share share
 wire        wt_wr, go48;
 wire  [7:0] wt_a;
 wire [31:0] wt_d, wt_busy;
-wire signed [17:0] wt_l, wt_r;
+wire signed [17:0] wt_l, wt_r, wt_rev, wt_cho;
 wavetable synth
 (
 	.clk     (clk_sys),
@@ -207,6 +207,8 @@ wavetable synth
 	.rd_q    (wt_rd_q),
 	.out_l   (wt_l),
 	.out_r   (wt_r),
+	.out_rev (wt_rev),
+	.out_cho (wt_cho),
 	.late    ()
 );
 
@@ -271,6 +273,7 @@ game_sys game
 sound_doom sound
 (
 	.clk         (clk_sys),
+	.clk_mem     (clk_mem),
 	.reset       (~run),
 	.pause       (pause),
 	.opl_wr_v    (opl_wr_v),
@@ -284,10 +287,17 @@ sound_doom sound
 	.go48        (go48),
 	.wt_l        (wt_l),
 	.wt_r        (wt_r),
+	.wt_rev      (wt_rev),
+	.wt_cho      (wt_cho),
 	.vol_music   (core_cfg2[7:0]),
 	.vol_sfx     (core_cfg2[15:8]),
 	.mono        (core_cfg[2]),
 	.lp_mode     (core_cfg[20:19]),
+	.wide        (core_cfg2[16]),
+	.reverb      (core_cfg2[18:17]),
+	.chorus      (core_cfg2[20:19]),
+	.bass        (core_cfg2[24:21]),
+	.treble      (core_cfg2[28:25]),
 	.pcm_l       (pcm_l),
 	.pcm_r       (pcm_r),
 	.pcm_ce      (pcm_ce),

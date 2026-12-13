@@ -6,6 +6,7 @@
 #include <math.h>
 #include "duke3d.h"
 #include "next_duke.h"
+#include "unhiss.h"
 
 #define RATE   22050
 #define VOICES 8
@@ -18,6 +19,7 @@ typedef struct
     const uint8_t *p;
     uint32_t pos, step, end, loop;  // loop: ~0 none
     int l, r, gain;
+    unhiss_t h;
     uint8_t wide;                   // 16 bits a sample
 } mixed_t;
 static volatile mixed_t mixed[VOICES];
@@ -55,6 +57,7 @@ void mixer_irq(void)
             if (loop == ~0u) break;
             pos = loop + (pos - end) % (end - loop);
         }
+        if (!v->wide) unhiss(one, n, &v->h, 128);
         // what moves by three steps of 8 bits or less is the recording's own hiss:
         // down to nothing, over a turn; nine steps and more are as they come
         to = v->wide ? 4096 : (hi - lo - 3 * 64) * 4096 / (6 * 64);
@@ -241,6 +244,7 @@ static int play(const wave_t *w, int pitch, int priority, uint32_t value, uint32
     m->step = step;
     m->loop = loop + 16 < n ? loop << 12 : ~0u;
     m->gain = 4096;
+    unhiss_start(&m->h);
     m->l = m->r = 0;
     m->end = n << 12;
     irq_back(s);

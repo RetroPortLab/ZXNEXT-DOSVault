@@ -71,7 +71,7 @@ module host_soc #(
 	output reg  [7:0] misc = 0,
 	output reg [15:0] video_cfg = 16'h4000,
 	output reg [31:0] core_cfg = 0,
-	output reg [31:0] core_cfg2 = 32'h0000_8080,
+	output reg [31:0] core_cfg2 = 32'h0880_8080,
 
 	// the SRAM's host port (sram_arb.v): 32-bit words
 	output reg        h_req_t = 0,

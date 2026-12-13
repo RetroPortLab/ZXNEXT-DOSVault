@@ -9,6 +9,7 @@
 #include "w_wad.h"
 #include "z_zone.h"
 #include "ngame.h"
+#include "unhiss.h"
 #include "port.h"
 
 #define RATE     11025
@@ -18,7 +19,7 @@
 
 // p: the samples, of which those before "have" are there (pos, have and end
 // with 12 bits of fraction); end: 0 when silent
-typedef struct { const byte *p; uint32_t pos, step, end, have, mask; int l, r, gain; int lump; } chan_t;
+typedef struct { const byte *p; uint32_t pos, step, end, have, mask; int l, r, gain; int lump; unhiss_t h; } chan_t;
 static volatile chan_t chan[CHANNELS];
 
 // a long sample (Strife's voices are up to half a minute) is read from the
@@ -46,11 +47,13 @@ void mixer_irq(void)
         any = 1;
         for (; n < CHUNK && pos < have; pos += step)
         {
-            int s = (p[pos >> 12 & mask] - 128) << 6;
+            int s = p[pos >> 12 & mask], f = pos >> 6 & 63;
+            s = ((s - 128) << 6) + (f && pos + 4096 < have ? (p[((pos >> 12) + 1) & mask] - s) * f : 0);
             if (s < lo) lo = s;
             if (s > hi) hi = s;
             one[n++] = s;
         }
+        unhiss(one, n, &v->h, 128);
         // what moves by three steps of 8 bits or less is the recording's own hiss:
         // down to nothing, over a turn; nine steps and more are as they come
         to = (hi - lo - 3 * 64) * 4096 / (6 * 64);
@@ -208,6 +211,7 @@ static int Sfx_Start(sfxinfo_t *s, int c, int vol, int sep, int pitch)
         st.chan = c;
     }
     chan[c].gain = 4096;
+    unhiss_start(&chan[c].h);
     chan[c].end = (uint32_t) (n - 32) << 12;
     irq_back(q);
     if (is_long) st_fill();

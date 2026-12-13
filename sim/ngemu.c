@@ -42,8 +42,8 @@ static uint32_t pf_q[1024], pf_w, pf_r;
 static uint64_t underruns;
 
 // ------------------------------------------------------------ the synth (next/wavetable.v), into gm.raw
-static uint32_t wt_r[32][8]; static double wt_c[4][256]; static FILE *fwt; static uint64_t wt_clk; static int wt_most, wt_clip, wt_peak;
-static struct { int h[4], on, act, ended, y1, y2; uint32_t fr, idx, l, r; } wt_v[32];
+static uint32_t wt_r[32][8]; static double wt_c[4][256]; static FILE *fwt, *fws; static uint64_t wt_clk; static int wt_most, wt_clip, wt_peak;
+static struct { int h[4], lp, on, act, ended, y1, y2; uint32_t fr, idx, l, r; } wt_v[32];
 static void wt_init(void)
 {
 	static int rom[1024]; char p[400]; const char *e = getenv("NG_WTHEX"); FILE *f = fopen(e ? e : "wavetable.hex", "r");
@@ -51,13 +51,14 @@ static void wt_init(void)
 	for (int i = 0; i < 1024; i++) { unsigned v = 0; if (fscanf(f, "%x", &v) != 1) break; rom[i] = v & 0x20000 ? (int)v - 0x40000 : (int)v; wt_c[i >> 8][i & 255] = rom[i]; }
 	fclose(f);
 	snprintf(p, sizeof(p), "%s/gm.raw", outdir); fwt = fopen(p, "wb");
+	snprintf(p, sizeof(p), "%s/gmsend.raw", outdir); fws = fopen(p, "wb");       // what goes to the reverb, the chorus
 }
 static uint32_t wt_busy(void) { uint32_t b = 0; for (int v = 0; v < 32; v++) b |= (uint32_t)(wt_v[v].on && wt_v[v].act) << v; return b; }
 static void wt_run(void)
 {
 	if (!fwt) { wt_clk = clk; return; }
 	for (; wt_clk + 2000 <= clk; wt_clk += 2000) {
-		int64_t L = 0, R = 0; int n = 0;
+		int64_t L = 0, R = 0, E = 0, C = 0; int n = 0;
 		for (int v = 0; v < 32; v++) if (wt_v[v].on && wt_v[v].act) {
 			uint32_t *r = wt_r[v], b = r[0] & 0x3FFFFF; n++;
 			wt_v[v].fr += r[1] & 0x7FFFF;
@@ -65,9 +66,19 @@ static void wt_run(void)
 				int s = 0;
 				if (!wt_v[v].ended) {
 					uint32_t i = wt_v[v].idx;
-					if (r[0] >> 31) { int c = ~ram[(b + i) & (MEM - 1)] & 255; s = ((((c & 15) << 3) + 132) << (c >> 4 & 7)) - 132; if (c & 128) s = -s; }
+					int form = r[0] >> 30, plast = 0, *h = wt_v[v].h, lp = wt_v[v].lp;
+					if (form) {
+						static const int bits[4] = { 16, 6, 5, 4 }, count[4] = { 2, 4, 5, 6 }, g[8][2] = { { 0, 0 }, { 60, 0 }, { 115, -52 }, { 98, -55 }, { 122, -60 }, { 127, -64 }, { 80, -24 }, { 106, -44 } };
+						uint32_t w; memcpy(&w, ram + ((b + (i >> 3) * 4) & (MEM - 1)), 4);
+						int d = (int)(w << (32 - bits[form] * (1 + (i & 7)))) >> (32 - bits[form]), a1 = lp == 2 ? (int16_t)r[7] : h[3], a2 = lp == 2 ? (int16_t)(r[7] >> 16) : lp == 1 ? (int16_t)r[7] : h[2];
+						s = ((a1 * g[w >> 25 & 7][0] + a2 * g[w >> 25 & 7][1] + 32) >> 6) + d * (1 << (w >> 28));
+						s = s > 32767 ? 32767 : s < -32768 ? -32768 : s;
+						plast = (int)(i & 7) == count[form] - 1;
+					}
 					else { int16_t q; memcpy(&q, ram + ((b + 2 * i) & (MEM - 1)), 2); s = q; }
-					if (i + 1 >= (r[2] & 0xFFFFF)) { wt_v[v].idx = r[3] & 0xFFFFF; wt_v[v].ended = !(r[3] >> 31); } else wt_v[v].idx++;
+					if (lp) wt_v[v].lp--;
+					if (i >= (r[2] & 0xFFFFF)) { wt_v[v].idx = r[3] & 0xFFFFF; wt_v[v].ended = !(r[3] >> 31); wt_v[v].lp = 2; }
+					else wt_v[v].idx = plast ? (i | 7) + 1 : i + 1;
 				}
 				wt_v[v].h[0] = wt_v[v].h[1]; wt_v[v].h[1] = wt_v[v].h[2]; wt_v[v].h[2] = wt_v[v].h[3]; wt_v[v].h[3] = s;
 			}
@@ -79,13 +90,17 @@ static void wt_run(void)
 				wt_v[v].y2 += (int64_t)(wt_v[v].y1 - wt_v[v].y2) * (r[6] & 0xFFFF) >> 16;
 				x = wt_v[v].y2 >> 6;
 			}
-			L += (int)(x * (wt_v[v].l >> 6) / 65536); R += (int)(x * (wt_v[v].r >> 6) / 65536);
+			int pl = (int)(x * (wt_v[v].l >> 6) / 65536), pr = (int)(x * (wt_v[v].r >> 6) / 65536), e = r[6] >> 16 & 3, c = r[6] >> 18 & 3;
+			L += pl; R += pr;
+			if (e) E += (pl + pr) >> (4 - e);
+			if (c) C += (pl + pr) >> (4 - c);
 			wt_v[v].l += (int)((r[4] >> 16) << 6) - (int)wt_v[v].l >> 6; wt_v[v].r += (int)((r[4] & 0xFFFF) << 6) - (int)wt_v[v].r >> 6;
 			if (wt_v[v].ended && !(wt_v[v].h[0] | wt_v[v].h[1] | wt_v[v].h[2] | wt_v[v].h[3])) wt_v[v].act = 0;
 		}
 		if (n > wt_most) wt_most = n;
 		int a = abs((int)L) > abs((int)R) ? abs((int)L) : abs((int)R); if (a > wt_peak) wt_peak = a; if (a > 131071) wt_clip++;
 		int32_t s[2] = { (int32_t)L, (int32_t)R }; fwrite(s, 4, 2, fwt);
+		if (fws) { int32_t q[2] = { (int32_t)E, (int32_t)C }; fwrite(q, 4, 2, fws); }
 	}
 }
 static void wt_wr(uint32_t a, uint32_t v)

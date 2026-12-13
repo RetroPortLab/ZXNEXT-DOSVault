@@ -11,6 +11,7 @@
 #include "wl_def.h"
 #include "next_wolf.h"
 #include "next_sd.h"
+#include "unhiss.h"
 
 #define RATE  7042
 #define CHUNK 64                    // samples a turn
@@ -37,12 +38,13 @@ static digiinfo *DigiList;
 
 // ------------------------------------------------------------ the recorded effects
 // n: samples still to come, 0 when silent
-static volatile struct { const byte *p; uint32_t n, age; int l, r; } chan[MIX_CHANNELS];
+static volatile struct { const byte *p; uint32_t n, age; int l, r; unhiss_t h; } chan[MIX_CHANNELS];
 static uint32_t started;
 
 static void mixer_irq(void)
 {
     static int32_t mix[CHUNK * 2];
+    static int one[CHUNK];              // in 1/64 of a step of 8 bits
     int any = 0;
     for (int c = 0; c < MIX_CHANNELS; c++)
     {
@@ -54,18 +56,19 @@ static void mixer_irq(void)
         if (!any) memset(mix, 0, sizeof(mix));
         any = 1;
         if (n > CHUNK) n = CHUNK;
-        for (const byte *e = p + n; p < e; )
+        for (uint32_t i = 0; i < n; i++) one[i] = (*p++ - 128) << 6;
+        unhiss(one, n, &chan[c].h, 128);
+        for (uint32_t i = 0; i < n; i++)
         {
-            int s = *p++ - 128;
-            *m++ += s * l;
-            *m++ += s * r;
+            *m++ += one[i] * l;
+            *m++ += one[i] * r;
         }
         chan[c].p = p;
         if (!(chan[c].n -= n)) channelSoundPos[c].valid = 0;
     }
     if (any) for (int i = 0; i < CHUNK * 2; i += 2)
     {
-        int l = mix[i] >> 1, r = mix[i + 1] >> 1;
+        int l = mix[i] >> 7, r = mix[i + 1] >> 7;
         if (l > 32767) l = 32767; else if (l < -32768) l = -32768;
         if (r > 32767) r = 32767; else if (r < -32768) r = -32768;
         ng_pcm(l, r);
@@ -115,6 +118,7 @@ int SD_PlayDigitized(word which, int leftpos, int rightpos)
     DigiPlaying = true;
     chan[c].p = p;
     chan[c].age = ++started;
+    unhiss_start(&chan[c].h);
     chan[c].n = DigiList[which].length;
     channelSoundPos[c].valid = 0;       // (the caller says where it is)
     irq_back(q);

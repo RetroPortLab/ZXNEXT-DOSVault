@@ -1,6 +1,10 @@
 // NEXTDOSVAULT sound: the music chip (jotego's jtopl2, a YM3812 "OPL2": the AdLib
 // and the Sound Blaster's), the games' own sound effects (samples from
-// game_sys.v's queue), the two volumes of the menu, and the mix.
+// game_sys.v's queue), and what fx.v makes of them and the synth.
+//
+// There are two music chips.  Both are given every write, and one runs a 1/400
+// faster than the other (4 hundredths of a semitone): one on the left, one on the
+// right, as two players never quite agree.  The menu can leave the first alone.
 // All on clk_sys (48 MHz).
 //
 // A game writes OPL registers as fast as it likes: they wait in game_sys.v's
@@ -12,6 +16,7 @@
 module sound_doom
 (
 	input             clk,
+	input             clk_mem,        // twice clk, in phase: the jack
 	input             reset,          // also while no game runs
 	input             pause,          // the sound stands still, silent
 
@@ -28,11 +33,18 @@ module sound_doom
 	output            go48,           // 48 kHz: the synth works out its next sample
 	input signed [17:0] wt_l,         // the wavetable synth (wavetable.v), as loud as the music
 	input signed [17:0] wt_r,
+	input signed [17:0] wt_rev,       // ... what of it goes to the reverb and the chorus
+	input signed [17:0] wt_cho,
 
 	input       [7:0] vol_music,      // 0 .. 255 (128 = as it comes)
 	input       [7:0] vol_sfx,
 	input             mono,
 	input       [1:0] lp_mode,
+	input             wide,           // both music chips
+	input       [1:0] reverb,
+	input       [1:0] chorus,
+	input       [3:0] bass,           // 0 .. 8, 4 in the middle
+	input       [3:0] treble,
 
 	output     [15:0] pcm_l,
 	output     [15:0] pcm_r,
@@ -42,17 +54,18 @@ module sound_doom
 );
 
 // ------------------------------------------------------------------ the OPL2
-// 3.579545 MHz from 48 MHz: 4887 / 65536
+// 3.579545 MHz from 48 MHz: 4887 / 65536; one a little under it, one a little over
 // (its reset lasts 300 of its clocks: its 18 operators go round one at a time,
 // and each must see it, also while the menu holds everything else still)
 reg [11:0] opl_rst = 12'hFFF;
 always @(posedge clk) if (reset) opl_rst <= 12'hFFF; else if (opl_rst != 0) opl_rst <= opl_rst - 1'd1;
 
-reg [15:0] fr = 0;
-reg        cen = 0;
+reg [15:0] fr = 0, fr2 = 0;
+reg        cen = 0, cen2 = 0;
 always @(posedge clk) begin
-	{cen, fr} <= {1'b0, fr} + 17'd4887;
-	if (pause && opl_rst == 0) cen <= 0;
+	{cen,  fr}  <= {1'b0, fr}  + 17'd4881;
+	{cen2, fr2} <= {1'b0, fr2} + 17'd4893;
+	if (pause && opl_rst == 0) begin cen <= 0; cen2 <= 0; end
 end
 
 // (a value needs up to 88 of the chip's clocks, 1180 of ours, to reach its
@@ -94,10 +107,26 @@ jtopl2 opl
 	.snd   (opl_snd),
 	.sample(opl_smp)
 );
-// (its sample changes as this ends)
-reg  opl_smp_q = 0;
-always @(posedge clk) opl_smp_q <= opl_smp;
-wire opl_new = opl_smp_q & ~opl_smp;
+wire signed [15:0] opl_snd2;
+wire               opl_smp2;
+jtopl2 opl_r
+(
+	.rst   (opl_rst != 0),
+	.clk   (clk),
+	.cen   (cen2),
+	.din   (o_d),
+	.addr  (o_a),
+	.cs_n  (1'b0),
+	.wr_n  (~o_wr),
+	.dout  (),
+	.irq_n (),
+	.snd   (opl_snd2),
+	.sample(opl_smp2)
+);
+// (the sample changes as this ends)
+reg  opl_smp_q = 0, opl_smp2_q = 0;
+always @(posedge clk) begin opl_smp_q <= opl_smp; opl_smp2_q <= opl_smp2; end
+wire opl_new = opl_smp_q & ~opl_smp, opl_new2 = opl_smp2_q & ~opl_smp2;
 
 // ------------------------------------------------------------------ the samples
 reg [23:0] ph = 0;
@@ -118,58 +147,53 @@ end
 // ------------------------------------------------------------------ both at 48 kHz
 reg  [9:0] div = 0;
 assign go48 = (div == 10'd0);
-wire signed [17:0] r_m, r_l, r_r;
+wire signed [17:0] r_m, r_n, r_l, r_r;
 resample rs
 (
 	.clk(clk), .go(div == 10'd0),
 	.m_stb(opl_new), .m_in(opl_snd),
+	.n_stb(opl_new2), .n_in(opl_snd2),
 	.s_stb(tick), .s_l(n_l), .s_r(n_r), .s_ph(ph_q),
-	.o_m(r_m), .o_l(r_l), .o_r(r_r)
+	.o_m(r_m), .o_n(r_n), .o_l(r_l), .o_r(r_r)
 );
 
 // ------------------------------------------------------------------ the mix
-wire signed [18:0] wt_m = (wt_l + wt_r) >>> 1;
-reg signed [18:0] a_l = 0, a_r = 0;       // both musics
-reg signed [27:0] m_l = 0, m_r = 0;
-reg signed [26:0] e_l = 0, e_r = 0, mo = 0;
-reg signed [28:0] x_l = 0, x_r = 0;
-reg signed [15:0] y_l = 0, y_r = 0;
-function signed [15:0] sat(input signed [28:0] v);     // v / 128, held within 16 bits
-	sat = (v[28:22] == 7'h00 || v[28:22] == 7'h7F) ? v[22:7] : v[28] ? 16'sh8000 : 16'sh7FFF;
-endfunction
-always @(posedge clk) begin
-	a_l <= r_m + (mono ? wt_m : wt_l);
-	a_r <= r_m + (mono ? wt_m : wt_r);
-	m_l <= a_l * $signed({1'b0, vol_music});
-	m_r <= a_r * $signed({1'b0, vol_music});
-	e_l <= r_l * $signed({1'b0, vol_sfx});
-	e_r <= r_r * $signed({1'b0, vol_sfx});
-	mo  <= ($signed(e_l) + $signed(e_r)) >>> 1;
-	x_l <= m_l + (mono ? mo : e_l);
-	x_r <= m_r + (mono ? mo : e_r);
-	y_l <= pause ? 16'sd0 : sat(x_l);
-	y_r <= pause ? 16'sd0 : sat(x_r);
-end
+wire signed [19:0] x_l, x_r;         // 16.4
+// (the synth's sample is ready at no fixed moment)
+reg signed [17:0] w_l = 0, w_r = 0, w_e = 0, w_c = 0;
+always @(posedge clk) if (go48) begin w_l <= wt_l; w_r <= wt_r; w_e <= wt_rev; w_c <= wt_cho; end
+fx mix
+(
+	.clk(clk), .reset(reset), .go(div == 10'd200 && !pause),
+	.opl_l(r_m), .opl_r(wide ? r_n : r_m), .wt_l(w_l), .wt_r(w_r), .wt_rev(w_e), .wt_cho(w_c),
+	.sfx_l(r_l), .sfx_r(r_r),
+	.vol_music(vol_music), .vol_sfx(vol_sfx), .mono(mono), .lp_mode(lp_mode),
+	.reverb(reverb), .chorus(chorus), .bass(bass), .treble(treble),
+	.out_l(x_l), .out_r(x_r)
+);
 
-// Silence is sent as exact zeros.  Between notes the music chip rests a step or
-// so below zero (a real one does too), and the jack's converter makes a faint
-// hiss and whine of that, though not of zero.  After 50 ms within 32 steps of
-// zero (60 dB down) it is held there, until something louder comes.
-wire       faint = (y_l[15:5] == 11'h000 || y_l[15:5] == 11'h7FF) && (y_r[15:5] == 11'h000 || y_r[15:5] == 11'h7FF);
-reg [11:0] faint_n = 0;
-wire       still = (faint_n == 12'd2400);
-reg signed [15:0] z_l = 0, z_r = 0;
+// Silence is sent as exact zeros.  Between notes the music chips rest a step or
+// so below zero (a real one does too).  After 100 ms within 8 steps of zero (72
+// dB down) it is held there, until something louder comes.
+wire       faint = (x_l[19:7] == 13'h0000 || x_l[19:7] == 13'h1FFF) && (x_r[19:7] == 13'h0000 || x_r[19:7] == 13'h1FFF);
+reg [12:0] faint_n = 0;
+wire       still = (faint_n == 13'd4800);
+reg signed [19:0] z_l = 0, z_r = 0;
+function signed [15:0] near(input signed [19:0] v);     // to 16 bits
+	near = (v[19:3] == 17'h0FFFF) ? 16'sh7FFF : (v + 20'sd8) >>> 4;
+endfunction
+reg signed [15:0] h_l = 0, h_r = 0;
 always @(posedge clk) begin
 	if (!faint) faint_n <= 0;
 	else if (pcm_ce && !still) faint_n <= faint_n + 1'd1;
-	z_l <= still ? 16'sd0 : y_l;
-	z_r <= still ? 16'sd0 : y_r;
+	z_l <= (still || pause) ? 20'sd0 : x_l;
+	z_r <= (still || pause) ? 20'sd0 : x_r;
+	h_l <= near(z_l);
+	h_r <= near(z_r);
 end
-
-lowpass1 lp_l (.clk(clk), .mode(lp_mode), .x(z_l), .y(pcm_l));
-lowpass1 lp_r (.clk(clk), .mode(lp_mode), .x(z_r), .y(pcm_r));
-sigma_delta2 dac_l (.clk(clk), .din(pcm_l), .dout(audio_l));
-sigma_delta2 dac_r (.clk(clk), .din(pcm_r), .dout(audio_r));
+assign pcm_l = h_l, pcm_r = h_r;
+jack_dac dac_l (.clk(clk_mem), .din(z_l), .still(still || pause), .dout(audio_l));
+jack_dac dac_r (.clk(clk_mem), .din(z_r), .still(still || pause), .dout(audio_r));
 
 // a sample for HDMI at 48 kHz
 always @(posedge clk) begin

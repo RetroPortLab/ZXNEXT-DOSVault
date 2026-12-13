@@ -33,8 +33,10 @@
 #define NG_WT_BUSY   NG_REG(0x38)   // the synth's voices that still sound, a bit each
 // the wavetable synth's 32 voices (next/wavetable.v)
 #define NG_WT(v, f)  (*(volatile uint32_t *)(0xD0000000u + (v) * 32 + (f) * 4))
-enum { NG_WT_BASE, NG_WT_STEP, NG_WT_END, NG_WT_LOOP, NG_WT_VOL, NG_WT_ON, NG_WT_FILTER };
-#define NG_WT_MULAW  0x80000000u    // in NG_WT_BASE
+enum { NG_WT_BASE, NG_WT_STEP, NG_WT_END, NG_WT_LOOP, NG_WT_VOL, NG_WT_ON, NG_WT_FILTER, NG_WT_HIST };
+#define NG_WT_PACKED(form) ((uint32_t)(form) << 30)     // in NG_WT_BASE: game/port/pack.h
+#define NG_WT_REVERB(n) ((uint32_t)(n) << 16)           // in NG_WT_FILTER: none, 1/8, 1/4, 1/2
+#define NG_WT_CHORUS(n) ((uint32_t)(n) << 18)
 #define NG_WT_LOOPED 0x80000000u    // in NG_WT_LOOP
 
 // the same memory, past the cache

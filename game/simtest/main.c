@@ -76,7 +76,7 @@ int main(int argc, char **argv)
 	for (int v = 0; v < 32; v++) {
 		NG_WT(v, NG_WT_BASE) = (uint32_t)wave;
 		NG_WT(v, NG_WT_STEP) = 65536 * 2 + v * 100;
-		NG_WT(v, NG_WT_END) = 64;
+		NG_WT(v, NG_WT_END) = 63;
 		NG_WT(v, NG_WT_LOOP) = v & 1 ? NG_WT_LOOPED | 10 : 0;
 		NG_WT(v, NG_WT_VOL) = 6000u << 16 | 3000;
 		NG_WT(v, NG_WT_ON) = 3;

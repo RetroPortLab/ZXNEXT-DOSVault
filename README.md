@@ -1,8 +1,15 @@
-# ZXNEXT-DOSVAULT v0.15
+# ZXNEXT-DOSVAULT v0.16
 
 A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny, Duke Nukem 3D and Theme Park.
 
 ## What's new
+
+**v0.16: a fuller, cleaner sound**
+- **AdLib music in stereo:** two AdLib chips play together, very slightly out of tune with each other, for a wide, full sound.
+- **Reverb and chorus**, so that music and effects no longer sound flat and dry, and **bass and treble** controls. They work in every game.
+- **Less hiss:** a new way of driving the Next's audio out, and sound effects whose hiss is taken away as they fade.
+- **Better General MIDI:** the instruments keep more of their quality in memory, and have the reverb and chorus each song asks for.
+- Everything is about twice as loud as before: turn your speakers or headphones down the first time.
 
 **v0.15: Theme Park**
 - **Theme Park runs**, from your own files of the 1994 DOS version: building and running your park, the lessons, staff, stock, research, the stock market, pay talks, year-end awards, films, saved games, the sound effects and the music (AdLib or General MIDI). This is its first test version.
@@ -113,7 +120,7 @@ A photo of the screen is the best way to report what you see.
 - **Game options:** always run, screen size and detail.
 - **Controls:** Mega Drive pads on or off, which port is player 1, and **Buttons**, the pad's buttons for the chosen game. Mouse on or off, and its speed.
 - **Picture:** HDMI at 720p or 480p, 4:3 or square pixels, scanlines, brightness, the VGA connector (as the Next is set up, 31 kHz, or 15 kHz RGB), and the frame rate.
-- **Sound:** the music as AdLib or General MIDI, and its instruments, music and effects volume, stereo or mono, a low-pass filter for a softer sound, and HDMI sound on or off.
+- **Sound:** the music as AdLib or General MIDI, and its instruments, music and effects volume, then the sound's colour. **AdLib** is wide stereo, or as it was on one chip. **Reverb** and **Chorus** are off, light, medium or strong: set both to off for the dry sound of the old cards. **Bass** and **Treble** go from -8 to +8 dB. Below them are a low-pass filter for a softer sound, stereo or mono, and HDMI sound on or off.
 - **At start:** the last game, or this menu.
 
 Brightness, the volumes, AdLib or General MIDI, add-ons, the mouse and everything in Game options and Buttons are kept separately for each game. The rest is shared by all of them.

@@ -27,7 +27,8 @@
 #define JOY_RAW     REG(0x1A)   // [5:0] joy L, [10:6] L: Z Y X A Start, [16:11] joy R, [21:17] R: Z Y X A Start, [22] L Mode, [23] R Mode
 #define VIDEO       REG(0x1B)   // [1:0] scanlines, [3] 4:3, [14] 720p
 #define CORE_CFG    REG(0x1C)
-#define CORE_CFG2   REG(0x1D)   // [7:0] music volume, [15:8] effects volume (128: as it comes)
+#define CORE_CFG2   REG(0x1D)   // [7:0] music volume, [15:8] effects volume (128: as it comes), [16] two AdLib chips, [18:17] reverb,
+                                // [20:19] chorus, [24:21] bass, [28:25] treble (0 .. 8, 4: as it comes)
 #define SPI_CRC     REG(0x1F)   // read: [0] the last burst (data + its 2 CRC bytes) failed CRC16
 #define GAME_EVENT  REG(0x20)   // write: an input event (game/lib/ngame.c unpacks it); read: [0] no room
 #define GAME_SET    REG(0x21)   // the settings word the game reads (ngame.h's NG_SET_*)

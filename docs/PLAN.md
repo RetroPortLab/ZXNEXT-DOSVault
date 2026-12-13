@@ -6,6 +6,23 @@ card, with the core's settings and log beside them: `VAULT` in fw/games.h.)
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## The sound (v0.16)
+
+- `next/fx.v`: a small microprogrammed DSP, one multiplier; its program is `next/fx.hex`, made by
+  `tools/fx_rom.py`. Reverb (8 lines and 4 diffusers at 24 kHz), chorus, bass and treble shelves,
+  the menu's low-pass, mono and a limiter. `sim/fxsim.h` is the same in C, bit for bit.
+- `jack_dac` (in fx.v) replaces the one-bit converter on the jack: 768,000 centred pulses a second,
+  always the same number of edges. Simulated with edges that differ by 0.4 to 1 ns, the old one's
+  noise is 46 to 63 dB under full scale, this one's 104 dB. Not measured on the board.
+- Two jtopl2, one 0.25% faster; both get the same register writes.
+- The synthesiser reads packed recordings (`game/port/pack.h`: 6, 5 or 4 bits a sample in words that
+  stand alone), in place of the 8-bit mu-law ones: 9 dB less noise at the same size (median of
+  TimGM6mb's samples).
+- `game/lib/unhiss.h`: a low-pass that closes as an effect fades, in each game's mixer.
+- The whole is 6 dB louder, ahead of the limiter.
+- CORE_CFG2 has the new settings (fw/hw.h).
+- Synthesis only: 11,814 LUTs (57%), 44 block RAMs, 19 DSPs, 0.39 ns to spare (estimate).
+
 ## Theme Park (v0.15)
 
 From OpenTP (GPL 3, commit ae77346), a rewrite of the engine that reads the 1994 game's files.

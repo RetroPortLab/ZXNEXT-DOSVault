@@ -4,8 +4,8 @@
 // i_sound.c goes on to the AdLib.
 //
 // A song's instruments are read when it is registered, into memory taken once
-// at the start (ARENA): 16-bit recordings where they fit, the largest ones 8
-// bits (mu-law), and then at 1/2 to 1/8 of their rate, where they don't.  The song
+// at the start (ARENA): 16-bit recordings where they fit, the largest ones packed
+// (pack.h), and then at 1/2 to 1/8 of their rate, where they don't.  The song
 // itself is read as it plays (midi_stream.c), timed by opl_next.c's callbacks,
 // and the envelopes are worked out 140 times a second.
 // GPL-2.0 or later
@@ -21,6 +21,7 @@
 #include "z_zone.h"
 #include "ngame.h"
 #include "port.h"
+#include "pack.h"
 
 extern void *Z_TopMalloc(int size);             // z_zone.c
 
@@ -55,13 +56,20 @@ typedef struct
     byte wave;
     short fine, pan;
     int att;                        // 1/4096 of a halving
-    unsigned int loop, end;         // loop: ~0 none
+    unsigned int loop, end;         // loop: ~0 none (from read_waves on, as the synth wants them)
+    unsigned int hist;              // the two samples before the loop, in a packed recording
     env_t eg1, eg2;
     lfo_t lfo[2];                   // the vibrato, which the wheel makes deeper, and the other
     short wheel_pitch, lfo_att, lfo_fc, eg2_pitch, eg2_fc;
+    byte reverb, chorus;            // what the instrument adds, in 1/4
     short fc;                       // the low-pass filter, in cents above 8.2 Hz; 0: none
 } region_t;
-typedef struct { unsigned int at, n, bytes; int rate; int tune; byte form; } wave_t;     // form: 0 16 bits, 1 mu-law, then at 1/2, 1/4, 1/8 of its rate
+typedef struct { unsigned int at, n, bytes; int rate; int tune; byte form; } wave_t;
+// what a recording can be made into, one after the other until all fit: how it is
+// packed, and how often its rate is halved
+#define FORMS 8
+static const byte form_pack[FORMS] = { PACK_16, PACK_6, PACK_5, PACK_4, PACK_5, PACK_4, PACK_4, PACK_4 };
+static const byte form_half[FORMS] = { 0, 0, 0, 0, 1, 1, 2, 3 };
 typedef struct { short key; short first, count; unsigned int notes[4]; } patch_t;        // key: the program, + 128 for a drum kit
 typedef struct
 {
@@ -74,7 +82,7 @@ typedef struct
 
 typedef struct
 {
-    byte program, volume, expression, pan, wheel, sustain, rpn_lo, rpn_hi, range;
+    byte program, volume, expression, pan, wheel, sustain, rpn_lo, rpn_hi, range, reverb, chorus;
     short bend;
 } chan_t;
 typedef struct
@@ -84,6 +92,7 @@ typedef struct
     byte stage, stage2;             // 0 attack, 1 decay, 2 release
     boolean held;                   // let go, but the pedal holds it
     boolean quick;
+    unsigned int send;              // to the reverb and the chorus
     unsigned int began;
     int a, att, sus, da, dd, dr;    // the volume's envelope: up to 65536, then the attenuation
     int b, sus2, ba, bd, br;        // the pitch's: 0 .. 65536
@@ -275,6 +284,8 @@ static void sf_region(patch_t *pt, const short *g, const short *pg)
     r->lfo[1].pitch = SHORT(V(5));
     r->lfo_att = SHORT(V(13));
     r->lfo_fc = SHORT(V(10));
+    r->reverb = (within(V(16), 0, 1000) + 125) / 250;
+    r->chorus = (within(V(15), 0, 1000) + 125) / 250;
     r->fc = within(V(8), 1500, 13500);
     if (r->fc == 13500 && r->eg2_fc >= 0 && !r->lfo_fc) r->fc = 0;
     set->regions++;
@@ -330,25 +341,96 @@ static int find_wave(unsigned int id)
     return set->waves++;
 }
 
-// (in line: where it landed against its loop in the cache cost 0.4 s a level)
-static inline __attribute__((always_inline)) byte mulaw(int s)
+static unsigned int wave_bytes(const wave_t *w)
 {
-    int sign = 0, e;
-    if (s < 0) { s = -s; sign = 0x80; }
-    s = s > 32635 ? 32767 : s + 132;
-    e = s >= 0x800 ? s >= 0x2000 ? s >= 0x4000 ? 7 : 6 : s >= 0x1000 ? 5 : 4 : s >= 0x200 ? s >= 0x400 ? 3 : 2 : s >= 0x100;
-    return ~(sign | e << 4 | (s >> (e + 3) & 15));
+    int p = form_pack[w->form];
+    return p ? ((w->n >> form_half[w->form]) + pack_count[p] - 1) / pack_count[p] * 4 : w->n * 2;
 }
 
-static unsigned int wave_bytes(const wave_t *w) { return w->form == 0 ? w->n * 2 : w->n >> (w->form - 1); }
+// every second sample, through a filter (what lies above the new rate's half
+// would come back as hiss).  z: the six samples before
+static int halve(short *d, int n, short *z)
+{
+    short x[6 + 64];
+    int out = 0;
+    for (int at = 0; at + 1 < n; at += 64)
+    {
+        int m = n - at < 64 ? n - at : 64;
+        memcpy(x, z, 12);
+        memcpy(x + 6, d + at, m * 2);
+        for (int i = 0; i + 1 < m; i += 2)
+        {
+            int s = (16 * x[i + 3] + 9 * (x[i + 2] + x[i + 4]) - x[i] - x[i + 6] + 16) >> 5;
+            d[out++] = s > 32767 ? 32767 : s < -32768 ? -32768 : s;
+        }
+        memcpy(z, x + m, 12);
+    }
+    return out;
+}
+
+// a packed recording, read and made
+static boolean read_packed(int i, unsigned int data, byte *to, short *in)
+{
+    wave_t *w = &set->wave[i];
+    int p = form_pack[w->form], half = form_half[w->form], count = pack_count[p], h[2] = { 0, 0 }, kept = 0;
+    unsigned int *out = (unsigned int *) to, word = 0, words = wave_bytes(w) / 4, next = ~0u;
+    short z[3][6];
+    memset(z, 0, sizeof(z));
+    for (int j = 0; j < set->regions; j++) if (set->region[j].wave == i)
+    {
+        // a loop begins at a word's start: both its ends move back as far
+        region_t *r = &set->region[j];
+        r->end >>= half;
+        if (r->loop == ~0u) continue;
+        r->loop >>= half;
+        r->end -= r->loop % count;
+        r->loop /= count;
+        if (r->loop < next) next = r->loop;
+    }
+    for (unsigned int at = 0; word < words; )
+    {
+        int n = w->n - at < 1920 ? w->n - at : 1920, k = 0;
+        if (n > 0 && ng_read(file, data + at * 2, in + kept, n * 2) != n * 2) return false;
+        at += n;
+        for (int q = 0; q < half; q++) n = halve(in + kept, n, z[q]);
+        n += kept;
+        for (; word < words && (n - k >= count || (at >= w->n && n > k)); k += count)
+        {
+            if (word == next)
+            {
+                next = ~0u;
+                for (int j = 0; j < set->regions; j++) if (set->region[j].wave == i && set->region[j].loop != ~0u)
+                {
+                    region_t *r = &set->region[j];
+                    if (r->loop == word) r->hist = (unsigned int) h[1] << 16 | (h[0] & 0xFFFF);
+                    else if (r->loop > word && r->loop < next) next = r->loop;
+                }
+            }
+            out[word++] = pack_word(in + k, n - k, p, h);
+        }
+        kept = n > k ? n - k : 0;
+        for (int q = 0; q < kept; q++) in[q] = in[k + q];
+        if (at >= w->n && !kept) break;
+    }
+    while (word < words) out[word++] = 0;
+    for (int j = 0; j < set->regions; j++) if (set->region[j].wave == i)
+    {
+        region_t *r = &set->region[j];
+        unsigned int e = MAX(r->end, 1) - 1;
+        r->end = e / count << 3 | e % count;
+        if (r->loop != ~0u) r->loop <<= 3;
+    }
+    w->tune -= 4096 * half;
+    return true;
+}
 
 // the recordings' places in the file, then how each fits, then the recordings
 static boolean read_waves(void)
 {
     unsigned int room = ARENA - ((sizeof(set_t) + 3) & ~3u), total = 0, where, whole = 0;
     static unsigned int data[WAVES];
-    int eights = 0, halves = 0;
-    static byte most[WAVES];            // the form a short loop stays in tune to
+    int packed = 0, halves = 0;
+    static byte most[WAVES];            // the last form a short loop stays in tune in
     for (int i = 0; i < set->waves; i++)
     {
         wave_t *w = &set->wave[i];
@@ -369,26 +451,29 @@ static boolean read_waves(void)
             if (r->end > need) need = r->end;
         }
         w->n = need;
-        most[i] = 4;
+        most[i] = 3;                    // (how often it can be halved, then the form)
         for (int j = 0; j < set->regions; j++) if (set->region[j].wave == i && set->region[j].loop != ~0u)
         {
             unsigned int l = set->region[j].end - set->region[j].loop;
-            while (most[i] > 1 && (l & ((1 << (most[i] - 1)) - 1)) * 1000 > l) most[i]--;
+            while (most[i] && ((l & ((1 << most[i]) - 1)) * 1000 > l || l >> most[i] < 8)) most[i]--;
         }
+        most[i] = most[i] ? most[i] + 4 : 3;
         if (w->n) w->tune = (int) lrintf(4096 * log2f(w->rate / 48000.0f));
         total += (wave_bytes(w) + 3) & ~3u;
     }
     whole = total;
     while (total > room - 4096)                         // (4 KB to read through)
     {
-        // the largest to 8 bits; when all are, those that are large and have a high rate lose half of it
+        // the largest packed; when all are, the largest into fewer bits; then those that are large and
+        // have a high rate lose half of it
         int big = -1;
         uint64_t best = 0;
         for (int any = 0; any < 2 && big < 0; any++) for (int i = 0; i < set->waves; i++)
         {
             const wave_t *w = &set->wave[i];
-            uint64_t s = w->form == 0 ? (uint64_t) w->n << 32 : (uint64_t) (w->n >> (w->form - 1)) * (w->rate >> (w->form - 1));
-            if (w->form < (any ? 4 : most[i]) && s > best) { big = i; best = s; }
+            uint64_t s = (uint64_t) wave_bytes(w) * (w->rate >> form_half[w->form]);
+            if (w->form < PACK_4) s = (uint64_t) wave_bytes(w) << 41;
+            if (w->form < (any ? FORMS - 1 : most[i]) && s > best) { big = i; best = s; }
         }
         if (big < 0) return false;
         total -= (wave_bytes(&set->wave[big]) + 3) & ~3u;
@@ -402,38 +487,20 @@ static boolean read_waves(void)
         short *in = (short *) (arena + ARENA - 4096);
         if (!w->n) continue;
         w->at = (unsigned int) (arena + where);
-        if (w->form == 0) { if (ng_read(file, data[i], arena + where, w->n * 2) != (int) w->n * 2) return false; }
-        else for (unsigned int at = 0, to = where; at < w->n; at += 2048)
+        if (w->form == PACK_16)
         {
-            int n = w->n - at < 2048 ? w->n - at : 2048;
-            if (ng_read(file, data[i] + at * 2, in, n * 2) != n * 2) return false;
-            if (w->form == 1) for (int k = 0; k < n; k++) arena[to++] = mulaw(in[k]);
-            else if (w->form == 2) for (int k = 0; k + 1 < n; k += 2) arena[to++] = mulaw((in[k ? k - 1 : 0] + 2 * in[k] + in[k + 1]) / 4);
-            else for (int k = 0, s = 1 << (w->form - 1); k + s <= n; k += s)
-            {
-                int sum = 0;
-                for (int j = 0; j < s; j++) sum += in[k + j];
-                arena[to++] = mulaw(sum / s);
-            }
+            if (ng_read(file, data[i], arena + where, w->n * 2) != (int) w->n * 2) return false;
+            for (int j = 0; j < set->regions; j++) if (set->region[j].wave == i && set->region[j].end) set->region[j].end--;
         }
-        if (w->form == 1) eights++;
-        if (w->form >= 2)
-        {
-            halves++;
-            w->tune -= 4096 * (w->form - 1);
-            for (int j = 0; j < set->regions; j++) if (set->region[j].wave == i)
-            {
-                region_t *r = &set->region[j];
-                r->end >>= w->form - 1;
-                if (r->loop != ~0u) r->loop >>= w->form - 1;
-            }
-        }
+        else if (!read_packed(i, data[i], arena + where, in)) return false;
+        if (w->form) packed++;
+        if (form_half[w->form]) halves++;
         where += (wave_bytes(w) + 3) & ~3u;
     }
     {
         char s[96];
-        M_snprintf(s, sizeof(s), "gm: %d instruments, %d zones, %d recordings, %u KB of %u (%d in 8 bits, %d halved)",
-                   set->patches, set->regions, set->waves, total >> 10, whole >> 10, eights + halves, halves);
+        M_snprintf(s, sizeof(s), "gm: %d instruments, %d zones, %d recordings, %u KB of %u (%d packed, %d halved)",
+                   set->patches, set->regions, set->waves, total >> 10, whole >> 10, packed, halves);
         ng_log(s);
     }
     return true;
@@ -464,7 +531,7 @@ static void voice_set(int v)        // its pitch and volumes to the synth
     {
         int f = r->fc + (r->eg2_fc * (o->b >> 8) >> 8) + (r->lfo_fc * tri[1] >> 7);
         f = within(f - 1500, 0, 12000) * 256 / 75;
-        NG_WT(v, NG_WT_FILTER) = filter_k[f >> 8] + ((filter_k[(f >> 8) + 1] - filter_k[f >> 8]) * (f & 255) >> 8);
+        NG_WT(v, NG_WT_FILTER) = o->send | (filter_k[f >> 8] + ((filter_k[(f >> 8) + 1] - filter_k[f >> 8]) * (f & 255) >> 8));
     }
     att = MASTER + r->att + sq[o->vel] + sq[c->volume] + sq[c->expression] + sq[music_volume]
         + (o->att >> 4) - r->lfo_att * tri[1] * 68 / 128;          // (1/10 dB is 68)
@@ -535,6 +602,21 @@ static void note_on(int ch, int key, int vel)
     for (int i = 0; i < n; i++) region_on(r[i], ch, key, vel);
 }
 
+// how much of a note goes to the reverb and the chorus (next/fx.v): what the song
+// says; where it says nothing, little of the low ones, and the chorus for what is
+// seldom heard without: electric pianos, organs, guitars, strings, choirs, pads
+static unsigned int sends(const region_t *r, int ch, int key)
+{
+    const chan_t *c = &chan[ch];
+    int p = c->program, e = c->reverb, h = c->chorus;
+    e = !e ? 0 : e < 24 ? 1 : e < 88 ? 2 : 3;
+    if (e > 1 && (ch == 9 ? key <= 36 : p >= 32 && p < 40)) e = 1;
+    if (h == 255) h = ch == 9 ? 0 : p == 4 || p == 5 || (p >= 24 && p < 29) || (p >= 48 && p < 55) || (p >= 88 && p < 96) ? 2
+        : (p >= 16 && p < 24) || p == 29 || p == 30 || (p >= 80 && p < 88) ? 1 : 0;
+    else h = !h ? 0 : h < 24 ? 1 : h < 88 ? 2 : 3;
+    return NG_WT_REVERB(MIN(e + r->reverb / 2, 3)) | NG_WT_CHORUS(MIN(h + r->chorus / 2, 3));
+}
+
 static void region_on(const region_t *r, int ch, int key, int vel)
 {
     const wave_t *w;
@@ -571,10 +653,12 @@ static void region_on(const region_t *r, int ch, int key, int vel)
     }
     o->a = o->da >= 65536 ? 65536 : o->da;                  // (a short attack: at once)
     if (o->a >= 65536) o->stage = 1;
-    NG_WT(v, NG_WT_BASE) = w->at | (w->form ? NG_WT_MULAW : 0);
+    NG_WT(v, NG_WT_BASE) = w->at | NG_WT_PACKED(form_pack[w->form]);
     NG_WT(v, NG_WT_END) = r->end;
     NG_WT(v, NG_WT_LOOP) = r->loop == ~0u ? 0 : r->loop | NG_WT_LOOPED;
-    if (!r->fc) NG_WT(v, NG_WT_FILTER) = 0;
+    if (w->form) NG_WT(v, NG_WT_HIST) = r->hist;
+    o->send = sends(r, ch, key);
+    if (!r->fc) NG_WT(v, NG_WT_FILTER) = o->send;
     voice_set(v);
     NG_WT(v, NG_WT_ON) = 3;
 }
@@ -628,6 +712,8 @@ static void chan_reset(chan_t *c)
     c->expression = 127;
     c->pan = 64;
     c->range = 2;
+    c->reverb = 40;
+    c->chorus = 255;                // (not said)
     c->rpn_lo = c->rpn_hi = 127;
 }
 
@@ -641,6 +727,8 @@ static void controller(int ch, int a, int b)
         case 7: c->volume = b; break;
         case 10: c->pan = b; break;
         case 11: c->expression = b; break;
+        case 91: c->reverb = b; break;
+        case 93: c->chorus = b; break;
         case 64:
             c->sustain = b >= 64;
             if (!c->sustain) for (int v = 0; v < VOICES; v++) if (voice[v].r && voice[v].ch == ch && voice[v].held) voice_release(v, false);

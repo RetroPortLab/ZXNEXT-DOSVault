@@ -1,9 +1,10 @@
 // NEXTDOSVAULT: the sound in simulation: a note on the OPL2 (the hardware test's,
 // 388 Hz by its numbers), then silence, then samples (a 1 kHz square wave at
-// 11025 Hz, left only), written out at 48 kHz for sim/check_sound.py.
+// 11025 Hz, left only), written out at 48 kHz for sim/check_sound.py (xvlog -d SIMULATION).
 `timescale 1ns/1ps
 module tb_sound;
 reg clk = 1; always #10.416 clk = ~clk;
+reg clk_mem = 1; always #5.208 clk_mem = ~clk_mem;
 reg reset = 1, pause = 0, mono = 0;
 reg [16:0] oq [$]; wire take; reg ov = 0; reg [16:0] od = 0;
 always @(posedge clk) begin if (take && ov) begin void'(oq.pop_front()); ov <= 0; end else begin ov <= oq.size() != 0; if (oq.size()) od <= oq[0]; end end
@@ -11,9 +12,11 @@ reg pv = 0; wire ptake; integer pn = 0;
 wire signed [15:0] sq = (pn * 1000 * 2 / 11025) % 2 ? -16'sd8000 : 16'sd8000;
 always @(posedge clk) if (ptake) pn = pn + 1;
 wire signed [15:0] l, r; wire ce;
-sound_doom dut (.go48(), .wt_l(18'sd0), .wt_r(18'sd0), .clk(clk), .reset(reset), .pause(pause), .opl_wr_v(ov), .opl_wr_d(od), .opl_wr_take(take), .opl_status(),
+sound_doom dut (.go48(), .wt_l(18'sd0), .wt_r(18'sd0), .wt_rev(18'sd0), .wt_cho(18'sd0), .wide(1'b1), .reverb(2'd2), .chorus(2'd2), .bass(4'd4), .treble(4'd4), .clk_mem(clk_mem), .clk(clk), .reset(reset), .pause(pause), .opl_wr_v(ov), .opl_wr_d(od), .opl_wr_take(take), .opl_status(),
 	.pcm_q({sq, 16'd0}), .pcm_v(pv), .pcm_take(ptake), .pcm_step(24'd3853518 / 1000), .vol_music(8'd128), .vol_sfx(8'd128), .mono(mono), .lp_mode(2'd0),
 	.pcm_l(l), .pcm_r(r), .pcm_ce(ce), .audio_l(), .audio_r());
+// (jtopl starts as unknowns, in simulation only, and they would go round in the reverb for ever)
+initial begin force dut.mix.opl_l = 0; force dut.mix.opl_r = 0; #3000000 release dut.mix.opl_l; release dut.mix.opl_r; end
 integer f;
 always @(posedge clk) if (ce) $fwrite(f, "%0d %0d\n", l, r);
 task w(input [8:0] a, input [7:0] d); oq.push_back({a[8], a[7:0], d}); endtask

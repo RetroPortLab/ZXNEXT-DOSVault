@@ -12,6 +12,7 @@
 #include "next_tp.h"
 #include "music.h"
 #include "../port/port.h"
+#include "unhiss.h"
 void OPL_InitRegisters(int opl3);
 void *Z_TopMalloc(int size) { return malloc(size); }
 int  gm_start(void);
@@ -367,7 +368,7 @@ void music_set_mode(Music *m, int mode)
 /* ------------------------------------------------------------ sounds */
 #define CHANNELS 12
 #define CHUNK    128                                    /* samples a turn */
-typedef struct { const uint8_t *p; uint32_t pos, end; int id, loop, vol, target, gain; } Chan;
+typedef struct { const uint8_t *p; uint32_t pos, end; int id, loop, vol, target, gain; unhiss_t h; } Chan;
 static Chan sc[CHANNELS];
 
 void tp_mixer_irq(void)
@@ -396,6 +397,7 @@ void tp_mixer_irq(void)
             if (!v->loop) break;
             pos = 0;
         }
+        unhiss(one, n, &v->h, 40);                  /* (between samples there is a straight line here: fewer bends) */
         /* what moves by three steps of 8 bits or less is the recording's own hiss: down to
            nothing, over a turn; nine steps and more are as they come (as duke/next_fx.c) */
         int to = (hi - lo - 3 * 64) * 4096 / (6 * 64), g = v->gain, dg, l = v->vol;
@@ -429,7 +431,7 @@ static void play(int id, int once, int loop, int vol, int target)
     if (at >= 0) {                                      /* 16 bytes after its samples are not sound */
         Chan *c = &sc[at];
         c->p = M.snd.dat + M.snd.e[id].off; c->pos = 0; c->end = (M.snd.e[id].len - 17) * 2;
-        c->loop = loop; c->vol = vol; c->target = target; c->gain = 4096; c->id = id;
+        c->loop = loop; c->vol = vol; c->target = target; c->gain = 4096; unhiss_start(&c->h); c->id = id;
     }
     irq_back(s);
 }
