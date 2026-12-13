@@ -1,4 +1,4 @@
-// NEXTDoom: the picture
+// NEXTDOSVAULT: the picture
 // GPL-2.0 or later
 #include <string.h>
 #include "doomtype.h"

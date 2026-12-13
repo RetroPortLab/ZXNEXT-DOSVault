@@ -131,7 +131,7 @@ void R_DrawColumn (void)
 
     // Inner loop that does the actual texture mapping,
     //  e.g. a DDA-lile scaling.
-    // NEXTDoom: two pixels at a time, so that a load doesn't wait for the one
+    // NEXTDOSVAULT: two pixels at a time, so that a load doesn't wait for the one
     // before it; the column's 7 bits at the top, so that they wrap themselves
     {
 	const byte *source = dc_source;
@@ -626,7 +626,7 @@ void R_DrawSpan (void)
     // We do not check for zero spans here?
     count = ds_x2 - ds_x1;
 
-    // NEXTDoom: four pixels are stored as one word
+    // NEXTDOSVAULT: four pixels are stored as one word
     {
 	const byte *source = ds_source;
 	const lighttable_t *colormap = ds_colormap;
@@ -869,7 +869,7 @@ void R_FillBackScreen (void)
     if (background_buffer == NULL)
     {
         background_buffer = Z_Malloc(SCREENWIDTH * (SCREENHEIGHT - SBARHEIGHT) * sizeof(*background_buffer),
-                                     PU_LEVEL, &background_buffer);     // NEXTDoom: was PU_STATIC, which stayed in the middle of the memory
+                                     PU_LEVEL, &background_buffer);     // NEXTDOSVAULT: was PU_STATIC, which stayed in the middle of the memory
     }
 
     if (gamemode == commercial)
@@ -951,7 +951,7 @@ R_VideoErase
   //  a 32bit CPU, as GNU GCC/Linux libc did
   //  at one point.
 
-    if (background_buffer == NULL) R_FillBackScreen ();         // NEXTDoom: it goes with each level
+    if (background_buffer == NULL) R_FillBackScreen ();         // NEXTDOSVAULT: it goes with each level
     if (background_buffer != NULL)
     {
         memcpy(I_VideoBuffer + ofs, background_buffer + ofs, count * sizeof(*I_VideoBuffer));

@@ -48,7 +48,7 @@ Prepared for public release: 03/21/2003 - Charlie Wiederhold, 3D Realms
 //
 //****************************************************************************
 anim_t * anim=NULL;
-int anim_file = -1;         // NEXTDoom: read a page at a time
+int anim_file = -1;         // NEXTDOSVAULT: read a page at a time
 #define W16(p) ((uint16)(((byte *)(p))[0] | ((byte *)(p))[1] << 8))
 static boolean Anim_Started = false;
 

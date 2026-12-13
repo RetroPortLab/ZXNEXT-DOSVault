@@ -1,4 +1,4 @@
-// NEXTDoom: malloc from the game's own zone, so that all the free memory is
+// NEXTDOSVAULT: malloc from the game's own zone, so that all the free memory is
 // one pool
 // GPL-2.0 or later
 #include <string.h>

@@ -263,7 +263,7 @@ void precachenecessarysounds(void)
 {
     short i, j;
 
-    return;                  // NEXTDoom: each is read when it is first heard
+    return;                  // NEXTDOSVAULT: each is read when it is first heard
     j = 0;
 
     for(i=0;i<NUM_SOUNDS;i++)

@@ -1,4 +1,4 @@
-// NEXTDoom: the game's machine in simulation.  The hardware test program
+// NEXTDOSVAULT: the game's machine in simulation.  The hardware test program
 // (game/hwtest, built with --sim) runs on the VexRiscv out of a model of the
 // SRAM chip, which checks the pins' timing; the test bench answers its file
 // requests, as fw/serve.c does, through the host port.

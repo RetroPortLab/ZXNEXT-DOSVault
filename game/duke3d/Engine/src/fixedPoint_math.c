@@ -9,7 +9,7 @@
 #include "fixedPoint_math.h"
 
 
-// NEXTDoom: hi:lo / d, the low 32 bits of it
+// NEXTDOSVAULT: hi:lo / d, the low 32 bits of it
 int32_t next_div(int32_t hi, uint32_t lo, int32_t d)
 {
 	uint32_t h = hi, l = lo, b = d, bh, bl, q1, q0, r, t;

@@ -30,7 +30,7 @@
 
 // Fixme. __USE_C_FIXED__ or something.
 
-// (NEXTDoom: FixedMul is in m_fixed.h)
+// (NEXTDOSVAULT: FixedMul is in m_fixed.h)
 
 
 
@@ -46,7 +46,7 @@ fixed_t FixedDiv(fixed_t a, fixed_t b)
     }
     else
     {
-	// NEXTDoom: the same, with the CPU's own 32-bit divide (two digits of
+	// NEXTDOSVAULT: the same, with the CPU's own 32-bit divide (two digits of
 	// 16 bits, as the result is known to fit 32)
 	uint32_t n = abs(a), v = abs(b), u1, u0, q1, q0, r;
 	int s = __builtin_clz(v);

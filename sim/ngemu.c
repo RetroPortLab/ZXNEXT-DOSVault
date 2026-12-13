@@ -1,4 +1,4 @@
-// NEXTDoom: runs a game program on the PC, as fast as the Next would or
+// NEXTDOSVAULT: runs a game program on the PC, as fast as the Next would or
 // faster: the game CPU (RV32IM, with its caches' and the SRAM's time
 // estimated), next/game_sys.v's registers, and the files from a folder.
 //

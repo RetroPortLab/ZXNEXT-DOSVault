@@ -5,7 +5,7 @@
 #include "wl_cloudsky.h"
 #include "wl_shade.h"
 
-extern bool next_redraw;        // NEXTDoom (next_wolf.cpp)
+extern bool next_redraw;        // NEXTDOSVAULT (next_wolf.cpp)
 
 /*
 =============================================================================
@@ -55,7 +55,7 @@ unsigned tics;
 //
 boolean mouseenabled, joystickenabled;
 int dirscan[4] = { sc_UpArrow, sc_RightArrow, sc_DownArrow, sc_LeftArrow };
-// NEXTDoom: the weapons on [ and ], which the pads' buttons send, and strafing on , and .
+// NEXTDOSVAULT: the weapons on [ and ], which the pads' buttons send, and strafing on , and .
 int buttonscan[NUMBUTTONS] = { sc_Control, sc_Alt, sc_LShift, sc_Space, sc_1, sc_2, sc_3, sc_4,
     SDLK_RIGHTBRACKET, SDLK_LEFTBRACKET, 0, 0, SDLK_COMMA, SDLK_PERIOD };
 int buttonmouse[4] = { bt_attack, bt_strafe, bt_use, bt_nobutton };
@@ -1276,7 +1276,7 @@ void PlayLoop (void)
     do
     {
         PollControls ();
-        if (next_redraw && !screenfaded)        // NEXTDoom: a new size from the core's menu
+        if (next_redraw && !screenfaded)        // NEXTDOSVAULT: a new size from the core's menu
         {
             next_redraw = false;
             DrawPlayScreen ();

@@ -290,4 +290,4 @@ void LoadLatchMem (void)
 	}
 }
 
-// NEXTDoom: FizzleFade is in next_vl.cpp
+// NEXTDOSVAULT: FizzleFade is in next_vl.cpp

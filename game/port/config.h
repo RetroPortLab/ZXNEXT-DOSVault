@@ -1,8 +1,8 @@
-// NEXTDoom: what Chocolate Doom's CMake would have made
-#define PACKAGE_NAME "NEXTDoom"
-#define PACKAGE_TARNAME "nextdoom"
-#define PACKAGE_VERSION "0.12"
-#define PACKAGE_STRING "NEXTDoom (Chocolate Doom)"
+// NEXTDOSVAULT: what Chocolate Doom's CMake would have made
+#define PACKAGE_NAME "NEXTDOSVAULT"
+#define PACKAGE_TARNAME "nextdosvault"
+#define PACKAGE_VERSION "0.13"
+#define PACKAGE_STRING "NEXTDOSVAULT (Chocolate Doom)"
 #define PROGRAM_PREFIX "next-"
 #define HAVE_DECL_STRCASECMP 1
 #define HAVE_DECL_STRNCASECMP 1

@@ -1,4 +1,4 @@
-// NEXTDoom: files and text for the running game (game/lib/service.h).  The
+// NEXTDOSVAULT: files and text for the running game (game/lib/service.h).  The
 // SRAM is in this CPU's memory, so FatFs reads straight into the game's
 // buffers.
 //
@@ -98,7 +98,7 @@ void serve_start(void)
 	exited = 0;
 	log_line[0] = 0;
 	if (GAME_RQ >> 31) GAME_RQ = 0;                     // (one the last game left)
-	log_on = f_open(&logf, "/doom/nextdoom.log", FA_WRITE | FA_CREATE_ALWAYS) == FR_OK;
+	log_on = f_open(&logf, VAULT "/nextdosvault.log", FA_WRITE | FA_CREATE_ALWAYS) == FR_OK;
 }
 
 int serve_exited(char *why, int n)

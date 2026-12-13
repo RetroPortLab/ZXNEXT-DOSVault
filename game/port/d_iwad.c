@@ -1,4 +1,4 @@
-// NEXTDoom: which game a data file is, by its name
+// NEXTDOSVAULT: which game a data file is, by its name
 // GPL-2.0 or later
 #include <stdlib.h>
 #include <string.h>

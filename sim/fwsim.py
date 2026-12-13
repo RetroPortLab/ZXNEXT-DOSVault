@@ -163,12 +163,19 @@ def prog(title, files, flags=1, contract=None):
     off = HDR
     struct.pack_into('<I', b, off['bytes'], len(b)); struct.pack_into('<I', b, off['flags'], flags)
     if contract: struct.pack_into('<I', b, off['contract'], contract)
-    b[0x20:0x40] = title.encode().ljust(32, b'\0'); b[0x40:0x60] = b'/doom'.ljust(32, b'\0')
+    b[0x20:0x40] = title.encode().ljust(32, b'\0'); b[0x40:0x60] = b'/nextdosvault/doom'.ljust(32, b'\0')
     b[0x80:0x480] = files.encode().ljust(1024, b'\0')
     return bytes(b)
 HDR = {'contract': 8, 'bytes': 12, 'flags': 16}
 assert struct.unpack_from('<I', hwt, HDR['bytes'])[0] == len(hwt), 'the header has moved'
 
+
+def vault(t):
+    """a card, its games' folders inside /nextdosvault and the settings beside them"""
+    v = {g: t.pop(g) for g in ('doom', 'wolf3d', 'duke3d') if g in t}
+    if 'nextdosvault.cfg' in v.get('doom', {}): v['nextdosvault.cfg'] = v['doom'].pop('nextdosvault.cfg')
+    if v: t['nextdosvault'] = v
+    return Card().build(t)
 
 # ------------------------------------------------------------------ the test
 if __name__ == '__main__':
@@ -176,7 +183,7 @@ if __name__ == '__main__':
     wad = os.urandom(300000)
     doom = prog('Doom', 'doom.wad:The Ultimate Doom;doom1.wad:Doom (shareware);doom2.wad:Doom II;freedoom1.wad:Freedoom Phase 1;tnt.wad:Final Doom: TNT')
     mods = {'a long name for an add-on, longer than a line of the menu %02d.wad' % i: b'x' for i in range(30)}
-    card = Card().build({'machines': {'nextdoom': {'games': {'hwtest.bin': hwt, 'doom.bin': doom, 'new.bin': prog('New', '*:Too new a game', 0, 2), 'readme.txt': b'no'}},
+    card = vault({'machines': {'nextdosvault': {'games': {'hwtest.bin': hwt, 'doom.bin': doom, 'new.bin': prog('New', '*:Too new a game', 0, 2), 'readme.txt': b'no'}},
                                       'next': {'config.ini': b'scandoubler=1\r\n'}},
                          'doom': {'doom2.wad': wad, 'DOOM1.WAD': b'IWAD' + bytes(50), 'mods': mods, 'one.wad': b'PWAD', 'notes.txt': b'hello'}})
     hw = HW(card)
@@ -187,7 +194,7 @@ if __name__ == '__main__':
 
     hw.ms(700)
     hw.show('1 main'); t = hw.text()
-    check(hw.osd_on and 'NEXTDoom' in t[0] and 'choose one' in t[1], 'the menu opens on a new card')
+    check(hw.osd_on and 'NEXTDOSVAULT 0.13' in t[0] and 'choose one' in t[1], 'the menu opens on a new card')
     check(hw.reg[0x1B] & 0x4000 and hw.reg[0x1B] & 8, 'a new install starts at 720p, 4:3')
     hw.key(ENTER); hw.ms(200); hw.show('2 games'); t = hw.text()
     check('Doom (shareware)' in t[1] and 'Doom II' in t[2] and 'Too new' in t[3] and 'Hardware test' in t[4], 'the games found, in order')
@@ -195,20 +202,20 @@ if __name__ == '__main__':
     check(not hw.osd_on and hw.reg[0x1C] & 3 == 1, 'Doom II starts')
     check(hw.sram[:0x480] == doom[:0x480] and hw.sram[0x800:90000] == doom[0x800:], 'the program is in the SRAM, whole')
     a = bytes(hw.sram[0x480:0x800]).split(b'\0')[0].decode(); print(a)
-    check('data=/doom/doom2.wad\n' in a and 'saves=/doom/saves/doom2\n' in a, 'its arguments')
+    check('data=/nextdosvault/doom/doom2.wad\n' in a and 'saves=/nextdosvault/doom/saves/doom2\n' in a, 'its arguments')
 
     # what the game asks for
-    hw.sram[0x201000:0x201020] = b'/doom/doom2.wad'.ljust(32, b'\0')
+    hw.sram[0x201000:0x201040] = b'/nextdosvault/doom/doom2.wad'.ljust(64, b'\0')
     r = hw.ask(1, mem=0x201000); check(r == (0, len(wad)), 'open: %s' % (r,)); h = r[0]
     r = hw.ask(2, h, 123457, 0x300000, 70001); check(r[0] == 70001 and hw.sram[0x300000:0x300000 + 70001] == wad[123457:123457 + 70001], 'read from the middle')
     r = hw.ask(2, h, 0, 0x300001, 999); check(r[0] == 999 and hw.sram[0x300001:0x300001 + 999] == wad[:999], 'read back at the start, to an odd address')
     r = hw.ask(2, h, 299990, 0x300000, 100); check(r[0] == 10, 'a read past the end stops there')
     r = hw.ask(2, 5, 0, 0x300000, 100); check(r[0] < 0, 'a file that is not open is refused')
     r = hw.ask(2, h, 0, 0x3FFFF0, 100); check(r[0] < 0, 'a read past the end of the memory is refused')
-    hw.sram[0x201000:0x201040] = b'/doom/saves/doom2/game1.sav'.ljust(64, b'\0')
+    hw.sram[0x201000:0x201040] = b'/nextdosvault/doom/saves/doom2/game1.sav'.ljust(64, b'\0')
     r = hw.ask(1, at=1, mem=0x201000); w = r[0]; check(w == 1, 'a save is made')
     r = hw.ask(3, w, 0, 0x300000, 5000); hw.ask(4, w)
-    check(card.read('/doom/saves/doom2/game1.sav') == bytes(hw.sram[0x300000:0x300000 + 5000]), 'and is on the card')
+    check(card.read('/nextdosvault/doom/saves/doom2/game1.sav') == bytes(hw.sram[0x300000:0x300000 + 5000]), 'and is on the card')
     hw.sram[0x201100:0x201110] = b'loading levels\0\0'
     hw.ask(6, mem=0x201100)
 
@@ -236,53 +243,53 @@ if __name__ == '__main__':
             hw.key(ENTER); hw.ms(60); t = hw.text(); hw.show('10b no instruments')
             check('General MIDI' in t[1] and '.sf2' in t[15], 'General MIDI without its file says what it needs')
         hw.key(ESC); hw.ms(40)
-    cfg = (card.read('/doom/nextdoom.cfg') or b'').decode(); print(cfg)
-    check('game_data=doom2.wad' in cfg and 'addon1=/doom/mods/' in cfg and 'pad_buttons=1,0,' in cfg, 'the settings file')
+    cfg = (card.read('/nextdosvault/nextdosvault.cfg') or b'').decode(); print(cfg)
+    check('game_data=doom2.wad' in cfg and 'addon1=/nextdosvault/doom/mods/' in cfg and 'pad_buttons=1,0,' in cfg, 'the settings file')
     hw.key(ESC); hw.ms(40); check(not hw.osd_on and hw.reg[0x1C] & 3 == 1, 'Esc goes back to the game')
     # the game ends itself
     hw.sram[0x201100:0x201120] = b'out of memory'.ljust(32, b'\0')
     hw.ask(7, mem=0x201100); hw.ms(100)
     check(hw.osd_on and not hw.reg[0x1C] & 1 and 'out of memory' in hw.text()[15], 'a game that ends opens the menu with its reason'); hw.show('11 ended')
-    check((card.read('/doom/nextdoom.log') or b'').startswith(b'loading levels\n'), 'the log')
+    check((card.read('/nextdosvault/nextdosvault.log') or b'').startswith(b'loading levels\n'), 'the log')
     # a game for a newer core
     hw.key(ENTER); hw.ms(200); hw.key(DOWN, ENTER); hw.ms(200); check('newer core' in hw.text()[15], 'a program for a newer core is refused'); hw.show('12 newer')
     # switched on again
     hw.key(UP, ENTER); hw.ms(100)
-    cfg = card.read('/doom/nextdoom.cfg').decode().replace('game=new.bin', 'game=doom.bin').replace('game_data=*', 'game_data=doom2.wad').replace('addon1=\n', 'addon1=/doom/one.wad\n')
-    card2 = Card().build({'machines': {'nextdoom': {'games': {'doom.bin': doom}, 'one.sf2': b'RIFF' + bytes(60)}}, 'doom': {'doom2.wad': wad, 'one.wad': b'PWAD', 'nextdoom.cfg': cfg.encode()}})
+    cfg = card.read('/nextdosvault/nextdosvault.cfg').decode().replace('game=new.bin', 'game=doom.bin').replace('game_data=*', 'game_data=doom2.wad').replace('addon1=\n', 'addon1=/nextdosvault/doom/one.wad\n')
+    card2 = vault({'machines': {'nextdosvault': {'games': {'doom.bin': doom}, 'one.sf2': b'RIFF' + bytes(60)}}, 'doom': {'doom2.wad': wad, 'one.wad': b'PWAD', 'nextdosvault.cfg': cfg.encode()}})
     hw = HW(card2); hw.ms(1200)
-    check(not hw.osd_on and hw.reg[0x1C] & 1 and b'addon=/doom/one.wad\n' in hw.sram[0x480:0x800], 'switched on again, it goes straight to the last game, with its add-on')
-    check('general_midi=1' in cfg and b'\ngm=0:/machines/nextdoom/one.sf2\n' in hw.sram[0x480:0x800], 'and with the instruments for General MIDI')
-    hw.sram[0x201000:0x201020] = b'0:/machines/nextdoom/one.sf2'.ljust(32, b'\0')
+    check(not hw.osd_on and hw.reg[0x1C] & 1 and b'addon=/nextdosvault/doom/one.wad\n' in hw.sram[0x480:0x800], 'switched on again, it goes straight to the last game, with its add-on')
+    check('general_midi=1' in cfg and b'\ngm=0:/machines/nextdosvault/one.sf2\n' in hw.sram[0x480:0x800], 'and with the instruments for General MIDI')
+    hw.sram[0x201000:0x201040] = b'0:/machines/nextdosvault/one.sf2'.ljust(64, b'\0')
     check(hw.ask(1, mem=0x201000) == (0, 64), 'which the game can open')
     # two files of instruments: the menu's choice
     two = {'another.sf2': b'RIFF' + bytes(60), 'gm.dls': b'x', 'TimGM6mb.sf2': b'RIFF' + bytes(70), 'readme.txt': b'x'}
-    card3 = Card().build({'machines': {'nextdoom': dict(two, games={'doom.bin': doom})}, 'doom': {'doom2.wad': wad, 'nextdoom.cfg': cfg.encode()}})
+    card3 = vault({'machines': {'nextdosvault': dict(two, games={'doom.bin': doom})}, 'doom': {'doom2.wad': wad, 'nextdosvault.cfg': cfg.encode()}})
     hw = HW(card3); hw.ms(1200); hw.pad(1 << 10 | 1 << 6); hw.pad(0); hw.ms(60)
     hw.key(*[DOWN] * 7, ENTER); hw.ms(100); t = hw.text(); hw.show('14 instruments'); check('another.sf2' in t[2], 'the instruments by name')
     hw.key(DOWN, ENTER); hw.ms(60); check('TimGM6mb.sf2' in hw.text()[2] and 'next start' in hw.text()[15], 'the next file')
     hw.show('15 the next'); hw.key(ENTER); hw.ms(60); check('another.sf2' in hw.text()[2], 'round to the first')
     hw.key(LEFT); hw.ms(60); check('TimGM6mb.sf2' in hw.text()[2], 'and back from it to the last')
-    check('instruments=TimGM6mb.sf2\n' in card3.read('/doom/nextdoom.cfg').decode(), 'it is kept')
+    check('instruments=TimGM6mb.sf2\n' in card3.read('/nextdosvault/nextdosvault.cfg').decode(), 'it is kept')
     hw = HW(card3); hw.ms(1200)
-    check(b'\ngm=0:/machines/nextdoom/TimGM6mb.sf2\n' in hw.sram[0x480:0x800], 'and the game is told')
+    check(b'\ngm=0:/machines/nextdosvault/TimGM6mb.sf2\n' in hw.sram[0x480:0x800], 'and the game is told')
     # the programs on the Next's card, the WADs on the other
-    boot = Card().build({'machines': {'nextdoom': {'games': {'doom.bin': doom}}}, 'doom': {'Put your WAD files here.txt': b'x'}})
-    ext = Card().build({'doom': {'doom2.wad': wad, 'doom1.wad': b'IWAD' + bytes(50)}})
+    boot = vault({'machines': {'nextdosvault': {'games': {'doom.bin': doom}}}, 'doom': {'Put your WAD files here.txt': b'x'}})
+    ext = vault({'doom': {'doom2.wad': wad, 'doom1.wad': b'IWAD' + bytes(50)}})
     hw = HW(boot, ext); hw.ms(1500); hw.key(ENTER); hw.ms(300); hw.show('13 two cards'); t = hw.text()
     check('Doom (shareware)' in t[1] and 'Doom II' in t[2], 'the WADs on the second card are found')
     hw.key(DOWN, ENTER); hw.ms(900)
     check(not hw.osd_on and hw.reg[0x1C] & 1 and hw.sram[0x800:90000] == doom[0x800:], 'a game starts from the two cards')
-    hw.sram[0x201000:0x201020] = b'/doom/doom2.wad'.ljust(32, b'\0')
+    hw.sram[0x201000:0x201040] = b'/nextdosvault/doom/doom2.wad'.ljust(64, b'\0')
     check(hw.ask(1, mem=0x201000) == (0, len(wad)), 'and opens its WAD there')
-    check(ext.read('/doom/nextdoom.cfg') and not boot.read('/doom/nextdoom.cfg'), 'the settings are with the WADs')
+    check(ext.read('/nextdosvault/nextdosvault.cfg') and not boot.read('/nextdosvault/nextdosvault.cfg'), 'the settings are with the WADs')
     # everything on the second card but the core, as v0.5 had it
-    ext2 = Card().build({'machines': {'nextdoom': {'games': {'doom.bin': doom}}}, 'doom': {'doom2.wad': wad}})
-    hw = HW(Card().build({'machines': {'nextdoom': {'core.cfg': b'x'}}}), ext2); hw.ms(1500); hw.key(ENTER); hw.ms(300)
+    ext2 = vault({'machines': {'nextdosvault': {'games': {'doom.bin': doom}}}, 'doom': {'doom2.wad': wad}})
+    hw = HW(vault({'machines': {'nextdosvault': {'core.cfg': b'x'}}}), ext2); hw.ms(1500); hw.key(ENTER); hw.ms(300)
     check('Doom II' in hw.text()[1], 'all of it on the second card')
     # Wolfenstein 3D and Spear of Destiny: the same names, so the saves' folders go by the extension
     wolf = open(os.path.join(TOP, 'game', 'bin', 'wolf.bin'), 'rb').read()
-    card4 = Card().build({'machines': {'nextdoom': {'games': {'wolf.bin': wolf}}}, 'wolf3d': {'VSWAP.WL6': b'x' * 100, 'VSWAP.SOD': b'x' * 100}})
+    card4 = vault({'machines': {'nextdosvault': {'games': {'wolf.bin': wolf}}}, 'wolf3d': {'VSWAP.WL6': b'x' * 100, 'VSWAP.SOD': b'x' * 100}})
     for n, (name, ext) in enumerate((('Wolfenstein 3D', 'wl6'), ('Spear of Destiny', 'sod'))):
         hw = HW(card4); hw.ms(1500)
         if not hw.osd_on: hw.pad(1 << 10 | 1 << 6); hw.pad(0); hw.ms(60)
@@ -291,15 +298,15 @@ if __name__ == '__main__':
         if n: hw.key(DOWN); hw.ms(60)
         hw.key(ENTER); hw.ms(1500)
         a = bytes(hw.sram[0x480:0x800]).split(b'\0')[0].decode()
-        check('data=/wolf3d/vswap.%s\n' % ext in a and 'saves=/wolf3d/saves/%s\n' % ext in a, 'its arguments: ' + a.replace('\n', ' '))
+        check('data=/nextdosvault/wolf3d/vswap.%s\n' % ext in a and 'saves=/nextdosvault/wolf3d/saves/%s\n' % ext in a, 'its arguments: ' + a.replace('\n', ' '))
     # Duke Nukem 3D: one file, no add-ons
     duke = open(os.path.join(TOP, 'game', 'bin', 'duke.bin'), 'rb').read()
-    hw = HW(Card().build({'machines': {'nextdoom': {'games': {'duke.bin': duke}}}, 'duke3d': {'DUKE3D.GRP': b'x' * 100}})); hw.ms(1500)
+    hw = HW(vault({'machines': {'nextdosvault': {'games': {'duke.bin': duke}}}, 'duke3d': {'DUKE3D.GRP': b'x' * 100}})); hw.ms(1500)
     if not hw.osd_on: hw.pad(1 << 10 | 1 << 6); hw.pad(0); hw.ms(60)
     hw.key(ENTER); hw.ms(300); t = hw.text(); hw.show('17 duke')
     check('Duke Nukem 3D' in t[1], 'Duke Nukem 3D is found')
     hw.key(ENTER); hw.ms(1500)
     a = bytes(hw.sram[0x480:0x800]).split(b'\0')[0].decode()
-    check('data=/duke3d/duke3d.grp\n' in a and 'saves=/duke3d/saves' in a, 'its arguments: ' + a.replace('\n', ' '))
+    check('data=/nextdosvault/duke3d/duke3d.grp\n' in a and 'saves=/nextdosvault/duke3d/saves' in a, 'its arguments: ' + a.replace('\n', ' '))
     print('\n%s' % ('ALL GOOD' if not bad else 'WRONG: ' + '; '.join(bad)))
     sys.exit(bool(bad))

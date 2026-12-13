@@ -1,4 +1,4 @@
-// NEXTDoom: the little of SDL 2 that Intenseflow (Wolf4SDL) still asks for
+// NEXTDOSVAULT: the little of SDL 2 that Intenseflow (Wolf4SDL) still asks for
 // once its picture, sound and input are the Next's own.  The key numbers are
 // SDL's, as the game keeps them in its settings file.
 // GPL-2.0 or later

@@ -136,7 +136,7 @@ void R_DrawColumn (void)
 
     // Inner loop that does the actual texture mapping,
     //  e.g. a DDA-lile scaling.
-    // NEXTDoom: two pixels at a time, so that a load doesn't wait for the one
+    // NEXTDOSVAULT: two pixels at a time, so that a load doesn't wait for the one
     // before it; the column's 7 bits at the top, so that they wrap themselves
     {
 	const byte *source = dc_source;
@@ -641,7 +641,7 @@ void R_DrawSpan (void)
     // We do not check for zero spans here?
     count = ds_x2 - ds_x1;
 
-    // NEXTDoom: four pixels are stored as one word
+    // NEXTDOSVAULT: four pixels are stored as one word
     {
 	const byte *source = ds_source;
 	const lighttable_t *colormap = ds_colormap;
@@ -1008,7 +1008,7 @@ void R_DrawViewBorder (void)
  
  
 
-// NEXTDoom: a line of the view
+// NEXTDOSVAULT: a line of the view
 byte *R_ViewRow (int y)
 {
     return ylookup[y] + columnofs[0];

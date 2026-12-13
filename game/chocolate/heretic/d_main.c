@@ -46,7 +46,7 @@
 #include "v_video.h"
 #include "am_map.h"
 
-// NEXTDoom: no window, so no icon
+// NEXTDOSVAULT: no window, so no icon
 static const unsigned int heretic_icon_data[1];
 enum { heretic_icon_w, heretic_icon_h };
 

@@ -115,7 +115,7 @@ wipe_exitColorXForm
   int	height,
   int	ticks )
 {
-    // NEXTDoom: these were never given back
+    // NEXTDOSVAULT: these were never given back
     Z_Free(wipe_scr);
     Z_Free(wipe_scr_start);
     Z_Free(wipe_scr_end);

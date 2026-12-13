@@ -1,4 +1,4 @@
-// NEXTDoom: for the simulations only (it isn't put on the card).  The same
+// NEXTDOSVAULT: for the simulations only (it isn't put on the card).  The same
 // work on the real VexRiscv (sim/tb_game.v) and in sim/ngemu.c, with the
 // timer's and the sample queue's interrupts running: the sums must be the
 // same in both, and the times show how true ngemu's clock is.

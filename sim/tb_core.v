@@ -1,4 +1,4 @@
-// NEXTDoom: the whole core in simulation, from power-on: the control CPU runs
+// NEXTDOSVAULT: the whole core in simulation, from power-on: the control CPU runs
 // its firmware (fw/build.py --sim: without the PS/2 probing), finds the SD
 // card, loads the hardware test, starts it, and serves its files; the game
 // CPU passes or fails it.  sim/corecheck.py makes the card and reads it

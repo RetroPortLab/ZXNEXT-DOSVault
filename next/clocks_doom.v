@@ -1,4 +1,4 @@
-// NEXTDoom clock generation for the ZX Spectrum Next (Artix-7)
+// NEXTDOSVAULT clock generation for the ZX Spectrum Next (Artix-7)
 //
 // NEXTOric's clocks_oric.v with clk_sys at 48 MHz instead of 24.
 //

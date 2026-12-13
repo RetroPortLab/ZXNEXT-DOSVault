@@ -1,4 +1,4 @@
-// NEXTDoom: between the parts of the Duke Nukem 3D port
+// NEXTDOSVAULT: between the parts of the Duke Nukem 3D port
 // GPL-2.0 or later
 #ifndef NEXT_DUKE_H
 #define NEXT_DUKE_H

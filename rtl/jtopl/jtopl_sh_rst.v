@@ -19,7 +19,7 @@
 	*/
 
 // stages must be greater than 2
-// (NEXTDoom, Dec 2026: |rstval for rstval[0], which Vivado may not index)
+// (NEXTDOSVAULT, Dec 2026: |rstval for rstval[0], which Vivado may not index)
 module jtopl_sh_rst #(parameter width=5, stages=18, rstval=1'b0 )
 (
 	input					rst,	

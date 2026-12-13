@@ -1,4 +1,4 @@
-// NEXTDoom: the game programs on the card (/machines/nextdoom/games/*.bin).
+// NEXTDOSVAULT: the game programs on the card (/machines/nextdosvault/games/*.bin).
 // Each says in its first 2 KB (game/lib/service.h) what it is called, where
 // its data files are and what each makes of it; the menu offers a game for
 // every data file it finds, so a new game needs no new firmware.
@@ -10,7 +10,7 @@
 #include "fatfs/ff.h"
 #include "../game/lib/service.h"
 
-#define BIN_DIR "/machines/nextdoom/games"
+#define BIN_DIR "/machines/nextdosvault/games"
 static const char *bin_dir = "0:" BIN_DIR;   // (the programs may be on the other card than the data files)
 #define CONTRACT 1                      // next/game_sys.v's
 
@@ -130,9 +130,11 @@ int game_load(int g, const char *const *addon, int addons, const char **why)
 	}
 	if (gm_file) { int l = strlen(a); snprintf_(a + l, room - l, "gm=%s\n", gm_file); }
 	snprintf_(path, sizeof(path), "%s/saves", dir);
-	f_mkdir(dir); f_mkdir(path);
+	int own = game[g].id[0] != '*';        // (one without data files keeps nothing)
+	f_mkdir(VAULT);
+	if (own) { f_mkdir(dir); f_mkdir(path); }
 	snprintf_(path, sizeof(path), "%s/saves/%s", dir, id);
-	f_mkdir(path);
+	if (own) f_mkdir(path);
 	{ int l = strlen(a); snprintf_(a + l, room - l, "saves=%s\n", path); }
 	memcpy(ram + offsetof(game_header, args), a, strlen(a) + 1);
 	return 1;

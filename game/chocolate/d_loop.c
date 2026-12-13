@@ -163,7 +163,7 @@ static boolean BuildNewTic(void)
        // If playing single player, do not allow tics to buffer
        // up very far
 
-       if (!net_client_connected && maketic - gameticdiv > 5)      // NEXTDoom: was 2; a picture may take longer
+       if (!net_client_connected && maketic - gameticdiv > 5)      // NEXTDOSVAULT: was 2; a picture may take longer
            return false;
 
        // Never go more than ~200ms ahead

@@ -459,7 +459,7 @@ extern byte *ylookup[MAXHEIGHT];
 
 void R_DrawColumn(void);
 void R_DrawColumnLow(void);
-byte *R_ViewRow(int y);         // NEXTDoom
+byte *R_ViewRow(int y);         // NEXTDOSVAULT
 void R_DrawTLColumn(void);
 void R_DrawTLColumnLow(void);
 void R_DrawTranslatedColumn(void);

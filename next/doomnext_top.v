@@ -1,4 +1,4 @@
-// NEXTDoom - a machine for the DOS games whose source is free (Doom first),
+// NEXTDOSVAULT - a machine for the DOS games whose source is free (Doom first),
 // for the ZX Spectrum Next.
 // Top level for the board Issue 5 (KS3: XC7A35T-CSG324, 4 MB SRAM, 8-bit per
 // channel VGA via ADV7125 + 74ALVC574).  Pinout as NEXTOric's.

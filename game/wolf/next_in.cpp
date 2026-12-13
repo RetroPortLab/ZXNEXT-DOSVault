@@ -1,4 +1,4 @@
-// NEXTDoom: the keyboard, the pads (which come as keys, as the menu's
+// NEXTDOSVAULT: the keyboard, the pads (which come as keys, as the menu's
 // Controls page says) and the mouse (this stands in for id_in.cpp)
 //
 // Adapted from Wolf4SDL / Intenseflow (id Software, Moritz Kroll, Fabian

@@ -44,7 +44,7 @@ always @(*) begin
     if( ksl_base[7] || ksl==2'b0 ) begin
         ksl_dB = 9'd0;
     end else begin
-        // NEXTDoom: 1 is 3 dB an octave and 2 is 1.5 dB (they were the other way round)
+        // NEXTDOSVAULT: 1 is 3 dB an octave and 2 is 1.5 dB (they were the other way round)
         ksl_dB = {ksl_base[6:0],2'b0} >> ~{ksl[0],ksl[1]};
     end
 end

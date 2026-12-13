@@ -35,7 +35,7 @@
 
 #include "txt_main.h"
 #include "txt_io.h"
-#include "port.h"               // NEXTDoom
+#include "port.h"               // NEXTDOSVAULT
 
 #include "d_iwad.h"
 
@@ -81,7 +81,7 @@
 
 #include "d_main.h"
 
-// NEXTDoom: no window, so no icon
+// NEXTDOSVAULT: no window, so no icon
 static const unsigned int strife_icon_data[1];
 enum { strife_icon_w, strife_icon_h };
 
@@ -421,7 +421,7 @@ void D_BindVariables(void)
     M_BindMapControls();
     M_BindMenuControls();
     M_BindStrifeControls(); // haleyjd 09/01/10: [STRIFE]
-    port_keys();            // NEXTDoom
+    port_keys();            // NEXTDOSVAULT
     M_BindChatControls(MAXPLAYERS);
 
     // haleyjd 20130915: Strife chat keys
@@ -2191,7 +2191,7 @@ void D_DoomMain (void)
         TXT_Shutdown();
     }
 
-    // NEXTDoom: the start-up pictures' memory is for the game
+    // NEXTDOSVAULT: the start-up pictures' memory is for the game
     if (showintro)
     {
         static const char *const pics[] = { "STARTUP0", "STRTPA1", "STRTPB1", "STRTPC1", "STRTPD1", "STRTLZ1", "STRTLZ2", "STRTBOT" };

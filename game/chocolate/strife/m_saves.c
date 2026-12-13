@@ -44,7 +44,7 @@ char *loadpath;     // Path used while loading the game
 char character_name[CHARACTER_NAME_LEN]; // Name of "character" for saveslot
 
 //
-// NEXTDoom: a slot's files are strfsavN.name, strfsavN.current, strfsavN.1
+// NEXTDOSVAULT: a slot's files are strfsavN.name, strfsavN.current, strfsavN.1
 // and so on, all in the saves folder (there are no folders to make or list
 // here).  These are the names there can be.
 //
@@ -322,7 +322,7 @@ char *M_SafeFilePath(const char *basepath, const char *newcomponent)
     M_snprintf(newstr, newstrlen, "%s/%s", basepath, newcomponent);
     M_NormalizeSlashes(newstr);
 
-    // NEXTDoom: strfsavN/file is the file strfsavN.file
+    // NEXTDOSVAULT: strfsavN/file is the file strfsavN.file
     {
         char *p = strstr(newstr, "strfsav");
         if (p != NULL && p[8] == '/') p[8] = '.';
@@ -341,7 +341,7 @@ char *M_SafeFilePath(const char *basepath, const char *newcomponent)
 //
 void M_CreateSaveDirs(const char *savedir)
 {
-    // NEXTDoom: the menu made the one there is
+    // NEXTDOSVAULT: the menu made the one there is
 }
 
 //

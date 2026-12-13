@@ -269,7 +269,7 @@ fixed_t R_PointToDist(fixed_t x, fixed_t y)
     }
 
     angle =
-        (tantoangle[(dx ? FixedDiv(dy, dx) : 0) >> DBITS /* NEXTDoom: 0 / 0 read far outside the table */] + ANG90) >> ANGLETOFINESHIFT;
+        (tantoangle[(dx ? FixedDiv(dy, dx) : 0) >> DBITS /* NEXTDOSVAULT: 0 / 0 read far outside the table */] + ANG90) >> ANGLETOFINESHIFT;
 
     dist = FixedDiv(dx, finesine[angle]);       // use as cosine
 
@@ -581,7 +581,7 @@ void R_ExecuteSetViewSize(void)
     }
     else
     {
-        colfunc = basecolfunc = R_DrawColumn;   // NEXTDoom: R_DoubleView widens it
+        colfunc = basecolfunc = R_DrawColumn;   // NEXTDOSVAULT: R_DoubleView widens it
         tlcolfunc = R_DrawTLColumn;
         transcolfunc = R_DrawTranslatedColumn;
         spanfunc = R_DrawSpan;
@@ -801,7 +801,7 @@ void R_SetupFrame(player_t * player)
 ==============
 */
 
-// NEXTDoom: low detail
+// NEXTDOSVAULT: low detail
 static void R_DoubleView(void)
 {
     for (int y = 0; y < viewheight; y++)
@@ -838,6 +838,6 @@ void R_RenderPlayerView(player_t * player)
     NetUpdate();                // check for new console commands
     R_DrawMasked();
     if (detailshift)
-        R_DoubleView();         // NEXTDoom
+        R_DoubleView();         // NEXTDOSVAULT
     NetUpdate();                // check for new console commands
 }

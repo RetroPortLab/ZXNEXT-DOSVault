@@ -23,7 +23,7 @@ void PM_Startup()
         CA_CannotOpen(fname);
     free(fname);
 
-    // NEXTDoom: big pieces straight to their place (the few small ones cost little)
+    // NEXTDOSVAULT: big pieces straight to their place (the few small ones cost little)
     setvbuf(file, NULL, _IONBF, 0);
 
     ChunksInFile = 0;

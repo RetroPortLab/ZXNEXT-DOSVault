@@ -71,7 +71,7 @@ static boolean music_packs_active = false;
 // depending on whether the current track is substituted.
 static const music_module_t *active_music_module;
 
-// NEXTDoom: General MIDI gives way to the AdLib while a level leaves no memory
+// NEXTDOSVAULT: General MIDI gives way to the AdLib while a level leaves no memory
 // for its instruments (port/i_gmmusic.c), in the middle of a song if need be
 extern boolean gm_ready(void);
 static void *song_data;
@@ -114,7 +114,7 @@ extern const sound_module_t sound_next_module;
 
 static const sound_module_t *sound_modules[] =
 {
-    &sound_next_module,         // NEXTDoom: port/i_sfx.c
+    &sound_next_module,         // NEXTDOSVAULT: port/i_sfx.c
     NULL,
 };
 
@@ -131,7 +131,7 @@ static const music_module_t *music_modules[] =
 #ifndef DISABLE_SDL2MIXER
     &music_sdl_module,
 #endif // DISABLE_SDL2MIXER
-    &music_gm_module,           // NEXTDoom: if the menu chose General MIDI
+    &music_gm_module,           // NEXTDOSVAULT: if the menu chose General MIDI
     &music_opl_module,
     NULL,
 };
@@ -283,13 +283,13 @@ void I_InitSound(GameMission_t mission)
         {
             InitMusicModule();
             active_music_module = music_module;
-            // NEXTDoom: the one that stands by, now, as what it keeps in
+            // NEXTDOSVAULT: the one that stands by, now, as what it keeps in
             // memory would part a level's later
             if (music_module == &music_gm_module) music_opl_module.Init();
         }
 
         // We may also have substitute MIDIs we can load.
-        // NEXTDoom: no music packs
+        // NEXTDOSVAULT: no music packs
     }
 }
 

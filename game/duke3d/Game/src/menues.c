@@ -3293,7 +3293,7 @@ else
 
                 if( x == 1 )
                 {
-                    if( ud.savegame[current_menu-360][0] == 0 )      // NEXTDoom: the level's name
+                    if( ud.savegame[current_menu-360][0] == 0 )      // NEXTDOSVAULT: the level's name
                         strncpy(&ud.savegame[current_menu-360][0], level_names[ud.volume_number*11+ud.level_number], 18);
                     if( ud.savegame[current_menu-360][0] == 0 )
                     {

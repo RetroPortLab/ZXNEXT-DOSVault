@@ -1,4 +1,4 @@
-// NEXTDoom: one player, no network
+// NEXTDOSVAULT: one player, no network
 // GPL-2.0 or later
 #include <string.h>
 #include "doomtype.h"

@@ -502,7 +502,7 @@ void P_GroupLines(void)
 
 // build line tables for each sector    
     linebuffer = Z_Malloc(totallines * sizeof(line_t *), PU_LEVEL, 0);
-    // NEXTDoom: as Chocolate Doom's Doom does it, which is much quicker
+    // NEXTDOSVAULT: as Chocolate Doom's Doom does it, which is much quicker
     for (i = 0; i < numsectors; i++)
     {
         sectors[i].lines = linebuffer;
@@ -629,7 +629,7 @@ void P_SetupLevel(int episode, int map, int playermask, skill_t skill)
     leveltime = 0;
 
     lumpnum = W_GetNumForName(lumpname);
-    { extern void gm_level(int); gm_level(lumpnum); }     // NEXTDoom: port/i_gmmusic.c
+    { extern void gm_level(int); gm_level(lumpnum); }     // NEXTDOSVAULT: port/i_gmmusic.c
 
     maplumpinfo = lumpinfo[lumpnum];
 

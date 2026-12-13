@@ -1,4 +1,4 @@
-// NEXTDoom core: the control CPU (host_soc.v: the menu, the SD card, the
+// NEXTDOSVAULT core: the control CPU (host_soc.v: the menu, the SD card, the
 // keyboards, pads and mouse), the game's machine (game_sys.v: VexRiscv, the
 // SRAM, the registers a game sees) and the sound (sound_doom.v).
 //

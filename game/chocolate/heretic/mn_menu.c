@@ -139,7 +139,7 @@ static boolean soundchanged;
 
 boolean askforquit;
 static int typeofask;
-boolean FileMenuKeySteal;       // NEXTDoom: not static
+boolean FileMenuKeySteal;       // NEXTDOSVAULT: not static
 static boolean slottextloaded;
 static boolean joypadsave;
 static char SlotText[6][SLOTTEXTLEN + 2];

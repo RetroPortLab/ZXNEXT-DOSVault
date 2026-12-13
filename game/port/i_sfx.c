@@ -1,4 +1,4 @@
-// NEXTDoom: the sound effects, mixed at 11025 Hz in the sample queue's interrupt
+// NEXTDOSVAULT: the sound effects, mixed at 11025 Hz in the sample queue's interrupt
 // GPL-2.0 or later
 #include <math.h>
 #include <string.h>

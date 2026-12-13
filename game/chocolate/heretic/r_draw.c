@@ -74,7 +74,7 @@ void R_DrawColumn(void)
     fracstep = dc_iscale;
     frac = dc_texturemid + (dc_yl - centery) * fracstep;
 
-    // NEXTDoom: two pixels at a time, so that a load doesn't wait for the one
+    // NEXTDOSVAULT: two pixels at a time, so that a load doesn't wait for the one
     // before it; the column's 7 bits at the top, so that they wrap themselves
     {
         const byte *source = dc_source;
@@ -320,7 +320,7 @@ void R_DrawSpan(void)
 
     dest = ylookup[ds_y] + columnofs[ds_x1];
     count = ds_x2 - ds_x1;
-    // NEXTDoom: the 6 bits of each place at the top, so that they wrap
+    // NEXTDOSVAULT: the 6 bits of each place at the top, so that they wrap
     // themselves; four pixels are stored as one word
     {
         const byte *source = ds_source;
@@ -458,7 +458,7 @@ void R_DrawViewBorder(void)
             dest += (SCREENWIDTH & 63);
         }
     }
-    for (x = viewwindowx; x < viewwindowx + scaledviewwidth /* NEXTDoom */; x += 16)
+    for (x = viewwindowx; x < viewwindowx + scaledviewwidth /* NEXTDOSVAULT */; x += 16)
     {
         V_DrawPatch(x, viewwindowy - 4,
                     W_CacheLumpName(DEH_String("bordt"), PU_CACHE));
@@ -469,14 +469,14 @@ void R_DrawViewBorder(void)
     {
         V_DrawPatch(viewwindowx - 4, y,
                     W_CacheLumpName(DEH_String("bordl"), PU_CACHE));
-        V_DrawPatch(viewwindowx + scaledviewwidth /* NEXTDoom */, y,
+        V_DrawPatch(viewwindowx + scaledviewwidth /* NEXTDOSVAULT */, y,
                     W_CacheLumpName(DEH_String("bordr"), PU_CACHE));
     }
     V_DrawPatch(viewwindowx - 4, viewwindowy - 4,
                 W_CacheLumpName(DEH_String("bordtl"), PU_CACHE));
-    V_DrawPatch(viewwindowx + scaledviewwidth /* NEXTDoom */, viewwindowy - 4,
+    V_DrawPatch(viewwindowx + scaledviewwidth /* NEXTDOSVAULT */, viewwindowy - 4,
                 W_CacheLumpName(DEH_String("bordtr"), PU_CACHE));
-    V_DrawPatch(viewwindowx + scaledviewwidth /* NEXTDoom */, viewwindowy + viewheight,
+    V_DrawPatch(viewwindowx + scaledviewwidth /* NEXTDOSVAULT */, viewwindowy + viewheight,
                 W_CacheLumpName(DEH_String("bordbr"), PU_CACHE));
     V_DrawPatch(viewwindowx - 4, viewwindowy + viewheight,
                 W_CacheLumpName(DEH_String("bordbl"), PU_CACHE));
@@ -526,28 +526,28 @@ void R_DrawTopBorder(void)
     }
     if (viewwindowy < 25)
     {
-        for (x = viewwindowx; x < viewwindowx + scaledviewwidth /* NEXTDoom */; x += 16)
+        for (x = viewwindowx; x < viewwindowx + scaledviewwidth /* NEXTDOSVAULT */; x += 16)
         {
             V_DrawPatch(x, viewwindowy - 4,
                         W_CacheLumpName(DEH_String("bordt"), PU_CACHE));
         }
         V_DrawPatch(viewwindowx - 4, viewwindowy,
                     W_CacheLumpName(DEH_String("bordl"), PU_CACHE));
-        V_DrawPatch(viewwindowx + scaledviewwidth /* NEXTDoom */, viewwindowy,
+        V_DrawPatch(viewwindowx + scaledviewwidth /* NEXTDOSVAULT */, viewwindowy,
                     W_CacheLumpName(DEH_String("bordr"), PU_CACHE));
         V_DrawPatch(viewwindowx - 4, viewwindowy + 16,
                     W_CacheLumpName(DEH_String("bordl"), PU_CACHE));
-        V_DrawPatch(viewwindowx + scaledviewwidth /* NEXTDoom */, viewwindowy + 16,
+        V_DrawPatch(viewwindowx + scaledviewwidth /* NEXTDOSVAULT */, viewwindowy + 16,
                     W_CacheLumpName(DEH_String("bordr"), PU_CACHE));
 
         V_DrawPatch(viewwindowx - 4, viewwindowy - 4,
                     W_CacheLumpName(DEH_String("bordtl"), PU_CACHE));
-        V_DrawPatch(viewwindowx + scaledviewwidth /* NEXTDoom */, viewwindowy - 4,
+        V_DrawPatch(viewwindowx + scaledviewwidth /* NEXTDOSVAULT */, viewwindowy - 4,
                     W_CacheLumpName(DEH_String("bordtr"), PU_CACHE));
     }
 }
 
-// NEXTDoom: a line of the view
+// NEXTDOSVAULT: a line of the view
 byte *R_ViewRow(int y)
 {
     return ylookup[y] + columnofs[0];

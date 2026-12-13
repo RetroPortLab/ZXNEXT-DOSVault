@@ -1,4 +1,4 @@
-// NEXTDoom control firmware: the menu, the list of games, the settings, and
+// NEXTDOSVAULT control firmware: the menu, the list of games, the settings, and
 // what a running game needs from the SD card (serve.c).  The game itself is a
 // program for the other CPU, loaded from the card (games.c).
 // (NEXTOric's firmware made over: its file list, settings file and look are the
@@ -13,7 +13,7 @@
 #include "games.h"
 #include "fatfs/ff.h"
 
-#define VERSION "NEXTDoom 0.12"
+#define VERSION "NEXTDOSVAULT 0.13"
 
 // Drives: 0: and 1: are the first FAT32 or exFAT partition of SD0 (the card the
 // Next boots from) and SD1; 2: and 3: are SD0's partitions 2 and 3
@@ -53,7 +53,7 @@ static int running;
 static char status_msg[34];
 static uint32_t cfg_shadow;
 
-static const char *cfg_name(void) { return "/doom/nextdoom.cfg"; }
+static const char *cfg_name(void) { return VAULT "/nextdosvault.cfg"; }
 static int atoi_(const char *v) { int n = 0; while (*v >= '0' && *v <= '9') n = n * 10 + *v++ - '0'; return n; }
 
 static const struct { const char *key; uint8_t *v; uint8_t max; } cfg_num[] = {
@@ -68,7 +68,7 @@ static const struct { const char *key; uint8_t *v; uint8_t max; } cfg_num[] = {
 static void cfg_save(void)
 {
 	FIL fl; UINT n; char *line = (char *)scratch;
-	f_mkdir("/doom");                     // (a card with other games only)
+	f_mkdir(VAULT);
 	if (f_open(&fl, cfg_name(), FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) return;
 	#define ADD(...) do { int l = strlen(line); snprintf_(line + l, sizeof(scratch) - l, __VA_ARGS__); } while (0)
 	snprintf_(line, sizeof(scratch), "game=%s\ngame_data=%s\ninstruments=%s\n", last_bin, last_id, gm_name);
@@ -167,12 +167,12 @@ static void game_stop(void)
 	running = 0;
 }
 
-// the instruments: beside the core, or with the WAD files
+// the instruments: beside the core, or in the games' folder
 // step: 0 the file chosen, or the first there is; 1 the one after it by name
 // (round to the first); -1 the one before
 static __attribute__((noinline)) void gm_find(int step)
 {
-	static const char *const at[] = { "0:/machines/nextdoom", "1:/machines/nextdoom", "/doom" };
+	static const char *const at[] = { "0:/machines/nextdosvault", "1:/machines/nextdosvault", VAULT };
 	DIR d; FILINFO fi;
 	char was[48];
 	strlcpy_(was, gm_name, sizeof(was));
@@ -235,7 +235,7 @@ static void game_choose(int g)
 static int menu_sel, menu_top;
 static int file_count, wn, wrank;
 static uint8_t wmode, wkeyed;
-static char cur_dir[128] = "/doom";
+static char cur_dir[128] = VAULT "/doom";
 static int pick;                  // which add-on the file list is choosing
 
 static const char *basename_(const char *p) { const char *s = strrchr(p, '/'); return s ? s + 1 : p; }
@@ -565,7 +565,7 @@ static void open_files(int a)
 		strlcpy_(cur_dir, path, sizeof(cur_dir));
 		char *s = strrchr(cur_dir, '/'); if (s) *s = 0; else cur_dir[0] = 0;
 	}
-	DIR d; if (f_opendir(&d, cur_dir[0] ? cur_dir : "/") != FR_OK) strcpy(cur_dir, "/doom"); else f_closedir(&d);
+	DIR d; if (f_opendir(&d, cur_dir[0] ? cur_dir : "/") != FR_OK) strcpy(cur_dir, VAULT); else f_closedir(&d);
 	win_start(path[0] ? basename_(path) : 0);
 }
 

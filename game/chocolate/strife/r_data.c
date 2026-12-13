@@ -319,7 +319,7 @@ void R_GenerateLookup (int texnum)
 	 i<texture->patchcount;
 	 i++, patch++)
     {
-	// NEXTDoom: only the list of columns is read, not the whole patch
+	// NEXTDOSVAULT: only the list of columns is read, not the whole patch
 	realpatch = (patch_t *) head;
 	W_ReadLumpStart (patch->patch, head, 8 + 4 * 256);
 	if (SHORT(realpatch->width) > 256) realpatch = W_CacheLumpNum (patch->patch, PU_CACHE);
@@ -659,7 +659,7 @@ void R_InitSpriteLumps (void)
 {
     int		i;
     patch_t	*patch;
-    int		head[10];		// NEXTDoom
+    int		head[10];		// NEXTDOSVAULT
 	
     firstspritelump = W_GetNumForName (DEH_String("S_START")) + 1;
     lastspritelump = W_GetNumForName (DEH_String("S_END")) - 1;

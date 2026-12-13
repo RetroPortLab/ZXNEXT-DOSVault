@@ -1,10 +1,10 @@
-# NEXTDoom Vivado build (non-project mode)
+# NEXTDOSVAULT Vivado build (non-project mode)
 #
-#   Vivado Tcl Shell:   cd C:/RetroPortLab/NextCores/NEXTDoom/nextdoom/vivado
+#   Vivado Tcl Shell:   cd C:/RetroPortLab/NextCores/NEXTDOSVAULT/nextdosvault/vivado
 #                       source build.tcl
 #   Command Prompt:     vivado -mode batch -source build.tcl
 #
-# Output: build/nextdoom.bit.  Needs Vivado 2020.2 or newer (the free
+# Output: build/nextdosvault.bit.  Needs Vivado 2020.2 or newer (the free
 # edition covers the XC7A35T).  The menu firmware comes ready-built
 # (fw/hex/fw_?.hex, made by fw/build.py).
 
@@ -14,15 +14,15 @@ catch {close_project -quiet}
 set part xc7a35tcsg324-2
 set root [file normalize [file dirname [info script]]/..]
 set out  [file normalize [file dirname [info script]]/build]
-set name nextdoom
-puts "NEXTDoom build"
+set name nextdosvault
+puts "NEXTDOSVAULT build"
 file mkdir $out
 
 # ---- the Next's cores screen shows the name in core.cfg: keep the firmware
 # version (fw/main.c) on the end of it
 set fh [open $root/fw/main.c r]; set fwsrc [read $fh]; close $fh
-if {[regexp {#define VERSION "NEXTDoom ([0-9.]+)"} $fwsrc -> fwver]} {
-	set cfgfile $root/sdcard/machines/nextdoom/core.cfg
+if {[regexp {#define VERSION "NEXTDOSVAULT ([0-9.]+)"} $fwsrc -> fwver]} {
+	set cfgfile $root/sdcard/machines/nextdosvault/core.cfg
 	set fh [open $cfgfile r]; fconfigure $fh -translation binary; set cfgtxt [read $fh]; close $fh
 	if {[regexp -line {^name=([^\r\n]*)} $cfgtxt -> corename]} {
 		regsub {\s+[0-9]+(\.[0-9]+)+\s*$} $corename "" corename
@@ -65,7 +65,7 @@ foreach f [glob $fwdir/fw_?.hex] { file copy -force $f $out/; lappend mems $out/
 foreach f {resample.hex wavetable.hex} { file copy -force $root/next/$f $out/; lappend mems $out/$f }
 read_mem $mems
 
-read_xdc $root/vivado/nextdoom_ks3.xdc
+read_xdc $root/vivado/nextdosvault_ks3.xdc
 
 cd $out
 
@@ -88,13 +88,13 @@ report_timing_summary -file $out/timing.rpt -max_paths 20
 report_drc            -file $out/drc.rpt
 
 set wns [get_property SLACK [get_timing_paths -max_paths 1 -nworst 1 -setup]]
-puts "NEXTDoom: worst setup slack $wns ns"
+puts "NEXTDOSVAULT: worst setup slack $wns ns"
 if {$wns < 0} { puts "WARNING: timing not met, see build/timing.rpt" }
 
 # ---- bitstream
 set_property BITSTREAM.GENERAL.COMPRESS TRUE [current_design]
 write_bitstream -force $out/$name.bit
-puts "NEXTDoom: wrote $out/$name.bit"
+puts "NEXTDOSVAULT: wrote $out/$name.bit"
 close_design -quiet
 
 cd $start_dir

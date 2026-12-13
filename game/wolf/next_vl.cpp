@@ -1,4 +1,4 @@
-// NEXTDoom: the picture (this stands in for id_vl.cpp, and has the fizzle
+// NEXTDOSVAULT: the picture (this stands in for id_vl.cpp, and has the fizzle
 // fade of id_vh.cpp).
 //
 // The game draws into one picture of 320 x 200 colour numbers, which goes to

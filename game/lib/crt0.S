@@ -1,4 +1,4 @@
-# NEXTDoom: a game program's header (service.h) and start
+# NEXTDOSVAULT: a game program's header (service.h) and start
 # GAME_TITLE, GAME_DIR, GAME_EXT, GAME_FILES, GAME_FLAGS come from the game's
 # own header.inc
 #include "header.inc"

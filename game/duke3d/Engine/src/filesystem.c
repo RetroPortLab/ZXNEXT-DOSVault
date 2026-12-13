@@ -52,7 +52,7 @@ typedef struct grpSet_s{
 static grpSet_t grpSet;
 
 
-// NEXTDoom: a group file is told by its size, not by a sum over all of it (it
+// NEXTDOSVAULT: a group file is told by its size, not by a sum over all of it (it
 // would take the SD card a minute)
 static uint32_t known_crc(uint32_t size)
 {
@@ -307,7 +307,7 @@ int32_t kopen4load(const char  *filename, int openOnlyFromGRP){
         Error(EXIT_FAILURE, "Too Many files open!\n");
     
 
-    // NEXTDoom: the game reads nothing but the group files; the files it made
+    // NEXTDOSVAULT: the game reads nothing but the group files; the files it made
     // itself are asked for with their whole path
     if(!openOnlyFromGRP && (filename[0] == '/' || (strlen(filename) > 4 && !strcasecmp(filename + strlen(filename) - 4, ".sav")))){
         

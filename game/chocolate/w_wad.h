@@ -61,7 +61,7 @@ lumpindex_t W_GetNumForName(const char *name);
 
 int W_LumpLength(lumpindex_t lump);
 void W_ReadLump(lumpindex_t lump, void *dest);
-void W_ReadLumpStart(lumpindex_t lump, void *dest, int len);    // NEXTDoom: the first len bytes
+void W_ReadLumpStart(lumpindex_t lump, void *dest, int len);    // NEXTDOSVAULT: the first len bytes
 
 void *W_CacheLumpNum(lumpindex_t lump, int tag);
 void *W_CacheLumpName(const char *name, int tag);

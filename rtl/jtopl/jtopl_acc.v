@@ -44,7 +44,7 @@ assign rhy2x  = rhy_en && |slot[5:0]; // rhythm ops at slots 0-5; [7:2] missed H
 assign sum_en = op | con;
 assign op2x   = rhy2x ? {op_result, 1'b0} : {op_result[12],op_result};
 
-// (NEXTDoom: this copy's volumes for each channel, a test build's, are gone:
+// (NEXTDOSVAULT: this copy's volumes for each channel, a test build's, are gone:
 // an OPL2 adds its voices as they are)
 
 // Continuous output

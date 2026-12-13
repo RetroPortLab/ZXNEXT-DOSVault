@@ -1,4 +1,4 @@
-// NEXTDoom: the games' library (ngame.h), and newlib's way to the files
+// NEXTDOSVAULT: the games' library (ngame.h), and newlib's way to the files
 //
 // GPL-2.0 or later
 #include <errno.h>

@@ -1,4 +1,4 @@
-// NEXTDoom (NEXTSNES's): SD card over SPI, plus the FatFs disk I/O glue
+// NEXTDOSVAULT (NEXTSNES's): SD card over SPI, plus the FatFs disk I/O glue
 #include "hw.h"
 #include "lib.h"
 #include "fatfs/ff.h"

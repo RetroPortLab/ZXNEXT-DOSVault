@@ -211,7 +211,7 @@ static void S_StopChannel(int cnum)
 //  determines music if any, changes music.
 //
 
-// NEXTDoom: apart from S_Start, for S_StopAll
+// NEXTDOSVAULT: apart from S_Start, for S_StopAll
 static int LevelSong(void)
 {
     int mnum;
@@ -250,7 +250,7 @@ static int LevelSong(void)
     return mnum;
 }
 
-// NEXTDoom: before the old level's memory is freed (S_Start comes after that,
+// NEXTDOSVAULT: before the old level's memory is freed (S_Start comes after that,
 // or the new song would lie in the middle of what is freed)
 void S_StopAll(void)
 {

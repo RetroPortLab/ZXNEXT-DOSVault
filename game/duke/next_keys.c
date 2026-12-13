@@ -1,4 +1,4 @@
-// NEXTDoom: what the pads' buttons (which come as keys) do in Duke Nukem 3D,
+// NEXTDOSVAULT: what the pads' buttons (which come as keys) do in Duke Nukem 3D,
 // and the core's menu's settings
 // GPL-2.0 or later
 #include <string.h>

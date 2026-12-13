@@ -33,7 +33,7 @@
 
 typedef int fixed_t;
 
-// NEXTDoom: in line
+// NEXTDOSVAULT: in line
 static inline fixed_t FixedMul (fixed_t a, fixed_t b)
 {
     return ((int64_t) a * (int64_t) b) >> FRACBITS;

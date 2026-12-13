@@ -1,4 +1,4 @@
-// NEXTDoom's hardware test: a program for the game CPU that tries the machine
+// NEXTDOSVAULT's hardware test: a program for the game CPU that tries the machine
 // a game uses: the SRAM (all that is free of it), the speed of the CPU and
 // its memory, the picture and palette, the input, the music chip, the sound
 // effects and the files.  Results are on the screen; a moving bar shows the
@@ -104,7 +104,7 @@ int main(void)
 	palette();
 	memset(scr, 0, sizeof(scr));
 	for (int i = 0; i < 256; i++) for (int r = 0; r < 24; r++) scr[(168 + r) * NG_W + 32 + i] = i;
-	text(8, y, 31, "NEXTDoom hardware test"); y += 16;
+	text(8, y, 31, "NEXTDOSVAULT hardware test"); y += 16;
 	ng_show(scr, 1);
 
 	uint32_t bad = mem_test();
@@ -127,17 +127,17 @@ int main(void)
 #endif
 	text(8, y, 31, b); y += 10;
 
-	int h = ng_open("/doom/hwtest.tmp", NG_WR), ok = 0;
+	int h = ng_open("/nextdosvault/hwtest.tmp", NG_WR), ok = 0;
 	if (h >= 0) {
 		for (int i = 0; i < 600; i++) ((uint8_t *)__heap_start)[i] = i * 5;
 		ok = ng_write(h, 0, __heap_start, 600) == 600;
 		ng_close(h);
-		h = ng_open("/doom/hwtest.tmp", NG_RD);
+		h = ng_open("/nextdosvault/hwtest.tmp", NG_RD);
 		memset(__heap_start, 0, 601);
 		ok = ok && h >= 0 && ng_size(h) == 600 && ng_read(h, 1, __heap_start + 1, 599) == 599;
 		for (int i = 1; i < 600; i++) if (((uint8_t *)__heap_start)[i] != (uint8_t)(i * 5)) ok = 0;
 		if (h >= 0) ng_close(h);
-		ng_delete("/doom/hwtest.tmp");
+		ng_delete("/nextdosvault/hwtest.tmp");
 	}
 	snprintf(b, sizeof(b), "Files: %s", ok ? "good" : h < 0 ? "can't open" : "wrong"); text(8, y, ok ? 95 : 63, b); y += 14;
 	ng_log(b);

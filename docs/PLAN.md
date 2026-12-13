@@ -1,4 +1,7 @@
-# NEXTDoom: plan
+# NEXTDOSVAULT: plan
+
+(Called NEXTDoom up to v0.12. From v0.13 every game's folder is inside \nextdosvault on the SD
+card, with the core's settings and log beside them: `VAULT` in fw/games.h.)
 
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
@@ -7,7 +10,7 @@ skeleton. Where the two differ, "As built" is right.
 
 From Chocolate Duke3D (GPL 2 game; Build engine under BUILDLIC, which must go with it, free and
 over the internet only).
-- `game/duke3d/`: its source, with our changes marked NEXTDoom; `Engine/src/draw.c` is written
+- `game/duke3d/`: its source, with our changes marked NEXTDOSVAULT; `Engine/src/draw.c` is written
   anew. `game/duke/`: the Next's own picture, input, sound, music and files.
 - Memory: the program and its tables take 2.4 MB, about 1.3 MB is left for pictures and
   sounds (1.1 MB with General MIDI). Sounds are read when first heard; cutscenes are read from
@@ -23,7 +26,7 @@ over the internet only).
 ## Wolfenstein 3D and Spear of Destiny (v0.11)
 
 From Intenseflow, the new name of Wolf4SDL, commit 73777a6a70 (GPL 2; `game/intenseflow/license-gpl.txt`).
-- `game/intenseflow/`: its source, with our changes marked NEXTDoom. `game/wolf/`: the Next's
+- `game/intenseflow/`: its source, with our changes marked NEXTDOSVAULT. `game/wolf/`: the Next's
   own picture, input, sound and files, in place of id_vl, id_in, id_sd and datadir.
 - One program for both games; the data file's extension chooses. All the art and the sounds
   (VSWAP, about 1.5 MB) are in memory at once.
@@ -61,7 +64,7 @@ calls that uncertain). It is not in the repository or the zip.
 - Its recordings are larger than gm.dls's: Freedoom 2's songs need 136 to 1,080 KB as stored.
   They are made to fit 256 KB: first 8 bits, then 1/2, 1/4 or 1/8 of the rate, the large ones
   of a high rate first, and short loops only as far as they stay in tune.
-- Menu: Sound, Instruments goes through the .sf2 files in \machines\nextdoom (either
+- Menu: Sound, Instruments goes through the .sf2 files in \machines\nextdosvault (either
   card) and \doom; settings file: instruments=.
 - Tested in sim/ngemu: Freedoom 2's 32 levels (MAP12 and MAP28 play the AdLib, as in v0.8).
 
@@ -116,14 +119,14 @@ sim/ngemu, on a stand-in strife1.wad and voices.wad made from Freedoom: not on S
 - Program 618 KB. Free memory after loading a level: 780 to 1,590 KB (nine Freedoom-sized levels).
 - Speed in simulation: 14 to 35 pictures a second.
 - The screen fade never gave back its three 64 KB pictures (a memory leak in the source): fixed.
-- Saved games are flat files, strfsavN.*, in /strife/saves/strife1; slot 6 is the temporary one.
+- Saved games are flat files, strfsavN.*, in /nextdosvault/strife/saves/strife1; slot 6 is the temporary one.
 - Samples over 48 KB (voices) play through a 32 KB ring filled from the card, one at a time (all games).
 - The strife0.wad demo is not supported: Chocolate Doom has no support for it.
 - Firmware: programs are looked for on both cards; the home card is the one with more games' WADs.
 
 ## Hexen as built (v0.5)
 
-- `game/chocolate/hexen`: changed only where marked NEXTDoom, the same changes as Heretic's
+- `game/chocolate/hexen`: changed only where marked NEXTDOSVAULT, the same changes as Heretic's
   (drawing loops, low detail, no whole pictures read for their sizes, the line and texture
   name tables). `game/port/hexen_none.c` stands for the 640 x 480 start-up picture and the CD.
 - `[` (the pads' "weapon before") jumps, as there are four weapons at most.
@@ -137,7 +140,7 @@ sim/ngemu, on a stand-in strife1.wad and voices.wad made from Freedoom: not on S
 ## The music chip (v0.4)
 
 Our copy of jtopl was compared with Nuked OPL3 (Chocolate Doom's `opl/opl3.c`), one
-feature at a time and with Doom's own music.  Put right, marked NEXTDoom in
+feature at a time and with Doom's own music.  Put right, marked NEXTDOSVAULT in
 `rtl/jtopl` (the download has these faults too, so a new copy needs them again):
 - `jtopl_acc.v`: a test build's volumes for channels 1 to 3 (2 to 3 dB down) taken out.
 - `jtopl_op.v`: the modulator's feedback was half of what it should be.
@@ -149,7 +152,7 @@ What still differs: the vibrato's phase at the start, and noisy instruments' det
 
 ## Heretic as built (v0.3)
 
-- `game/chocolate/heretic`: changed only where marked NEXTDoom. The drawing loops are
+- `game/chocolate/heretic`: changed only where marked NEXTDOSVAULT. The drawing loops are
   Doom's; the sectors' lines and the texture names are found quicker (a big level loaded
   in 3 s, not 13); the divide of 0 by 0 in R_PointToDist is mended;
   low detail is ours (half the width drawn, then doubled).
@@ -159,7 +162,7 @@ What still differs: the vibrato's phase at the start, and noisy instruments' det
 
 ## Doom as built (v0.2)
 
-- `game/chocolate`: Chocolate Doom, changed only where marked NEXTDoom (column, span,
+- `game/chocolate`: Chocolate Doom, changed only where marked NEXTDOSVAULT (column, span,
   wall and post loops, FixedMul/FixedDiv, texture lists read without the whole patches).
   `game/port`: the Next's side of it. `game/doom`: the header, and what is Doom's own.
 - One pool of memory: malloc is Doom's zone, 3.1 MB. Every Freedoom level fits, the
@@ -216,7 +219,7 @@ From Tyke's notes (pc-games-next-notes.md, 12 Dec 2026): the hardware is a gener
 "PC game machine". Each game is its own program file on the SD card, and the menu
 offers the games whose data files it finds. The bitstream holds nothing about Doom.
 
-- **Game programs** are files on the SD card (proposed: \machines\nextdoom\games\*.bin).
+- **Game programs** are files on the SD card (proposed: \machines\nextdosvault\games\*.bin).
   The PicoRV32 loads one into the SRAM, then starts the VexRiscv. Adding a
   game, or fixing one, then needs no new Vivado build.
 - **Finding games:** the menu checks for each game's known data files (DOOM.WAD,

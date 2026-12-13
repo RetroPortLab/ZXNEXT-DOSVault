@@ -1,4 +1,4 @@
-// NEXTDoom: songs for i_oplmusic.c, read as they play.  Chocolate Doom turns
+// NEXTDOSVAULT: songs for i_oplmusic.c, read as they play.  Chocolate Doom turns
 // a MUS file into a MIDI file and that into a list of events; that takes ten
 // times the song's size, so here a track is read from the lump itself, MUS
 // (by mus2mid.c's rules) or MIDI.

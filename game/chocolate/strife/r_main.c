@@ -861,7 +861,7 @@ void R_SetupPitch(player_t* player)
 
         for(i = 0; i < viewheight; i++)
         {
-            yslope[i] = FixedDiv((viewwidth << detailshift) / 2 * FRACUNIT, // NEXTDoom: low detail
+            yslope[i] = FixedDiv((viewwidth << detailshift) / 2 * FRACUNIT, // NEXTDOSVAULT: low detail
                                 
                                  abs(((i - centery) << FRACBITS) + (FRACUNIT/2)));
         }
@@ -914,7 +914,7 @@ void R_SetupFrame (player_t* player)
 //
 // R_RenderView
 //
-// NEXTDoom: low detail
+// NEXTDOSVAULT: low detail
 static void R_DoubleView (void)
 {
     for (int y = 0; y < viewheight; y++)
@@ -951,7 +951,7 @@ void R_RenderPlayerView (player_t* player)
     
     R_DrawMasked ();
     if (detailshift)
-	R_DoubleView ();	// NEXTDoom
+	R_DoubleView ();	// NEXTDOSVAULT
 
     // Check for new console commands.
     NetUpdate ();				

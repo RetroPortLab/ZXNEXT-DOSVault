@@ -1,4 +1,4 @@
-// NEXTDoom: the music chip's samples (49.7 kHz) and the games' (11 kHz and so
+// NEXTDOSVAULT: the music chip's samples (49.7 kHz) and the games' (11 kHz and so
 // on) brought to the 48 kHz of HDMI, through a 16-tap filter.
 //
 // Until v0.5 HDMI was given the last sample that had arrived: one in 29 of the

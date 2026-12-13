@@ -1,4 +1,4 @@
-// NEXTDoom: Duke Nukem 3D's music: MIDI files in the GRP, on the AdLib with
+// NEXTDOSVAULT: Duke Nukem 3D's music: MIDI files in the GRP, on the AdLib with
 // the timbres of the game (d3dtimbr.tmb), or, when the core's menu names a
 // SoundFont, on the wavetable synth (port/i_gmmusic.c).
 //

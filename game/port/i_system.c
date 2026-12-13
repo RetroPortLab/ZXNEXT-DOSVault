@@ -1,4 +1,4 @@
-// NEXTDoom: the system under Chocolate Doom
+// NEXTDOSVAULT: the system under Chocolate Doom
 // GPL-2.0 or later
 #include <stdarg.h>
 #include <stdio.h>

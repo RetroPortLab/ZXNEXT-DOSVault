@@ -1,4 +1,4 @@
-// NEXTDoom input: the PS/2 keyboard, the Next's own keyboard, a PS/2 mouse, the
+// NEXTDOSVAULT input: the PS/2 keyboard, the Next's own keyboard, a PS/2 mouse, the
 // pads and the Next's buttons, to the menu while it is open, else to the game
 // as events (game_sys.v's queue; game/lib/ngame.c takes them apart).
 //

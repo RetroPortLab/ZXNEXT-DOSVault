@@ -1,4 +1,4 @@
-// NEXTDoom control processor: NEXTOric's (NEXTMacPlus's, NEXTMegaCD's,
+// NEXTDOSVAULT control processor: NEXTOric's (NEXTMacPlus's, NEXTMegaCD's,
 // NEXTSNES's, NEXTAmiga's), with the SRAM in its address space, so FatFs reads
 // files straight into it, and the registers it runs the game's machine with
 // (game_sys.v).

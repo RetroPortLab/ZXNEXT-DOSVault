@@ -1,4 +1,4 @@
-// NEXTDoom: the sound in simulation: a note on the OPL2 (the hardware test's,
+// NEXTDOSVAULT: the sound in simulation: a note on the OPL2 (the hardware test's,
 // 388 Hz by its numbers), then silence, then samples (a 1 kHz square wave at
 // 11025 Hz, left only), written out at 48 kHz for sim/check_sound.py.
 `timescale 1ns/1ps

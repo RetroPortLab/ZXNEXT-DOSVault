@@ -123,7 +123,7 @@ void CountObjects (void)
 */
 void PictureGrabber (void)
 {
-    // NEXTDoom: the Next's own NMI menu or the monitor has to do
+    // NEXTDOSVAULT: the Next's own NMI menu or the monitor has to do
     CenterWindow (18,2);
     US_PrintCentered ("No screenshots here");
     VW_UpdateScreen();

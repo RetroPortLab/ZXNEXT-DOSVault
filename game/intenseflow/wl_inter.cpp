@@ -1144,6 +1144,6 @@ CheckHighScore (int32_t score, word other)
         IN_UserInput (500);
     }
 
-    next_save_config (true);        // NEXTDoom
+    next_save_config (true);        // NEXTDOSVAULT
 }
 //===========================================================================

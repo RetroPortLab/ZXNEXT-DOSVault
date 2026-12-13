@@ -168,7 +168,7 @@ void R_RenderMaskedSegRange(drawseg_t * ds, int x1, int x2)
 #define HEIGHTBITS      12
 #define HEIGHTUNIT      (1<<HEIGHTBITS)
 
-// NEXTDoom: a texture's column, as R_GetColumn finds it
+// NEXTDOSVAULT: a texture's column, as R_GetColumn finds it
 extern int*		texturewidthmask;
 extern short**		texturecolumnlump;
 extern unsigned short**	texturecolumnofs;
@@ -198,7 +198,7 @@ static inline byte *GetTexCol (texcol_t *t, int col)
 
 void R_RenderSegLoop(void)
 {
-    // NEXTDoom: the loop's own copies, which the compiler keeps in registers
+    // NEXTDOSVAULT: the loop's own copies, which the compiler keeps in registers
     int x = rw_x;
     const int stopx = rw_stopx;
     fixed_t l_topfrac = topfrac, l_bottomfrac = bottomfrac;

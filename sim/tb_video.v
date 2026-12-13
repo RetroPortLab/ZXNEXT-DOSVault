@@ -1,4 +1,4 @@
-// NEXTDoom: the video output in simulation: a picture goes in by the game
+// NEXTDOSVAULT: the video output in simulation: a picture goes in by the game
 // CPU's port and one whole frame comes out as a PPM, in each mode.
 // (xvlog -d SIM: without the HDMI serialisers)
 `timescale 1ns/1ps

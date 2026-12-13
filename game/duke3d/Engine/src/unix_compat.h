@@ -1,4 +1,4 @@
-// NEXTDoom: what Duke Nukem 3D asks of the system it runs on (this stands in
+// NEXTDOSVAULT: what Duke Nukem 3D asks of the system it runs on (this stands in
 // for the project's own file of this name)
 // GPL-2.0 or later
 #ifndef Duke3D_unix_compat_h

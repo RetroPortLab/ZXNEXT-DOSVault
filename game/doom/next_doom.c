@@ -1,4 +1,4 @@
-// NEXTDoom: what is Doom's own in the port
+// NEXTDOSVAULT: what is Doom's own in the port
 // GPL-2.0 or later
 #include "doomdef.h"
 #include "doomstat.h"
@@ -19,7 +19,7 @@ int port_in_level(void) { return gamestate == GS_LEVEL && !demoplayback; }
 void port_keys(void) {}
 int port_game_key(int k, int strafe) { return k; }
 
-// the NEXTDoom menu's game options; what is left to the game there stays as
+// the NEXTDOSVAULT menu's game options; what is left to the game there stays as
 // the game's own menu has it
 void port_settings(uint32_t now, uint32_t before)
 {

@@ -1,4 +1,4 @@
-// NEXTDoom video: a game's 320 x 200 picture of 256 colours to 1280x720p or
+// NEXTDOSVAULT video: a game's 320 x 200 picture of 256 colours to 1280x720p or
 // 720x480p 60 Hz for HDMI and VGA, or 15 kHz RGB (240p, 60 Hz) for VGA, with
 // the OSD.  (NEXTOric's video_oric.v, made over for a picture in colour
 // numbers with a palette.)

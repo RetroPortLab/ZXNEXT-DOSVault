@@ -1,4 +1,4 @@
-// NEXTDoom: Duke Nukem 3D's sound effects, for what the game has of the
+// NEXTDOSVAULT: Duke Nukem 3D's sound effects, for what the game has of the
 // Apogee Sound System: 8 voices of VOC and WAV files, mixed at 22050 Hz in the
 // sample queue's interrupt.  The panning is MULTIVOC.C's.
 // GPL-2.0 or later

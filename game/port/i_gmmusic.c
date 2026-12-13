@@ -1,4 +1,4 @@
-// NEXTDoom: General MIDI music, played with recordings of instruments from a
+// NEXTDOSVAULT: General MIDI music, played with recordings of instruments from a
 // SoundFont (.sf2) by the core's wavetable synth (next/wavetable.v).  The
 // menu's argument gm= names the file; without it, or if it can't be used,
 // i_sound.c goes on to the AdLib.

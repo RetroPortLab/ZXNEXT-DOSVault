@@ -43,7 +43,7 @@
 #include "w_main.h"
 #include "am_map.h"
 
-// NEXTDoom: no window, so no icon
+// NEXTDOSVAULT: no window, so no icon
 static const unsigned int hexen_icon_data[1];
 enum { hexen_icon_w, hexen_icon_h };
 

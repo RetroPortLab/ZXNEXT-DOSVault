@@ -1,4 +1,4 @@
-// NEXTDoom: no text screens (Heretic's and Strife's start-up pages); TXT_Init says so
+// NEXTDOSVAULT: no text screens (Heretic's and Strife's start-up pages); TXT_Init says so
 #ifndef PORT_TXT_H
 #define PORT_TXT_H
 #define TXT_Init() 0

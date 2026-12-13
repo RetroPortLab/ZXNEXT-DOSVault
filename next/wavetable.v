@@ -1,4 +1,4 @@
-// NEXTDoom: a wavetable synth, for General MIDI music: 32 voices at 48 kHz,
+// NEXTDOSVAULT: a wavetable synth, for General MIDI music: 32 voices at 48 kHz,
 // each a recording in the SRAM played at any pitch.  The game CPU finds the
 // notes, the envelopes and the volumes (game/port/gm_synth.c) and writes them
 // here; this plays them.

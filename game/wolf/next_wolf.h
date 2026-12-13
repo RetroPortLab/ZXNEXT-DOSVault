@@ -1,4 +1,4 @@
-// NEXTDoom: between the parts of the Wolfenstein 3D port
+// NEXTDOSVAULT: between the parts of the Wolfenstein 3D port
 // GPL-2.0 or later
 #ifndef NEXT_WOLF_H
 #define NEXT_WOLF_H

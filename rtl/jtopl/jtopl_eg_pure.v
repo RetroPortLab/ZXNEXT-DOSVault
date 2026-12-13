@@ -51,7 +51,7 @@ reg [10:0] ar_result;
 reg [ 9:0] ar_sum;
 
 always @(*) begin : ar_calculation
-    // NEXTDoom: the steps of an OPL2, as Nuked OPL3 has them (they were twice these)
+    // NEXTDOSVAULT: the steps of an OPL2, as Nuked OPL3 has them (they were twice these)
     case( rate[5:2] )
         default: ar_sum0 = {2'd0, eg_in[9:4]};
         4'hd:    ar_sum0 = {1'd0, eg_in[9:3]};

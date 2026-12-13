@@ -1,4 +1,4 @@
-// NEXTDoom: between a game program and the control CPU.  Both sides include
+// NEXTDOSVAULT: between a game program and the control CPU.  Both sides include
 // this (game/lib/ngame.c, fw/serve.c, fw/games.c).
 #ifndef SERVICE_H
 #define SERVICE_H
@@ -17,7 +17,7 @@ typedef struct {
 	                                // the data file's extension, as its name is always the same
 	uint32_t spare[3];
 	char     title[32];             // shown in the menu
-	char     dir[32];               // its folder on the card: "/doom"
+	char     dir[32];               // its folder on the card: "/nextdosvault/doom"
 	char     addon_ext[16];         // the add-ons' extension: ".wad"
 	char     spare2[16];
 	char     files[1024];           // "name:what to call it;name:...": a game is offered for each found

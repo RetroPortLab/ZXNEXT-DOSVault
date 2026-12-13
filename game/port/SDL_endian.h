@@ -1,4 +1,4 @@
-// NEXTDoom: a little-endian machine
+// NEXTDOSVAULT: a little-endian machine
 #define SDL_LIL_ENDIAN 1234
 #define SDL_BIG_ENDIAN 4321
 #define SDL_BYTEORDER SDL_LIL_ENDIAN

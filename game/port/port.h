@@ -1,4 +1,4 @@
-// NEXTDoom: between the parts of the port
+// NEXTDOSVAULT: between the parts of the port
 #ifndef PORT_H
 #define PORT_H
 #include <stdint.h>

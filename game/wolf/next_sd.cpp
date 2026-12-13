@@ -1,4 +1,4 @@
-// NEXTDoom: the sound (this stands in for id_sd.cpp)
+// NEXTDOSVAULT: the sound (this stands in for id_sd.cpp)
 //
 // The music and the AdLib effects go to the core's OPL2, from the timer's
 // interrupt, 700 times a second as in DOS.  The recorded effects are mixed at

@@ -1,4 +1,4 @@
-/* NEXTDoom: a game program, in the 4 MB SRAM from address 0 */
+/* NEXTDOSVAULT: a game program, in the 4 MB SRAM from address 0 */
 OUTPUT_ARCH(riscv)
 ENTRY(_start)
 MEMORY { RAM (rwx) : ORIGIN = 0, LENGTH = 4M }

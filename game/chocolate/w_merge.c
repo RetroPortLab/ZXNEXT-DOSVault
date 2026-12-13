@@ -48,7 +48,7 @@ typedef struct
     char sprname[4];
     char frame;
     lumpinfo_t *angle_lumps[8];
-    int next;                   // NEXTDoom: the next one of its chain, or -1
+    int next;                   // NEXTDOSVAULT: the next one of its chain, or -1
 } sprite_frame_t;
 
 static searchlist_t iwad;
@@ -63,7 +63,7 @@ static searchlist_t pwad_flats;
 static sprite_frame_t *sprite_frames;
 static int num_sprite_frames;
 static int sprite_frames_alloced;
-// NEXTDoom: found by chains (a WAD has thousands; searching them all took seconds)
+// NEXTDOSVAULT: found by chains (a WAD has thousands; searching them all took seconds)
 static int sprite_chain[256];
 
 // Search in a list to find a lump with a particular name
@@ -607,7 +607,7 @@ void W_MergeFile(const char *filename)
 
     DoMerge();
 
-    Z_Free(sprite_frames);      // NEXTDoom: the game needs the memory
+    Z_Free(sprite_frames);      // NEXTDOSVAULT: the game needs the memory
     sprite_frames = NULL;
 }
 

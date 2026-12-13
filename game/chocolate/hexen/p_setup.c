@@ -619,7 +619,7 @@ void P_GroupLines(void)
 
 // build line tables for each sector
     linebuffer = Z_Malloc(totallines * sizeof(line_t *), PU_LEVEL, 0);
-    // NEXTDoom: as Chocolate Doom's Doom does it, which is much quicker
+    // NEXTDOSVAULT: as Chocolate Doom's Doom does it, which is much quicker
     for (i = 0; i < numsectors; i++)
     {
         sectors[i].lines = linebuffer;
@@ -744,7 +744,7 @@ void P_SetupLevel(int episode, int map, int playermask, skill_t skill)
 
     M_snprintf(lumpname, sizeof(lumpname), "MAP%02d", map);
     lumpnum = W_GetNumForName(lumpname);
-    { extern void gm_level(int); gm_level(lumpnum); }     // NEXTDoom: port/i_gmmusic.c
+    { extern void gm_level(int); gm_level(lumpnum); }     // NEXTDOSVAULT: port/i_gmmusic.c
 
     maplumpinfo = lumpinfo[lumpnum];
 
@@ -833,7 +833,7 @@ void P_SetupLevel(int episode, int map, int playermask, skill_t skill)
     SN_StopAllSequences();
     S_StartSong(gamemap, true);
 
-    printf("map %d: %d KB of memory free\n", gamemap, Z_FreeMemory() >> 10);   // NEXTDoom
+    printf("map %d: %d KB of memory free\n", gamemap, Z_FreeMemory() >> 10);   // NEXTDOSVAULT
 
 }
 
@@ -873,7 +873,7 @@ static void InitMapInfo(void)
     info->lightning = false;
     info->fadetable = W_GetNumForName(DEFAULT_FADE_TABLE);
     M_StringCopy(info->name, UNKNOWN_MAP_NAME, sizeof(info->name));
-    for (map = 1; map < 99; map++)      // NEXTDoom
+    for (map = 1; map < 99; map++)      // NEXTDOSVAULT
     {
         M_StringCopy(songMulch, MapInfo[map].songLump, sizeof(songMulch));
         MapInfo[map] = MapInfo[0];

@@ -1,4 +1,4 @@
-// NEXTDoom: the 4 MB SRAM, shared by the game CPU's two caches and the
+// NEXTDOSVAULT: the 4 MB SRAM, shared by the game CPU's two caches and the
 // control CPU's host port.  Everything here runs on clk_mem (96 MHz).
 //
 // The pins work as NEXTOric's sequencer works them: an access has its

@@ -1,4 +1,4 @@
-// NEXTDoom: the picture, the keys, the mouse and the time for the Build
+// NEXTDOSVAULT: the picture, the keys, the mouse and the time for the Build
 // engine (this stands in for display.c)
 //
 // The engine draws into one picture of 320 x 200 colour numbers, which goes

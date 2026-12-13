@@ -742,7 +742,7 @@ P_SetupLevel
         DEH_snprintf(lumpname, 9, "map%i", map);
 
     lumpnum = W_GetNumForName (lumpname);
-    { extern void gm_level(int); gm_level(lumpnum); }     // NEXTDoom: port/i_gmmusic.c
+    { extern void gm_level(int); gm_level(lumpnum); }     // NEXTDOSVAULT: port/i_gmmusic.c
 
     leveltime = 0;
 
@@ -789,7 +789,7 @@ P_SetupLevel
     if (precache)
         R_PrecacheLevel ();
 
-    printf("map %d: %d KB of memory free\n", gamemap, Z_FreeMemory() >> 10);   // NEXTDoom
+    printf("map %d: %d KB of memory free\n", gamemap, Z_FreeMemory() >> 10);   // NEXTDOSVAULT
 }
 
 

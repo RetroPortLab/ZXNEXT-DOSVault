@@ -2,7 +2,7 @@
 
 #include <math.h>
 #include "wl_def.h"
-#include "next_sd.h"       // NEXTDoom
+#include "next_sd.h"       // NEXTDOSVAULT
 
 #ifdef MYPROFILE
 #include <TIME.H>

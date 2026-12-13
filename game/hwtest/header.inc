@@ -1,5 +1,5 @@
 #define GAME_TITLE "Hardware test"
-#define GAME_DIR   "/doom"
+#define GAME_DIR   "/nextdosvault"
 #define GAME_EXT   ""
 #define GAME_FLAGS 0
 /* ("*": offered without a data file) */

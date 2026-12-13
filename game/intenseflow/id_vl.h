@@ -11,7 +11,7 @@ void Quit (const char *error,...);
 
 //===========================================================================
 
-// NEXTDoom: one picture of one size (next_vl.cpp)
+// NEXTDOSVAULT: one picture of one size (next_vl.cpp)
 extern SDL_Surface *const screenBuffer;
 #define curSurface screenBuffer
 SDL_Surface *next_surface(int w, int h);

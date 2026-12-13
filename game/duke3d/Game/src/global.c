@@ -226,7 +226,7 @@ int32_t *curipos[MAXINTERPOLATIONS];
 // portability stuff.  --ryan.
 // A good portion of this was ripped from GPL'd Rise of the Triad.  --ryan.
 
-// NEXTDoom: the card's files are found in any case, and no folder can be listed
+// NEXTDOSVAULT: the card's files are found in any case, and no folder can be listed
 void FixFilePath(char  *filename) {}
 int _dos_findfirst(char  *filename, int x, struct find_t *f) { return(1); }
 int _dos_findnext(struct find_t *f) { return(1); }

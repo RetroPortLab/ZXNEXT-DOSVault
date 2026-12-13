@@ -1,4 +1,4 @@
-// NEXTDoom: the OPL chip and its sequencer, for Chocolate Doom's
+// NEXTDOSVAULT: the OPL chip and its sequencer, for Chocolate Doom's
 // i_oplmusic.c.  The callbacks run in the timer's interrupt, 140 times a
 // second, which is a MUS file's own clock.
 // GPL-2.0 or later

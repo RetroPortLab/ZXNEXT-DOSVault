@@ -37,7 +37,7 @@
 #endif
 
 #define PACKED_STRUCT(...) PACKEDPREFIX struct __VA_ARGS__ PACKEDSUFFIX
-// NEXTDoom: the game's own structures aren't packed, as the CPU would read them a byte at a time
+// NEXTDOSVAULT: the game's own structures aren't packed, as the CPU would read them a byte at a time
 #define GAME_STRUCT(...) struct __VA_ARGS__
 
 #define YESBUTTONNAME "Y"

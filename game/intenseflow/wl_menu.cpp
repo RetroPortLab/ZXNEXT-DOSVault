@@ -250,7 +250,7 @@ static byte *ExtScanNames[] =   // Names corresponding to ExtScanCodes
                                         };*/
 
 #else
-static KeyTable<const char *> ScanNames;        // NEXTDoom (SDL.h)
+static KeyTable<const char *> ScanNames;        // NEXTDOSVAULT (SDL.h)
 void US_SetScanNames()
 {
     ScanNames[0] = "None";
@@ -3661,7 +3661,7 @@ void SetupSaveGames()
 void
 CleanupControlPanel (void)
 {
-    next_save_config (true);        // NEXTDoom
+    next_save_config (true);        // NEXTDOSVAULT
     UnCacheLump (gamelayout->spear ? LUMP_BACKDROP : LUMP_CONTROLS);
 
     fontnumber = 0;
@@ -4470,7 +4470,7 @@ CheckForEpisodes (void)
         char *const searched = DataDirListString ();
 
         if (param_game)
-            Quit ("Not on the card: %s", searched);     // NEXTDoom
+            Quit ("Not on the card: %s", searched);     // NEXTDOSVAULT
         else
             Quit ("No complete Wolfenstein 3-D or Spear of Destiny data files found.\nSearched locations:%s", searched);
     }

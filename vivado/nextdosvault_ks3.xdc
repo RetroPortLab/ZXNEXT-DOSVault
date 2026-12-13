@@ -1,4 +1,4 @@
-# NEXTDoom constraints for the ZX Spectrum Next KS3 (board Issue 5, XC7A35T-CSG324).
+# NEXTDOSVAULT constraints for the ZX Spectrum Next KS3 (board Issue 5, XC7A35T-CSG324).
 # Pins as AmigaNext (tools/gen_xdc.py there, from the SpecNext zxnext_pins_issue5.xdc).
 
 set_property CFGBVS VCCO [current_design]

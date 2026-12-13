@@ -116,7 +116,7 @@ int             	saveSlot;	// which slot to save in
 int			saveCharIndex;	// which char we're editing
 // old save description before edit
 char			saveOldString[SAVESTRINGSIZE];
-static boolean		joypadSave;	// NEXTDoom: chosen with the pad  
+static boolean		joypadSave;	// NEXTDOSVAULT: chosen with the pad  
 
 boolean                 inhelpscreens;
 boolean                 menuactive;
@@ -767,7 +767,7 @@ void M_SaveSelect(int choice)
     M_StringCopy(saveOldString, savegamestrings[choice], sizeof(saveOldString));
     if (!strcmp(savegamestrings[choice], DEH_String(EMPTYSTRING)))
         savegamestrings[choice][0] = 0;
-    if (joypadSave && !savegamestrings[choice][0])     // NEXTDoom
+    if (joypadSave && !savegamestrings[choice][0])     // NEXTDOSVAULT
         M_snprintf(savegamestrings[choice], SAVESTRINGSIZE, "PLAYER %d", choice + 1);
     saveCharIndex = strlen(savegamestrings[choice]);
 }
@@ -1793,7 +1793,7 @@ boolean M_Responder (event_t* ev)
             }
             else if (saveStringEnter)
             {
-                key = KEY_ENTER;        // NEXTDoom: as Doom has it
+                key = KEY_ENTER;        // NEXTDOSVAULT: as Doom has it
             }
             else
             {

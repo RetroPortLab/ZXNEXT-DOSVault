@@ -186,7 +186,7 @@ typedef struct
 
 // Load a MIDI file.
 
-midi_file_t *MIDI_FromMemory(const byte *data, int len);    // NEXTDoom: played from memory
+midi_file_t *MIDI_FromMemory(const byte *data, int len);    // NEXTDOSVAULT: played from memory
 
 // Free a MIDI file.
 

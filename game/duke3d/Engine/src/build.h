@@ -41,7 +41,7 @@
 	#define EXTERN extern
 #endif
 
-// NEXTDoom: every field lies on its own boundary as it is, so the records
+// NEXTDOSVAULT: every field lies on its own boundary as it is, so the records
 // have the files' sizes without packing (and are read a word at a time)
 
 /*

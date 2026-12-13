@@ -1,4 +1,4 @@
-// NEXTDoom control processor: hardware registers (see next/host_soc.v)
+// NEXTDOSVAULT control processor: hardware registers (see next/host_soc.v)
 #ifndef HW_H
 #define HW_H
 

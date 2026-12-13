@@ -1,4 +1,4 @@
-// NEXTDoom: the memory and string functions.  The ones in the C library that
+// NEXTDOSVAULT: the memory and string functions.  The ones in the C library that
 // comes with Vivado read words at any address, and the game CPU stops at one
 // that isn't on a 4-byte line.  These keep to it.
 // GPL-2.0 or later

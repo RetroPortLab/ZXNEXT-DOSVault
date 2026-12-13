@@ -39,7 +39,7 @@ cht_CheckCheat
     // if we make a short sequence on a cheat with parameters, this 
     // will not work in vanilla doom.  behave the same.
 
-    // NEXTDoom: W A S D also send a movement key, which is no part of a cheat
+    // NEXTDOSVAULT: W A S D also send a movement key, which is no part of a cheat
     if (key == 0) return false;
 
     if (cht->parameter_chars > 0 && strlen(cht->sequence) < cht->sequence_len)

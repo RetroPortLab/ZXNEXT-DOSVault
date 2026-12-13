@@ -78,7 +78,7 @@ char    configdir[256] = "";
 //
 // Command line parameter variables
 //
-boolean param_debugmode = true;       // NEXTDoom: it was --debugmode
+boolean param_debugmode = true;       // NEXTDOSVAULT: it was --debugmode
 boolean param_nowait = false;
 boolean param_demotest = false;
 int     param_difficulty = 1;           // default is "normal"
@@ -309,7 +309,7 @@ void WriteConfig(void)
 #undef write2
 }
 
-// NEXTDoom: the settings and the high scores go to the card when they have
+// NEXTDOSVAULT: the settings and the high scores go to the card when they have
 // changed, as the Next is just switched off.  The game calls this when its
 // menu closes and after a game.
 void next_save_config (bool write)
@@ -1446,7 +1446,7 @@ void NewViewSize (int width)
 
 void Quit (const char *errorStr, ...)
 {
-    // NEXTDoom: back to the core's menu, which shows one short line
+    // NEXTDOSVAULT: back to the core's menu, which shows one short line
     static char error[256];
     static bool already;
     if(errorStr != NULL)
@@ -1602,7 +1602,7 @@ if (!param_demotest)
         VW_FadeOut ();
 
 #ifdef DEBUGKEYS
-        if (Keyboard[sc_Tab] && Keyboard[sc_BackSpace])     // NEXTDoom: the pads send Tab
+        if (Keyboard[sc_Tab] && Keyboard[sc_BackSpace])     // NEXTDOSVAULT: the pads send Tab
             RecordDemo ();
         else
             US_ControlPanel (0);
@@ -1724,7 +1724,7 @@ static void CheckParameters(int argc, char *argv[])
 ==========================
 */
 
-int wolf_main (int argc, char *argv[])        // NEXTDoom: main is in next_wolf.cpp
+int wolf_main (int argc, char *argv[])        // NEXTDOSVAULT: main is in next_wolf.cpp
 {
     CheckParameters(argc, argv);
 

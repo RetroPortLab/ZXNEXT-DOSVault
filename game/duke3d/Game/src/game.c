@@ -464,7 +464,7 @@ void getpackets(void)
     short other, packbufleng;
     input *osyn, *nsyn;
 
-	next_fx_done();      // NEXTDoom: sounds that have ended, for the loops that wait for one
+	next_fx_done();      // NEXTDOSVAULT: sounds that have ended, for the loops that wait for one
 	sampletimer();
     if(qe == 0 && KB_KeyPressed(sc_LeftControl) && KB_KeyPressed(sc_LeftAlt) && KB_KeyPressed(sc_Delete))
     {
@@ -2451,7 +2451,7 @@ void gameexit(char  *msg)
 /*  if( *t != 0 && *(t+1) != 'V' && *(t+1) != 'Y' && playonten == 0 )
         showtwoscreens();*/
     if( *t != 0 && *(t+1) != 'V' && *(t+1) != 'Y' && true)
-		;        // NEXTDoom: no pages to order the game with, straight back to the menu
+		;        // NEXTDOSVAULT: no pages to order the game with, straight back to the menu
 // CTW END - MODIFICATION
 
     GOTOHERE:
@@ -3427,7 +3427,7 @@ void displayrooms(short snum,int32_t smoothratio)
         if(screencapt == 1)
         {
             setviewback();
-            tiles[MAXTILES-1].lock = 255;     // NEXTDoom: menus() lets go of it
+            tiles[MAXTILES-1].lock = 255;     // NEXTDOSVAULT: menus() lets go of it
             screencapt = 0;
         }
         else if( ( ud.screen_tilting && p->rotscrnang) || ud.detail==0 )
@@ -8046,7 +8046,7 @@ void findGRPToUse(uint8_t * groupfilefullpath)
 
 #else
 
-extern const char *next_data;           // NEXTDoom: the file that was picked in the menu
+extern const char *next_data;           // NEXTDOSVAULT: the file that was picked in the menu
 void findGRPToUse(char * groupfilefullpath) { strcpy(groupfilefullpath, next_data); }
 
 #endif
@@ -8417,7 +8417,7 @@ int duke_main(int argc,char  **argv)
 	//The main game loop is here.
     while ( !(ps[myconnectindex].gm&MODE_END) )
     {
-        next_settings();     // NEXTDoom: here, where no part of the game has changed them for a while
+        next_settings();     // NEXTDOSVAULT: here, where no part of the game has changed them for a while
     	sampletimer();
         if( ud.recstat == 2 || ud.multimode > 1 || ( ud.show_help == 0 && (ps[myconnectindex].gm&MODE_MENU) != MODE_MENU ) )
             if( ps[myconnectindex].gm&MODE_GAME )

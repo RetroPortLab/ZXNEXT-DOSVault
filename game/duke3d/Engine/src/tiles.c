@@ -52,7 +52,7 @@ void setviewtotile(short tilenume, int32_t tileWidth, int32_t tileHeight)
     j = 0;
     for(i=0; i<=tileWidth; i++) {
         ylookup[i] = j;
-        j += tileHeight;      // NEXTDoom: the lines of it are this long
+        j += tileHeight;      // NEXTDOSVAULT: the lines of it are this long
     }
     setBytesPerLine(tileHeight);
     setviewcnt++;
@@ -274,7 +274,7 @@ int loadpics(char  *filename, char * gamedir)
     
     /* try dpmi_DETERMINEMAXREALALLOC! */
     
-    // NEXTDoom: all the memory that is left but for what comes later
+    // NEXTDOSVAULT: all the memory that is left but for what comes later
     cachesize = 4 << 20;
     while ((pic = (uint8_t  *)kkmalloc(cachesize + CACHE_LEAVE)) == NULL)
     {

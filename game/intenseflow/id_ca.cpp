@@ -18,7 +18,7 @@ loaded into the data segment
 #if defined _WIN32
     #include <io.h>
 #else
-    // NEXTDoom: no <sys/uio.h> here, nor is it needed
+    // NEXTDOSVAULT: no <sys/uio.h> here, nor is it needed
     #include <unistd.h>
 #endif
 

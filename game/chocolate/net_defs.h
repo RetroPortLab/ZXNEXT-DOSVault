@@ -42,7 +42,7 @@
 
 // Networking and tick handling related.
 
-#define BACKUPTICS 16      // NEXTDoom: was 128; one player never gets 9 ahead
+#define BACKUPTICS 16      // NEXTDOSVAULT: was 128; one player never gets 9 ahead
 
 typedef struct _net_module_s net_module_t;
 typedef struct _net_packet_s net_packet_t;

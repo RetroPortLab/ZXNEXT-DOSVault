@@ -188,7 +188,7 @@ void R_GenerateComposite(int texnum)
 ===================
 */
 
-static short tex_first[256], *tex_next;        // NEXTDoom
+static short tex_first[256], *tex_next;        // NEXTDOSVAULT
 
 void R_GenerateLookup(int texnum)
 {
@@ -220,7 +220,7 @@ void R_GenerateLookup(int texnum)
     for (i = 0, patch = texture->patches; i < texture->patchcount;
          i++, patch++)
     {
-        // NEXTDoom: only the list of columns is read, not the whole patch
+        // NEXTDOSVAULT: only the list of columns is read, not the whole patch
         realpatch = (patch_t *) head;
         W_ReadLumpStart(patch->patch, head, 8 + 4 * 256);
         if (SHORT(realpatch->width) > 256) realpatch = W_CacheLumpNum(patch->patch, PU_CACHE);
@@ -439,7 +439,7 @@ void R_InitTextures(void)
         CheckAbortStartup();
     }
 
-// NEXTDoom: the names' hash
+// NEXTDOSVAULT: the names' hash
     memset(tex_first, -1, sizeof(tex_first));
     tex_next = Z_Malloc(numtextures * sizeof(short), PU_STATIC, 0);
     for (i = numtextures - 1; i >= 0; i--)
@@ -495,7 +495,7 @@ void R_InitSpriteLumps(void)
 {
     int i;
     patch_t *patch;
-    int head[10];               // NEXTDoom: not the whole picture
+    int head[10];               // NEXTDOSVAULT: not the whole picture
 
     firstspritelump = W_GetNumForName(DEH_String("S_START")) + 1;
     lastspritelump = W_GetNumForName(DEH_String("S_END")) - 1;
@@ -611,7 +611,7 @@ int R_CheckTextureNumForName(const char *name)
     if (name[0] == '-')         // no texture marker
         return 0;
 
-    for (i = tex_first[W_LumpNameHash(name) & 255]; i >= 0; i = tex_next[i])     // NEXTDoom: was all of them
+    for (i = tex_first[W_LumpNameHash(name) & 255]; i >= 0; i = tex_next[i])     // NEXTDOSVAULT: was all of them
         if (!strncasecmp(textures[i]->name, name, 8))
             return i;
 

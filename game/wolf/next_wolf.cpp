@@ -1,4 +1,4 @@
-// NEXTDoom: the start, the time, the files and the menu's settings for
+// NEXTDOSVAULT: the start, the time, the files and the menu's settings for
 // Wolfenstein 3D (and datadir.cpp's part: the game's files are where the menu
 // found the first of them)
 // GPL-2.0 or later
@@ -14,7 +14,7 @@ void SDL_Delay(uint32_t ms) { uint32_t t = NG_MS; while (NG_MS - t < ms) ; }
 // ------------------------------------------------------------ files
 const char *datadirs[MAXDATADIRS];
 int numdatadirs;
-const char *datadir = "/wolf3d";
+const char *datadir = "/nextdosvault/wolf3d";
 static char missing[80];
 
 char *DataFilePath(const char *name, const char *ext)

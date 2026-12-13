@@ -103,7 +103,7 @@ void Z_Init (void)
     memblock_t*	block;
     int		size;
 
-    if (mainzone != NULL) return;       // NEXTDoom: malloc may have come first
+    if (mainzone != NULL) return;       // NEXTDOSVAULT: malloc may have come first
     mainzone = (memzone_t *)I_ZoneBase (&size);
     mainzone->size = size;
 
@@ -173,7 +173,7 @@ static void ScanForBlock(void *start, void *end)
     }
 }
 
-// NEXTDoom: for realloc (port/alloc.c)
+// NEXTDOSVAULT: for realloc (port/alloc.c)
 int Z_BlockBytes (void *ptr)
 {
     return ((memblock_t *) ((byte *)ptr - sizeof(memblock_t)))->size - sizeof(memblock_t);
@@ -251,7 +251,7 @@ void Z_Free (void* ptr)
 //
 #define MINFRAGMENT		64
 
-// NEXTDoom: the General MIDI instruments' memory (port/i_gmmusic.c) is given
+// NEXTDOSVAULT: the General MIDI instruments' memory (port/i_gmmusic.c) is given
 // back when a level needs it, and taken again when the next one begins
 extern boolean gm_give_back (void);
 extern void gm_take_again (void);
@@ -270,7 +270,7 @@ Z_Malloc
     memblock_t*	base;
     void *result;
 
-    if (mainzone == NULL) Z_Init ();    // NEXTDoom: malloc uses this zone too
+    if (mainzone == NULL) Z_Init ();    // NEXTDOSVAULT: malloc uses this zone too
 
     size = (size + MEM_ALIGN - 1) & ~(MEM_ALIGN - 1);
     
@@ -370,7 +370,7 @@ Z_Malloc
 
 
 
-// NEXTDoom: a block at the very end of the zone, or NULL if what is there can't
+// NEXTDOSVAULT: a block at the very end of the zone, or NULL if what is there can't
 // be thrown out.  (There it doesn't part the rest in two.)
 void *Z_TopMalloc (int size)
 {

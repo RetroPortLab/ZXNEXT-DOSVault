@@ -1,4 +1,4 @@
-// NEXTDoom: what a game program sees of the machine (next/game_sys.v) and of
+// NEXTDOSVAULT: what a game program sees of the machine (next/game_sys.v) and of
 // the control CPU's services (fw/serve.c).  A game is a program for
 // rv32im_zicsr/ilp32, linked with game.ld at 0, that starts in main().
 //

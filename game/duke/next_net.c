@@ -1,4 +1,4 @@
-// NEXTDoom: one player, no network (this stands in for mmulti.c, and is not a
+// NEXTDOSVAULT: one player, no network (this stands in for mmulti.c, and is not a
 // part of Ken Silverman's original release)
 // GPL-2.0 or later
 #include "build.h"

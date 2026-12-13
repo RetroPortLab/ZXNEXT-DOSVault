@@ -102,7 +102,7 @@ void	R_InitTranslationTables (void);
 
 // Rendering function.
 void R_FillBackScreen (void);
-byte*	R_ViewRow (int y);	// NEXTDoom
+byte*	R_ViewRow (int y);	// NEXTDOSVAULT
 
 // If the view size is not full screen, draws a border around it.
 void R_DrawViewBorder (void);

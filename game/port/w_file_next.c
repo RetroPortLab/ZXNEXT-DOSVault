@@ -1,4 +1,4 @@
-// NEXTDoom: WAD files, read straight from the card into the buffer
+// NEXTDOSVAULT: WAD files, read straight from the card into the buffer
 // GPL-2.0 or later
 #include "w_file.h"
 #include "z_zone.h"

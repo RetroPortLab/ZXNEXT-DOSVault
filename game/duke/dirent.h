@@ -1,4 +1,4 @@
-// NEXTDoom: no folder can be listed by a game
+// NEXTDOSVAULT: no folder can be listed by a game
 #ifndef NEXT_DIRENT_H
 #define NEXT_DIRENT_H
 struct dirent { char d_name[16]; };

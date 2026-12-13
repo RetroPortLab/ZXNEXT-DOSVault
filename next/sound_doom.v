@@ -1,4 +1,4 @@
-// NEXTDoom sound: the music chip (jotego's jtopl2, a YM3812 "OPL2": the AdLib
+// NEXTDOSVAULT sound: the music chip (jotego's jtopl2, a YM3812 "OPL2": the AdLib
 // and the Sound Blaster's), the games' own sound effects (samples from
 // game_sys.v's queue), the two volumes of the menu, and the mix.
 // All on clk_sys (48 MHz).

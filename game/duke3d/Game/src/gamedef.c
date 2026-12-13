@@ -291,7 +291,7 @@ void makeitfall(short i)
 }
 
 
-// NEXTDoom: where a word is in the two lists (the lists' length: it isn't).
+// NEXTDOSVAULT: where a word is in the two lists (the lists' length: it isn't).
 // The room is the walls', which no level has needed yet
 static unsigned hash_of(const char *s) { unsigned h = 0; while (*s) h = h * 33 + (unsigned char) *s++; return h ^ h >> 9; }
 static int find_keyword(const char *s)

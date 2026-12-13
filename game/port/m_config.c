@@ -1,4 +1,4 @@
-// NEXTDoom: the settings file, "name value" lines (Chocolate Doom's m_config.c
+// NEXTDOSVAULT: the settings file, "name value" lines (Chocolate Doom's m_config.c
 // in small: the same names; keys are Doom's own key numbers)
 // GPL-2.0 or later
 #include <stdio.h>
@@ -57,7 +57,7 @@ static uint32_t vars_sum(void)
     return h;
 }
 static uint32_t saved_sum;
-// (the player may leave by the NEXTDoom menu, which the game doesn't see, so
+// (the player may leave by the NEXTDOSVAULT menu, which the game doesn't see, so
 // the settings are saved as the game's own menu closes)
 void port_save_settings(void) { if (vars_sum() != saved_sum) M_SaveDefaults(); }
 

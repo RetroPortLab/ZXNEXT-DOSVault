@@ -1,8 +1,12 @@
-# ZXNEXT-Doom v0.12
+# ZXNEXT-DOSVAULT v0.13
 
 A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny and Duke Nukem 3D.
 
 ## What's new
+
+**v0.13: a new name, NEXTDOSVAULT**
+- NEXTDoom is now **NEXTDOSVAULT**, as it has grown well past Doom.
+- All the games' folders are now together in one folder on the SD card, `nextdosvault`. If you used an earlier version, see "Moving from NEXTDoom" below.
 
 **v0.12: Duke Nukem 3D**
 - **Duke Nukem 3D runs**, from your own file, with its music (AdLib or General MIDI), sound effects, cutscenes and saved games. This is its first test version. It is the heaviest game so far and slows down in busy places: a smaller screen size or low detail, in Game options, makes it quicker.
@@ -50,19 +54,28 @@ A machine for the classic DOS games whose source code has been released, for the
 
 ## Installing
 
-1. Copy the `machines`, `doom`, `heretic`, `hexen`, `strife`, `wolf3d` and `duke3d` folders from this zip to the root of your Next's SD card.
-2. Put your Doom WAD files in the `doom` folder, with their usual names: `doom1.wad` (shareware), `doom.wad`, `doom2.wad`, `tnt.wad`, `plutonia.wad`, `freedoom1.wad`, `freedoom2.wad`. Heretic's (`heretic.wad`, or `heretic1.wad` for the shareware) goes in the `heretic` folder, and Hexen's (`hexen.wad`) in the `hexen` folder. Strife's two files (`strife1.wad`, and `voices.wad` for the speech) go in the `strife` folder. Wolfenstein 3D's files go in the `wolf3d` folder: all the ones ending in `.wl6` (or `.wl1` for the shareware), and Spear of Destiny's ending in `.sod`, `.sd1`, `.sd2` or `.sd3`. Duke Nukem 3D's file, `duke3d.grp`, goes in the `duke3d` folder. Add-ons go with their game, or in folders inside its folder.
-3. Choose **NEXTDoom** from the Next's cores menu.
+1. Copy the `machines` and `nextdosvault` folders from this zip to the root of your Next's SD card.
+2. Each game has its own folder inside `nextdosvault`. Put your Doom WAD files in the `doom` folder, with their usual names: `doom1.wad` (shareware), `doom.wad`, `doom2.wad`, `tnt.wad`, `plutonia.wad`, `freedoom1.wad`, `freedoom2.wad`. Heretic's (`heretic.wad`, or `heretic1.wad` for the shareware) goes in the `heretic` folder, and Hexen's (`hexen.wad`) in the `hexen` folder. Strife's two files (`strife1.wad`, and `voices.wad` for the speech) go in the `strife` folder. Wolfenstein 3D's files go in the `wolf3d` folder: all the ones ending in `.wl6` (or `.wl1` for the shareware), and Spear of Destiny's ending in `.sod`, `.sd1`, `.sd2` or `.sd3`. Duke Nukem 3D's file, `duke3d.grp`, goes in the `duke3d` folder. Add-ons go with their game, or in folders inside its folder.
+3. Choose **NEXTDOSVAULT** from the Next's cores menu.
 
-If you use two SD cards, the `machines` folder goes on the card your Next starts from, and the game folders can be on either card, but keep them all on the same one. Saved games and settings are kept with the game files.
+If you use two SD cards, the `machines` folder goes on the card your Next starts from, and the `nextdosvault` folder can be on either card. Saved games and settings are kept in it.
 
 SD cards can be FAT32 or exFAT. No game files come with this core. Freedoom is a free set of levels from [freedoom.github.io](https://freedoom.github.io).
+
+## Moving from NEXTDoom
+
+1. Copy the new `machines` and `nextdosvault` folders to the SD card.
+2. Move the files from your old `doom`, `heretic`, `hexen`, `strife`, `wolf3d` and `duke3d` folders into the folders of the same names inside `nextdosvault`. Take the `saves` folders too, and your saved games come with them.
+3. If you use a SoundFont, move it from `machines\nextdoom` to `machines\nextdosvault`.
+4. Delete `machines\nextdoom`, or both will be in the cores menu.
+
+The settings in the core's own menu start afresh, so set your pad buttons and music again if you had changed them.
 
 ## General MIDI music
 
 The instruments come from a General MIDI SoundFont, a `.sf2` file such as TimGM6mb.
 
-1. Copy the file to the `machines\nextdoom` folder on your SD card, beside the core. (The `doom` folder works too.)
+1. Copy the file to the `machines\nextdosvault` folder on your SD card, beside the core. (The `nextdosvault` folder works too.)
 2. On the Next, open the menu, then **Sound**, and set **Music** to **General MIDI**.
 3. If you have copied more than one SoundFont, choose one at **Instruments**.
 4. Start the game again: the choice counts from a game's next start.

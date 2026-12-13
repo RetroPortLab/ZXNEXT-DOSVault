@@ -628,7 +628,7 @@ boolean W_IsIWADLump(const lumpinfo_t *lump)
 	return lump->wad_file == lumpinfo[0]->wad_file;
 }
 
-// NEXTDoom: a patch's size and columns without the rest of it
+// NEXTDOSVAULT: a patch's size and columns without the rest of it
 void W_ReadLumpStart(lumpindex_t lump, void *dest, int len)
 {
     lumpinfo_t *l = lumpinfo[lump];

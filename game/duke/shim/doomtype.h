@@ -1,4 +1,4 @@
-// NEXTDoom: what port/i_gmmusic.c, opl_next.c and midi_stream.c need of
+// NEXTDOSVAULT: what port/i_gmmusic.c, opl_next.c and midi_stream.c need of
 // Chocolate Doom's headers
 #ifndef SHIM_DOOMTYPE_H
 #define SHIM_DOOMTYPE_H

@@ -1,4 +1,4 @@
-// NEXTDoom: the keyboard, the pads (which come as keys, as the menu's
+// NEXTDOSVAULT: the keyboard, the pads (which come as keys, as the menu's
 // Controls page says) and the mouse
 // GPL-2.0 or later
 #include "doomtype.h"

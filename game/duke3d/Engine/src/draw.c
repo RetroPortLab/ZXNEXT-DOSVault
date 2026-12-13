@@ -2,7 +2,7 @@
 // Ken Silverman's official web site: "http://www.advsys.net/ken"
 // See the included license file "BUILDLIC.TXT" for license info.
 // This file has been modified from Ken Silverman's original release
-// NEXTDoom: the drawing loops written anew (12/2026) after the ones of
+// NEXTDOSVAULT: the drawing loops written anew (12/2026) after the ones of
 // Chocolate Duke3D, for a CPU with 32 registers, no FPU and a short cache.
 
 #include "platform.h"

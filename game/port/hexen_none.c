@@ -1,4 +1,4 @@
-// NEXTDoom: what only Hexen asks for and this machine hasn't: a 640 x 480
+// NEXTDOSVAULT: what only Hexen asks for and this machine hasn't: a 640 x 480
 // start-up picture, and a CD player
 // GPL-2.0 or later
 #include "doomtype.h"

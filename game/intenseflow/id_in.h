@@ -139,7 +139,7 @@ typedef	struct		{
 									joyMultXH,joyMultYH;
 					} JoystickDef;
 // Global variables
-extern KeyTable<boolean> Keyboard;        // NEXTDoom (SDL.h)
+extern KeyTable<boolean> Keyboard;        // NEXTDOSVAULT (SDL.h)
 extern           boolean    MousePresent;
 extern  volatile boolean    Paused;
 extern  volatile char       LastASCII;

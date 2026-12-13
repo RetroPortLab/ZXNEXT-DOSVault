@@ -1,4 +1,4 @@
-// NEXTDoom: the start, the files and the menu's settings for Duke Nukem 3D
+// NEXTDOSVAULT: the start, the files and the menu's settings for Duke Nukem 3D
 // GPL-2.0 or later
 #include <errno.h>
 #include <fcntl.h>
@@ -8,7 +8,7 @@
 #include <sys/stat.h>
 #include "next_duke.h"
 
-const char *next_data = "/duke3d/duke3d.grp";
+const char *next_data = "/nextdosvault/duke3d/duke3d.grp";
 
 __attribute__((used)) void abort(void) { ng_exit("abort"); }
 __attribute__((used)) void __assert_func(const char *file, int line, const char *func, const char *what)
@@ -19,7 +19,7 @@ __attribute__((used)) void __assert_func(const char *file, int line, const char 
     ng_exit(t);
 }
 
-static char saves[200] = "/duke3d";
+static char saves[200] = "/nextdosvault/duke3d";
 
 // a name without a folder is a file that the game made itself
 static const char *own_path(const char *name)

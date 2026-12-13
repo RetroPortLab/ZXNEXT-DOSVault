@@ -1609,7 +1609,7 @@ static void I_OPL_UnRegisterSong(void *handle)
     OPL_Unlock();
 }
 
-// NEXTDoom: a song is played from its lump, not turned into a file first
+// NEXTDOSVAULT: a song is played from its lump, not turned into a file first
 // (port/midi_stream.c)
 
 static void *I_OPL_RegisterSong(void *data, int len)

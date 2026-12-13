@@ -322,7 +322,7 @@ fixed_t sprbotscreen;
 
 void R_DrawMaskedColumn(column_t * column, signed int baseclip)
 {
-    // NEXTDoom: the globals read once for a column
+    // NEXTDOSVAULT: the globals read once for a column
     const fixed_t basetexturemid = dc_texturemid;
     const fixed_t top = sprtopscreen + FRACUNIT - 1;
     const fixed_t scale = spryscale;
