@@ -1,0 +1,2 @@
+Put your Duke Nukem 3D file, duke3d.grp, in this folder: the shareware's, the full game's or the Atomic Edition's.
+Saved games and the settings are kept here too.

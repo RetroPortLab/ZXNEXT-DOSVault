@@ -8,5 +8,7 @@ _to_delete/
 *.dls
 *.DLS
 *.sf2
+*.grp
+*.GRP
 *.SF2
 __pycache__/

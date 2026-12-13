@@ -1,7 +1,7 @@
 // NEXTDoom: what Chocolate Doom's CMake would have made
 #define PACKAGE_NAME "NEXTDoom"
 #define PACKAGE_TARNAME "nextdoom"
-#define PACKAGE_VERSION "0.11"
+#define PACKAGE_VERSION "0.12"
 #define PACKAGE_STRING "NEXTDoom (Chocolate Doom)"
 #define PROGRAM_PREFIX "next-"
 #define HAVE_DECL_STRCASECMP 1

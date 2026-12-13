@@ -3,6 +3,23 @@
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## Duke Nukem 3D (v0.12)
+
+From Chocolate Duke3D (GPL 2 game; Build engine under BUILDLIC, which must go with it, free and
+over the internet only).
+- `game/duke3d/`: its source, with our changes marked NEXTDoom; `Engine/src/draw.c` is written
+  anew. `game/duke/`: the Next's own picture, input, sound, music and files.
+- Memory: the program and its tables take 2.4 MB, about 1.3 MB is left for pictures and
+  sounds (1.1 MB with General MIDI). Sounds are read when first heard; cutscenes are read from
+  the card 64 KB at a time.
+- Music: the songs are MIDI files with EMIDI controllers (`port/midi_stream.c` reads those now).
+  The AdLib plays them after the game's own driver, with the instruments in the group file.
+- No floats in the game, and no printf for them. 64-bit divisions go through `next_div`.
+- CON names are found by a hash: it took 6 s to compile a small script before that.
+- Simulated with a made-up group file only (pictures, rooms, scripts, sounds, songs): 24 to 34
+  pictures a second in quiet places, 10 to 20 in crowded ones. Save, load, dying, level change,
+  menus, cutscene and quitting tried. Not tried: the real file, its demos and its own scripts.
+
 ## Wolfenstein 3D and Spear of Destiny (v0.11)
 
 From Intenseflow, the new name of Wolf4SDL, commit 73777a6a70 (GPL 2; `game/intenseflow/license-gpl.txt`).
@@ -215,8 +232,8 @@ offers the games whose data files it finds. The bitstream holds nothing about Do
 
 Order (Tyke's): Doom; then Doom II, Heretic, Hexen, Strife (same source tree); then
 Wolfenstein 3D / Spear, Catacomb, Tyrian; then Rise of the Triad, Blake Stone,
-Prince of Persia, Abuse. Quake, Hexen II, Duke Nukem 3D, Shadow Warrior, Descent and
-System Shock need about 8 MB, so they wait for the Pi memory pager.
+Prince of Persia, Abuse. Duke Nukem 3D came first of these (v0.12), as it fits without the
+pager. Quake, Hexen II, Shadow Warrior, Descent and System Shock need about 8 MB, so they wait for the Pi memory pager.
 Not built now, but not shut out: the game CPU's memory path goes through
 one arbiter, where a pager could be added.
 

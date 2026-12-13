@@ -1,0 +1,5 @@
+duke3d/Engine/src/*.c
+duke3d/Game/src/*.c
+port/i_gmmusic.c
+port/midi_stream.c
+port/opl_next.c

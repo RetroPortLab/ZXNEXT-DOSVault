@@ -28,7 +28,9 @@ extern void *Z_TopMalloc(int size);             // z_zone.c
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #endif
+#ifndef ARENA
 #define ARENA    (256 * 1024)
+#endif
 #define SCRATCH  (32 * 1024)        // ... of which, at its end, for an instrument while it is read
 #define VOICES   32
 #define PATCHES  40
@@ -103,6 +105,7 @@ static voice_t voice[VOICES];
 static unsigned int age;
 static int music_volume = 127;
 
+extern int midi_once;              // midi_stream.c
 static midi_file_t *song;
 static midi_track_iter_t *track[TRACKS];
 static int tracks, running;
@@ -753,8 +756,10 @@ static void *GM_RegisterSong(void *data, int len)
     song = MIDI_FromMemory(data, len);
     if (!song) return NULL;
     tracks = MIDI_NumTracks(song);
+    midi_once = 1;
     for (int t = 0; t < tracks; t++) track[t] = MIDI_IterateTrack(song, t);
     scan();
+    midi_once = 0;
     set->regions = set->waves = 0;
     parts_forget();
     for (int i = 0; i < set->patches; i++) read_sf_patch(&set->patch[i]);

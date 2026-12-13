@@ -21,6 +21,10 @@ struct midi_track_iter_s
     signed char map[16];            // MUS: the MIDI channel of each
     byte velocity[16];
     byte meta[4];
+    boolean own_prog, own_vol;      // EMIDI (below)
+    const byte *loop;
+    byte loop_status;
+    int loops;
 };
 
 struct midi_file_s
@@ -155,10 +159,64 @@ static void next_midi(midi_track_iter_t *t)
     set(t, s & 0xF0, s & 15, a, b);
 }
 
+// EMIDI: the controllers of Apogee's and 3D Realms' songs.  A track may be for
+// certain sound cards only, have its own programs and volumes, and loop.
+int midi_card = -1;                 // which card this is (EMIDI_DEVICE_...); -1: no EMIDI
+int midi_once;                      // set while a song is gone through: no loops
+static void emidi(midi_track_iter_t *t)
+{
+    int ch = t->ev.data.channel.channel, a = t->ev.data.channel.param1, b = t->ev.data.channel.param2;
+    if (t->ev.event_type == MIDI_EVENT_PROGRAM_CHANGE && t->own_prog) set(t, MIDI_EVENT_CONTROLLER, ch, 127, 0);
+    if (t->ev.event_type != MIDI_EVENT_CONTROLLER) return;
+    switch (a)
+    {
+        case MIDI_CONTROLLER_VOLUME_MSB: if (t->own_vol) set(t, MIDI_EVENT_CONTROLLER, ch, 127, 0); break;
+        case EMIDI_CONTROLLER_PROGRAM_CHANGE: set(t, MIDI_EVENT_PROGRAM_CHANGE, ch, b, 0); break;
+        case EMIDI_CONTROLLER_VOLUME: set(t, MIDI_EVENT_CONTROLLER, ch, MIDI_CONTROLLER_VOLUME_MSB, b); break;
+        case EMIDI_CONTROLLER_LOOP_BEGIN:
+            t->loop = t->p;
+            t->loop_status = t->status;
+            t->loops = b ? b : -1;
+            break;
+        case EMIDI_CONTROLLER_LOOP_END:
+            if (b != EMIDI_LOOP_FLAG || !t->loop || !t->loops || midi_once) break;
+            if (t->loops > 0) t->loops--;
+            t->p = t->loop;
+            t->status = t->loop_status;
+            break;
+    }
+}
+// which of this a track uses, and whether it is for this card
+static boolean emidi_look(midi_track_iter_t *t)
+{
+    boolean in = true, found = false;
+    t->own_prog = t->own_vol = false;
+    MIDI_RestartIterator(t);
+    for (;;)
+    {
+        int a, b;
+        next_midi(t);
+        if (t->ev.event_type == MIDI_EVENT_META && t->ev.data.meta.type == MIDI_META_END_OF_TRACK) break;
+        if (t->ev.event_type != MIDI_EVENT_CONTROLLER) continue;
+        a = t->ev.data.channel.param1;
+        b = t->ev.data.channel.param2;
+        if (a == EMIDI_CONTROLLER_PROGRAM_CHANGE) t->own_prog = true;
+        if (a == EMIDI_CONTROLLER_VOLUME) t->own_vol = true;
+        if (a == EMIDI_CONTROLLER_TRACK_DESIGNATION)
+        {
+            if (b == EMIDI_DEVICE_ALL || b == midi_card) in = found = true;
+            else if (!found) { found = true; in = false; }
+        }
+        if (a == EMIDI_CONTROLLER_TRACK_EXCLUSION && (b == EMIDI_DEVICE_ALL || b == midi_card)) in = false;
+    }
+    return in;
+}
+
 static void ready(midi_track_iter_t *t)
 {
     if (t->ready) return;
-    if (file.mus) next_mus(t); else next_midi(t);
+    if (file.mus) next_mus(t);
+    else { next_midi(t); if (midi_card >= 0) emidi(t); }
     t->ready = true;
 }
 
@@ -167,6 +225,7 @@ void MIDI_RestartIterator(midi_track_iter_t *t)
     t->p = t->start;
     t->ready = t->last = t->pending = false;
     t->status = 0;
+    t->loop = NULL;
     memset(t->map, -1, sizeof(t->map));
     memset(t->velocity, 127, sizeof(t->velocity));
 }
@@ -175,6 +234,7 @@ midi_track_iter_t *MIDI_IterateTrack(midi_file_t *f, unsigned int n)
     midi_track_iter_t *t = &iters[n];
     t->start = f->start[n];
     t->end = f->end[n];
+    if (midi_card >= 0 && !f->mus && !emidi_look(t)) t->start = t->end;
     MIDI_RestartIterator(t);
     return t;
 }
