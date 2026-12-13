@@ -13,7 +13,7 @@
 #include "games.h"
 #include "fatfs/ff.h"
 
-#define VERSION "NEXTDOSVAULT 0.13"
+#define VERSION "NEXTDOSVAULT 0.14"
 
 // Drives: 0: and 1: are the first FAT32 or exFAT partition of SD0 (the card the
 // Next boots from) and SD1; 2: and 3: are SD0's partitions 2 and 3
@@ -43,8 +43,6 @@ static char gm_name[48];         // the file chosen
 static char gm_path[80];         // where that is, or empty
 static uint8_t hdmi_audio = 1;
 static uint8_t mdpad = 1, joyswap;
-static const uint8_t btn_default[ACTS] = { 0, 1, 5, 3, 4, 2, 7, 6 };   // B C A Y X Z Mode Start
-static uint8_t act_btn[ACTS] = { 0, 1, 5, 3, 4, 2, 7, 6 };
 static uint8_t mouse = 1, mouse_speed = 5;
 static uint8_t autoload = 1;     // start the last game
 static uint8_t always_run = 1, low_detail, screen_size;   // 0: the game's own, else 3 .. 11
@@ -53,34 +51,59 @@ static int running;
 static char status_msg[34];
 static uint32_t cfg_shadow;
 
-static const char *cfg_name(void) { return VAULT "/nextdosvault.cfg"; }
+#define CFG_NAME VAULT "/nextdosvault.cfg"      // what all the games share
+static char own_cfg[64];         // the chosen game's own settings, or empty
 static int atoi_(const char *v) { int n = 0; while (*v >= '0' && *v <= '9') n = n * 10 + *v++ - '0'; return n; }
 
-static const struct { const char *key; uint8_t *v; uint8_t max; } cfg_num[] = {
-	{ "hdmi_720p", &hdmi720, 1 }, { "aspect43", &aspect43, 1 }, { "scanlines", &scanlines, 3 }, { "brightness", &bright, 4 },
-	{ "show_fps", &show_fps, 1 }, { "vga", &vga_mode, 2 }, { "music_volume", &vol_music, 10 }, { "effects_volume", &vol_sfx, 10 },
-	{ "general_midi", &gen_midi, 1 }, { "mono", &mono, 1 }, { "lowpass", &lowpass, 2 }, { "hdmi_audio", &hdmi_audio, 1 }, { "megadrive_pads", &mdpad, 1 },
-	{ "swap_ports", &joyswap, 1 }, { "mouse", &mouse, 1 }, { "mouse_speed", &mouse_speed, 9 }, { "autoload", &autoload, 1 },
-	{ "always_run", &always_run, 1 }, { "low_detail", &low_detail, 1 }, { "screen_size", &screen_size, 11 },
+typedef struct { const char *key; uint8_t *v; uint8_t max, first; } cfg_t;
+static const cfg_t cfg_num[] = {       // (the first ones are a game's own)
+	{ "brightness", &bright, 4, 0 }, { "music_volume", &vol_music, 10, 8 }, { "effects_volume", &vol_sfx, 10, 8 }, { "general_midi", &gen_midi, 1, 0 },
+	{ "mouse", &mouse, 1, 1 }, { "mouse_speed", &mouse_speed, 9, 5 }, { "always_run", &always_run, 1, 1 }, { "low_detail", &low_detail, 1, 0 },
+	{ "screen_size", &screen_size, 11, 0 },
+#define CFG_OWN 9
+	{ "hdmi_720p", &hdmi720, 1, 1 }, { "aspect43", &aspect43, 1, 1 }, { "scanlines", &scanlines, 3, 0 },
+	{ "show_fps", &show_fps, 1, 0 }, { "vga", &vga_mode, 2, 0 }, { "mono", &mono, 1, 0 }, { "lowpass", &lowpass, 2, 0 }, { "hdmi_audio", &hdmi_audio, 1, 1 },
+	{ "megadrive_pads", &mdpad, 1, 1 }, { "swap_ports", &joyswap, 1, 0 }, { "autoload", &autoload, 1, 1 },
 };
 #define CFG_NUMS (sizeof(cfg_num) / sizeof(cfg_num[0]))
 
-static void cfg_save(void)
+static const char *const btn_names[8] = { "B", "C", "Z", "Y", "X", "A", "Start", "Mode" };
+// a button's name, "Y+X" for one with Strafe's held
+static const char *btn_text(int b)
+{
+	static char v[16];
+	if (b > 15) return "none";
+	int s = act_strafe();
+	snprintf_(v, sizeof(v), "%s%s%s", b < 8 ? "" : s < 8 ? btn_names[s] : "Strafe", b < 8 ? "" : "+", btn_names[b & 7]);
+	return v;
+}
+static int btn_number(const char *t)
+{
+	const char *p = strchr(t, '+');
+	for (int b = 0; b < 8; b++) if (!strcmp(p ? p + 1 : t, btn_names[b])) return p ? b + WITH_STRAFE : b;
+	return NO_BUTTON;
+}
+
+// one of the two files: what the games share, or the chosen game's own
+static void cfg_write(int own)
 {
 	FIL fl; UINT n; char *line = (char *)scratch;
+	const char *name = own ? own_cfg : CFG_NAME;
 	f_mkdir(VAULT);
-	if (f_open(&fl, cfg_name(), FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) return;
+	if (!name[0] || f_open(&fl, name, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) return;
 	#define ADD(...) do { int l = strlen(line); snprintf_(line + l, sizeof(scratch) - l, __VA_ARGS__); } while (0)
-	snprintf_(line, sizeof(scratch), "game=%s\ngame_data=%s\ninstruments=%s\n", last_bin, last_id, gm_name);
-	for (int i = 0; i < ADDONS; i++) ADD("addon%d=%s\n", i + 1, addon[i]);
-	ADD("pad_buttons=");
-	for (int i = 0; i < ACTS; i++) ADD("%d%s", act_btn[i] & 15, i < ACTS - 1 ? "," : "\n");
-	for (unsigned i = 0; i < CFG_NUMS; i++) ADD("%s=%u\n", cfg_num[i].key, *cfg_num[i].v);
+	line[0] = 0;
+	if (own) {
+		for (int a = 0; a < acts_n; a++) ADD("button %s=%s\n", act_name(a), btn_text(act_btn[a]));
+		for (int i = 0; i < ADDONS; i++) ADD("addon%d=%s\n", i + 1, addon[i]);
+	}
+	else ADD("game=%s\ngame_data=%s\ninstruments=%s\n", last_bin, last_id, gm_name);
+	for (unsigned i = own ? 0 : CFG_OWN; i < (own ? CFG_OWN : CFG_NUMS); i++) ADD("%s=%u\n", cfg_num[i].key, *cfg_num[i].v);
 	f_write(&fl, line, strlen(line), &n);
 	f_close(&fl);
 }
+static void cfg_save(void) { cfg_write(0); cfg_write(1); }
 
-// a text file into the scratch buffer, 0-terminated
 static char *file_text(const char *name)
 {
 	FIL f; UINT n;
@@ -110,9 +133,9 @@ static __attribute__((noinline)) void next_cfg_load(void)
 	}
 }
 
-static __attribute__((noinline)) void cfg_load(void)
+static __attribute__((noinline)) void cfg_load(const char *name)
 {
-	char *l = file_text(cfg_name());
+	char *l = file_text(name);
 	if (!l) return;
 	while (*l) {
 		char *e = strchr(l, '\n'); if (e) *e = 0;
@@ -124,9 +147,7 @@ static __attribute__((noinline)) void cfg_load(void)
 			else if (!strcmp(l, "game_data")) strlcpy_(last_id, v, sizeof(last_id));
 			else if (!strcmp(l, "instruments")) strlcpy_(gm_name, v, sizeof(gm_name));
 			else if (!memcmp(l, "addon", 5)) { int i = l[5] - '1'; if (i >= 0 && i < ADDONS) strlcpy_(addon[i], v, PATH_LEN); }
-			else if (!strcmp(l, "pad_buttons")) {
-				for (int i = 0; i < ACTS && *v; i++) { int b = atoi_(v); act_btn[i] = b < 8 ? b : NO_BUTTON; while (*v && *v != ',') v++; if (*v) v++; }
-			}
+			else if (!memcmp(l, "button ", 7)) { for (int a = 0; a < acts_n; a++) if (!strcmp(l + 7, act_name(a))) act_btn[a] = btn_number(v); }
 			else for (unsigned i = 0; i < CFG_NUMS; i++) if (!strcmp(l, cfg_num[i].key)) { int x = atoi_(v); *cfg_num[i].v = x > cfg_num[i].max ? cfg_num[i].max : x; }
 		}
 		if (!e) break;
@@ -134,6 +155,15 @@ static __attribute__((noinline)) void cfg_load(void)
 	}
 	if (!mouse_speed) mouse_speed = 1;
 	if (screen_size && screen_size < 3) screen_size = 3;
+}
+
+// the chosen game's actions and its own settings, or as they are at first
+static void own_load(void)
+{
+	game_own(cur, own_cfg, sizeof(own_cfg));
+	for (int i = 0; i < CFG_OWN; i++) *cfg_num[i].v = cfg_num[i].first;
+	for (int i = 0; i < ADDONS; i++) addon[i][0] = 0;
+	if (own_cfg[0]) cfg_load(own_cfg);
 }
 
 // ------------------------------------------------------------ core control
@@ -154,7 +184,7 @@ static void apply(void)
 	CORE_CFG  = c;
 	CORE_CFG2 = vol[vol_music] | ((uint32_t)vol[vol_sfx] << 8);
 	GAME_SET  = bright | (show_fps ? 0x08 : 0) | (always_run ? 0x10 : 0) | (low_detail ? 0x20 : 0) | ((uint32_t)screen_size << 8);
-	input_pad_setup(act_btn, joyswap);
+	input_pad_setup(joyswap);
 	input_mouse_setup(mouse, mouse_speed);
 }
 
@@ -213,12 +243,13 @@ static int game_start(void)
 
 static void game_choose(int g)
 {
-	// (another game's add-ons are not this one's)
-	if (g != cur) for (int i = 0; i < ADDONS; i++) addon[i][0] = 0;
+	int other = g != cur;
+	if (other) game_stop();             // (the keys it holds are let go with its own actions)
 	cur = g;
 	strlcpy_(last_bin, bin_name[game[g].bin], sizeof(last_bin));
 	strlcpy_(last_id, game[g].id, sizeof(last_id));
-	cfg_save();
+	if (other) own_load();
+	cfg_write(0);
 }
 
 // ------------------------------------------------------------ file list
@@ -318,13 +349,13 @@ static void win_start(const char *name)
 }
 
 // ------------------------------------------------------------ the menu's pages
-enum { PG_MAIN, PG_GAME, PG_CTRL, PG_VIDEO, PG_SOUND, PG_GAMES, PG_FILES };
+enum { PG_MAIN, PG_GAME, PG_CTRL, PG_VIDEO, PG_SOUND, PG_GAMES, PG_FILES, PG_BTN };
 static int page;
 
 // what an item is: a setting with names for its values, a number, another
 // page, or something to do
 enum { T_PICK, T_NUM, T_PAGE, T_DO };
-enum { DO_START, DO_ADDON, DO_EXIT, DO_BACK, DO_ACT, DO_BUTTONS, DO_GM };
+enum { DO_START, DO_ADDON, DO_EXIT, DO_BACK, DO_GM };
 typedef struct {
 	uint8_t type, min, max, rule;       // T_PAGE, T_DO: max says which; T_DO: min is its number
 	const char *icon, *label;
@@ -344,7 +375,6 @@ static const char *const n_dvi[]    = { "off (DVI)", "on" };
 static const char *const n_port[]   = { "left port", "right port" };
 static const char *const n_start[]  = { "this menu", "the last game" };
 static const char *const n_detail[] = { "high", "low" };
-static const char *const btn_names[8] = { "B", "C", "Z", "Y", "X", "A", "Start", "Mode" };
 
 #define PAGE(ic, l, p, r)            { T_PAGE, 0, p, r, ic, l, 0, 0 }
 #define DO(ic, l, d, n, r)           { T_DO, n, d, r, ic, l, 0, 0 }
@@ -371,15 +401,7 @@ static const item_t it_game[] = {
 static const item_t it_ctrl[] = {
 	PICK(IC_JOYSTICK, "Mega Drive pads", mdpad, n_onoff, 0),
 	PICK(IC_JOYSTICK, "Player 1", joyswap, n_port, 1),
-	DO(IC_JOYSTICK, "Fire", DO_ACT, ACT_FIRE, 0),
-	DO(IC_JOYSTICK, "Use, open", DO_ACT, ACT_USE, 0),
-	DO(IC_JOYSTICK, "Run", DO_ACT, ACT_RUN, 0),
-	DO(IC_JOYSTICK, "Strafe", DO_ACT, ACT_STRAFE, 0),
-	DO(IC_JOYSTICK, "Weapon before", DO_ACT, ACT_PREV, 0),
-	DO(IC_JOYSTICK, "Weapon after", DO_ACT, ACT_NEXT, 0),
-	DO(IC_JOYSTICK, "Map", DO_ACT, ACT_MAP, 0),
-	DO(IC_JOYSTICK, "Game's menu", DO_ACT, ACT_MENU, 0),
-	DO(IC_RESET, "Default buttons", DO_BUTTONS, 0, 1),
+	PAGE(IC_JOYSTICK, "Buttons", PG_BTN, 1),
 	PICK(IC_THUMB, "Mouse", mouse, n_onoff, 0),
 	NUM(IC_THUMB, "Mouse speed", mouse_speed, 1, 9, 1),
 	DO(IC_EXIT, "Back", DO_BACK, 0, 0),
@@ -414,7 +436,7 @@ static int item_off(const item_t *i)
 	int rgb = vga_rgb();
 	if (i->type == T_DO && i->max == DO_ADDON) return cur < 0 || !game[cur].addons;
 	if (i->type == T_DO && i->max == DO_GM) return !gen_midi;
-	if (i->type == T_DO && i->max == DO_ACT) return !mdpad && act_btn[i->min] != NO_BUTTON && act_btn[i->min] > 1;
+	if (i->type == T_PAGE && i->max == PG_BTN) return cur < 0 || !acts_n;
 	if (i->v == &hdmi720) return rgb;
 	if (i->v == &scanlines) return rgb || !hdmi720;
 	if (i->v == &mouse_speed) return !mouse;
@@ -436,11 +458,11 @@ static const char *scrolled(const char *s, int room)
 static const char *item_value(const item_t *i, int sel)
 {
 	static char v[12];
+	if (i->type == T_PAGE && i->max == PG_BTN) return cur >= 0 ? scrolled(game[cur].title, sel ? 19 : 99) : "choose a game";
 	if (i->type == T_PAGE) return i->max != PG_GAMES ? 0 : cur >= 0 ? scrolled(game[cur].title, sel ? 22 : 99) : games_n ? "choose one" : "none found";
 	if (i->type == T_DO) {
 		if (i->max == DO_ADDON) { const char *a = addon[i->min]; return item_off(i) ? "" : a[0] ? scrolled(basename_(a), sel ? 18 : 99) : "none"; }
 		if (i->max == DO_GM) return !gen_midi ? "" : gm_path[0] ? scrolled(gm_name, sel ? 18 : 99) : "none found";
-		if (i->max == DO_ACT) return sel && learning ? "press a button" : act_btn[i->min] < 8 ? btn_names[act_btn[i->min]] : "none";
 		return 0;
 	}
 	if (i->v == &vga_mode && vga_mode == 0) return vga_rgb() ? "as Next: RGB" : "as Next: 31 kHz";
@@ -487,11 +509,27 @@ static void draw_menu(void)
 		}
 		if (page == PG_MAIN && !sd_mounted) draw_footer("No SD card (FAT32 or exFAT)", 1);
 		else if (status_msg[0]) draw_footer(status_msg, 1);
-		else if (learning) draw_footer("Press the pad's button for this", 0);
-		else if (s->type == T_DO && s->max == DO_ACT) draw_footer("Enter set   \x1e none", 0);
 		else if (s->type <= T_NUM) draw_footer(page == PG_MAIN ? "\x1e \x1f change   Esc close" : "\x1e \x1f change   Esc back", 0);
 		else if (page == PG_MAIN && running && log_line[0] && s->max == DO_EXIT) draw_footer(log_line, 0);
 		else draw_footer(page == PG_MAIN ? "Enter select   Esc close" : "Enter select   Esc back", 0);
+	}
+	else if (page == PG_BTN) {
+		// the game's actions, then "Default buttons" and "Back"
+		snprintf_(v, sizeof(v), "Buttons: %s", game[cur].title);
+		draw_title(v);
+		if (menu_sel < menu_top) menu_top = menu_sel;
+		if (menu_sel >= menu_top + 14) menu_top = menu_sel - 13;
+		for (int i = 0; i < 14 && menu_top + i < acts_n + 2; i++) {
+			int a = menu_top + i, sel = a == menu_sel;
+			if (a >= acts_n) osd_item(1 + i, a == acts_n ? IC_RESET : IC_EXIT, a == acts_n ? "Default buttons" : "Back", 0, sel, 0);
+			else {
+				osd_item(1 + i, IC_JOYSTICK, act_name(a), sel && learning ? "press a button" : btn_text(act_btn[a]), sel, 0);
+				if (!sel && (act_btn[a] > 15 || (!mdpad && (act_btn[a] & 7) > 1))) osd_style(1 + i, ST_DIM);
+			}
+		}
+		osd_scrollbar(1, 14, menu_top, 14, acts_n + 2);
+		if (learning) draw_footer(act_key[menu_sel] == 0x38 ? "Press a button" : "Press it, or hold Strafe and it", 0);
+		else draw_footer(menu_sel < acts_n ? "Enter set   \x1e none   Esc back" : "Enter select   Esc back", 0);
 	}
 	else if (page == PG_GAMES) {
 		draw_title("Choose a game");
@@ -534,6 +572,11 @@ static void go_page(int p, int sel) { page = p; menu_sel = sel; menu_top = 0; le
 static void go_back(void)
 {
 	int from = page, n = 0;
+	if (from == PG_BTN) {
+		while (it_ctrl[n].type != T_PAGE) n++;
+		go_page(PG_CTRL, n);
+		return;
+	}
 	if (from == PG_FILES) n = 1 + pick;
 	else for (int i = 0; i < pages[PG_MAIN].n; i++) if (it_main[i].type == T_PAGE && it_main[i].max == from) n = i;
 	go_page(PG_MAIN, n);
@@ -601,7 +644,9 @@ static void item_key(int k)
 			else x = x < i->min ? i->min : x > i->max ? (enter ? i->min : i->max) : x;
 			if (i->v == &screen_size && x < 3) x = 0;
 			*i->v = x;
-			apply(); cfg_save();
+			int own = 0;
+			while (own < (int)CFG_NUMS && cfg_num[own].v != i->v) own++;
+			apply(); cfg_write(own < CFG_OWN);
 			if (i->v == &gen_midi) gm_changed(0);
 		}
 		else if (i->type == T_PAGE) {
@@ -623,12 +668,24 @@ static void item_key(int k)
 		case DO_EXIT:  if (enter && running) { menu_close(); return; } break;
 		case DO_BACK:  if (enter) go_back(); break;
 		case DO_GM:    gm_changed(k == MK_LEFT ? -1 : 1); cfg_save(); break;
-		case DO_BUTTONS: if (enter) { memcpy(act_btn, btn_default, ACTS); apply(); cfg_save(); } break;
-		case DO_ACT:
-			if (enter) { learning = 1; input_pad_learn(1); }
-			else if (k == MK_LEFT) { act_btn[i->min] = NO_BUTTON; apply(); cfg_save(); }
-			break;
 		}
+		break;
+	}
+	draw_menu();
+}
+
+static void btn_key(int k)
+{
+	int n = acts_n + 2;
+	switch (k) {
+	case MK_UP:    menu_sel = (menu_sel + n - 1) % n; break;
+	case MK_DOWN:  menu_sel = (menu_sel + 1) % n; break;
+	case MK_ESC: case MK_BACK: go_back(); break;
+	case MK_LEFT:  if (menu_sel < acts_n) { act_btn[menu_sel] = NO_BUTTON; cfg_write(1); } break;
+	case MK_ENTER:
+		if (menu_sel < acts_n) { learning = 1; input_pad_learn(act_key[menu_sel] == 0x38 ? 2 : 1); }
+		else if (menu_sel == acts_n) { act_default(); cfg_write(1); }
+		else go_back();
 		break;
 	}
 	draw_menu();
@@ -705,6 +762,7 @@ static __attribute__((noinline)) void menu_key(int k)
 		draw_menu();
 	}
 	else if (page <= PG_SOUND) item_key(k);
+	else if (page == PG_BTN) btn_key(k);
 	else if (page == PG_GAMES) games_key(k);
 	else files_key(k);
 }
@@ -731,18 +789,19 @@ static void joy_menu_poll(void)
 	}
 }
 
-// the pad button the Controls page waits for: the action that had it takes
+// the pad button the Buttons page waits for: the action that had it takes
 // the one this action had
 static void learn_poll(void)
 {
 	if (!learning) return;
 	int b = input_pad_learnt();
 	if (b < 0) return;
-	int a = it_ctrl[menu_sel].min;
-	for (int i = 0; i < ACTS; i++) if (i != a && act_btn[i] == b) act_btn[i] = act_btn[a];
+	int a = menu_sel, was = act_btn[a], o = act_of(b);
+	if (o >= 0 && o != a) act_btn[o] = act_key[o] == 0x38 && was > 7 ? NO_BUTTON : was;   // (Strafe can't be held with itself)
 	act_btn[a] = b;
+	if ((o = act_of(act_strafe() + WITH_STRAFE)) >= 0 && act_strafe() < 8) act_btn[o] = NO_BUTTON;
 	learning = 0;
-	apply(); cfg_save();
+	cfg_write(1);
 	draw_menu();
 }
 
@@ -788,7 +847,7 @@ int main(void)
 	sd_mounted = card_ok[0] | card_ok[1];
 	pick_home_card();
 	POST = sd_mounted ? 0x02 : 0x42;
-	if (sd_mounted) { next_cfg_load(); cfg_load(); games_scan(); cur = game_find(last_bin, last_id); }
+	if (sd_mounted) { next_cfg_load(); cfg_load(CFG_NAME); games_scan(); cur = game_find(last_bin, last_id); own_load(); }
 	apply();
 
 	if (!(sd_mounted && autoload && cur >= 0 && game_start())) menu_open();

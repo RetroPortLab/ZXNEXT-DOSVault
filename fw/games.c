@@ -7,6 +7,7 @@
 #include "lib.h"
 #include "hw.h"
 #include "games.h"
+#include "input.h"
 #include "fatfs/ff.h"
 #include "../game/lib/service.h"
 
@@ -37,8 +38,56 @@ static game_header *header(const char *name)
 	if (f_open(&f, path, FA_READ) != FR_OK) return 0;
 	int ok = f_read(&f, h, offsetof(game_header, args), &n) == FR_OK && n == offsetof(game_header, args) && h->magic == GH_MAGIC;
 	f_close(&f);
-	h->files[sizeof(h->files) - 1] = h->title[31] = h->dir[31] = 0;
+	h->files[sizeof(h->files) - 1] = h->actions[sizeof(h->actions) - 1] = h->title[31] = h->dir[31] = 0;
 	return ok ? h : 0;
+}
+
+// what a game's own files are named after: its data file (doom1), or that
+// file's extension (wl6)
+static void own_name(char *id, int n, int g, const game_header *h)
+{
+	strlcpy_(id, game[g].id[0] == '*' ? "game" : game[g].id, n);
+	char *dot = strrchr(id, '.');
+	if (dot && (h->flags & GH_SAVES_BY_EXT)) memmove(id, dot + 1, strlen(dot)); else if (dot) *dot = 0;
+}
+
+// ------------------------------------------------------------ the actions
+int acts_n;
+uint8_t act_key[ACTS_MAX], act_btn[ACTS_MAX];
+static char act_text[sizeof(((game_header *)0)->actions)];      // the header's, its ; and = made 0
+static uint16_t act_at[ACTS_MAX];
+
+static int hex_(char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1; }
+const char *act_name(int a) { return act_text + act_at[a]; }
+int act_of(int btn) { for (int a = 0; a < acts_n; a++) if (act_btn[a] == btn) return a; return -1; }
+int act_strafe(void) { for (int a = 0; a < acts_n; a++) if (act_key[a] == 0x38) return act_btn[a]; return NO_BUTTON; }
+void act_default(void)
+{
+	for (int a = 0; a < acts_n; a++) {
+		int b = hex_(act_name(a)[strlen(act_name(a)) + 3]);
+		act_btn[a] = b < 0 ? NO_BUTTON : b;
+	}
+}
+
+void game_own(int g, char *cfg, int n)
+{
+	game_header *h = g >= 0 ? header(bin_name[game[g].bin]) : 0;
+	char id[14];
+	acts_n = 0;
+	cfg[0] = 0;
+	if (!h) return;
+	if (game[g].id[0] != '*') { own_name(id, sizeof(id), g, h); snprintf_(cfg, n, "%s/%s.cfg", h->dir, id); }
+	strlcpy_(act_text, h->actions[0] ? h->actions : "Fire=1D0;Use, open=391;Run=2A5;Strafe=383;Weapon before=1A4;Weapon after=1B2;Map=0F7;Game menu=016", sizeof(act_text));
+	for (char *e = act_text, *next; *e && acts_n < ACTS_MAX; e = next) {
+		next = strchr(e, ';');
+		if (next) *next++ = 0; else next = e + strlen(e);
+		char *v = strchr(e, '=');
+		if (!v || strlen(v) < 4) continue;
+		*v = 0;
+		act_at[acts_n] = e - act_text;
+		act_key[acts_n++] = hex_(v[1]) << 4 | hex_(v[2]);
+	}
+	act_default();
 }
 
 static void add_games(int b)
@@ -106,8 +155,8 @@ int game_load(int g, const char *const *addon, int addons, const char **why)
 	if (!h) return 0;
 	if (h->contract != CONTRACT) { *why = h->contract > CONTRACT ? "This game needs a newer core" : "This game's program is too old"; return 0; }
 	uint32_t size = h->bytes;
-	int by_ext = (h->flags & GH_SAVES_BY_EXT) != 0;
 	char dir[32]; strlcpy_(dir, h->dir, sizeof(dir));
+	char id[14]; own_name(id, sizeof(id), g, h);
 
 	snprintf_(path, sizeof(path), "%s/%s", bin_dir, bin_name[game[g].bin]);
 	if (f_open(&f, path, FA_READ) != FR_OK) return 0;
@@ -118,10 +167,6 @@ int game_load(int g, const char *const *addon, int addons, const char **why)
 	// the arguments, and a folder for its saved games
 	char *a = (char *)scratch;
 	int room = sizeof(((game_header *)0)->args);
-	char id[14]; strlcpy_(id, game[g].id[0] == '*' ? "game" : game[g].id, sizeof(id));
-	// (named after its data file: doom1; or that file's extension: wl6)
-	char *dot = strrchr(id, '.');
-	if (dot && by_ext) memmove(id, dot + 1, strlen(dot)); else if (dot) *dot = 0;
 	snprintf_(a, room, "title=%s\ndir=%s\n", game[g].title, dir);
 	if (game[g].id[0] != '*') { int l = strlen(a); snprintf_(a + l, room - l, "data=%s/%s\n", dir, game[g].id); }
 	for (int i = 0; i < addons; i++) if (addon[i][0]) {

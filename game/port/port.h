@@ -19,7 +19,6 @@ int  port_in_menu(void);            // the game's own menu is up
 int  port_typing(void);             // the player types a text
 int  port_in_level(void);           // keys W A S D walk
 void port_keys(void);               // the game's own keys, before its settings are read
-int  port_game_key(int k, int strafe);       // a key pressed in a level (Strafe held or not): what it is then
 void port_settings(uint32_t now, uint32_t before);      // the menu's settings word changed
 
 #endif

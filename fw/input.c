@@ -4,7 +4,7 @@
 //
 // Keys go to a game as a PC's scan codes (set 1, bit 7: an extended key).
 // Player 1's pad is keys too: its directions are the cursor keys, and each
-// action of the menu's Controls page has a button and a key.
+// action of the game (the menu's Buttons page) has a button and a key.
 //
 // (NEXTOric's input.c, with NEXTMacPlus's mouse.)
 //
@@ -13,6 +13,7 @@
 #include "hw.h"
 #include "input.h"
 #include "osd.h"
+#include "games.h"
 
 // ------------------------------------------------------------ events to the game
 static void event(uint32_t v)
@@ -334,28 +335,33 @@ static void membrane_poll(void)
 // 6-button pad opens the menu, and nothing goes to the game until every
 // button is up again.  So that Start alone can have an action too, it counts
 // when it is let go.
-static const uint16_t act_key[ACTS] = {
-	0x014,          // fire: Ctrl
-	0x029,          // use, open: Space
-	0x012,          // run: Shift
-	0x011,          // strafe: Alt
-	0x054, 0x05B,   // the weapon before and after: [ ]
-	0x00D,          // map: Tab
-	0x076 };        // the game's menu: Esc
 static const uint16_t dir_key[4] = { 0x174, 0x16B, 0x172, 0x175 };   // right left down up
-static uint8_t act_btn[ACTS];
+static uint16_t btn_key[8];       // the key each button holds down now
 static uint8_t p1;                // player 1's port
 static uint16_t pads_prev[2];     // [7:0] buttons, [11:8] directions
 static uint8_t pads_hold;
-static uint8_t pad_learn;         // the Controls page waits for a button
+static uint8_t pad_learn;         // the Buttons page waits for a button (2: for Strafe's own)
+static uint8_t learn_strafe;      // Strafe's is down, and may be let go or held for another
 static int8_t  pad_learnt = -1;
 static uint16_t tap_key;          // Start's key, down for a moment
 static uint32_t tap_t;
 #define B_START 0x40
 #define B_Z     0x04
 
-void input_pad_setup(const uint8_t *a, int swap) { memcpy(act_btn, a, ACTS); p1 = swap ? 1 : 0; }
-void input_pad_learn(int on) { pad_learn = on; pad_learnt = -1; }
+void input_pad_setup(int swap) { p1 = swap ? 1 : 0; }
+void input_pad_learn(int on) { pad_learn = on; pad_learnt = -1; learn_strafe = 0; }
+
+// the key (set 2) for a button pressed with these held: with Strafe's held, the
+// action that wants both, if there is one
+static uint16_t key_for(int b, uint16_t held)
+{
+	int s = act_strafe(), a = -1;
+	if (s < 8 && s != b && (held >> s) & 1) a = act_of(b + WITH_STRAFE);
+	if (a < 0) a = act_of(b);
+	if (a < 0) return 0;
+	for (unsigned c = 0; c < sizeof(set1); c++) if (set1[c] == (act_key[a] & 0x7F)) return c | (act_key[a] & 0x80 ? 0x100 : 0);
+	return 0;
+}
 int  input_pad_learnt(void) { int b = pad_learnt; pad_learnt = -1; return b; }
 
 static uint8_t pad_buttons(uint32_t raw, int port)
@@ -374,8 +380,11 @@ static void pad_keys(uint16_t from, uint16_t to)
 {
 	uint16_t ch = (from ^ to) & ~B_START;
 	for (int d = 0; d < 4; d++) if ((ch >> (8 + d)) & 1) input_key(dir_key[d], (to >> (8 + d)) & 1);
-	for (int a = 0; a < ACTS; a++)
-		if (act_btn[a] < 8 && (ch >> act_btn[a]) & 1) input_key(act_key[a], (to >> act_btn[a]) & 1);
+	for (int b = 0; b < 8; b++) if ((ch >> b) & 1) {
+		if (btn_key[b]) input_key(btn_key[b], 0);
+		btn_key[b] = (to >> b) & 1 ? key_for(b, to) : 0;
+		if (btn_key[b]) input_key(btn_key[b], 1);
+	}
 }
 
 static void pads_release(void)
@@ -398,9 +407,15 @@ static void pads_poll(void)
 		}
 		uint16_t pressed = now[p] & ~pads_prev[p] & 0xFF;
 		if (pad_learn && pressed) {
-			for (int b = 0; b < 8; b++) if ((pressed >> b) & 1) { pad_learnt = b; break; }
-			pad_learn = 0;
+			int s = pad_learn == 1 ? act_strafe() : NO_BUTTON, b = 0;
+			if (s < 8 && (pressed >> s) & 1 && !(pressed & ~(1u << s))) learn_strafe = 1;
+			else {
+				while (b == s || !((pressed >> b) & 1)) b++;
+				pad_learnt = s < 8 && (now[p] >> s) & 1 ? b + WITH_STRAFE : b;
+				pad_learn = 0;
+			}
 		}
+		else if (pad_learn && learn_strafe && (pads_prev[p] & ~now[p] & 0xFF)) { pad_learnt = act_strafe(); pad_learn = 0; }
 	}
 	if (pads_hold || osd_visible()) {
 		if (!((now[0] | now[1]) & 0xFF)) pads_hold = 0;
@@ -413,7 +428,7 @@ static void pads_poll(void)
 	if (now[p1] != pads_prev[p1]) {
 		pad_keys(pads_prev[p1], now[p1]);
 		if ((pads_prev[p1] & B_START) && !(now[p1] & B_START) && !tap_key)
-			for (int a = 0; a < ACTS; a++) if (act_btn[a] == 6) { tap_key = act_key[a]; tap_t = millis(); input_key(tap_key, 1); break; }
+			if ((tap_key = key_for(6, now[p1]))) { tap_t = millis(); input_key(tap_key, 1); }
 	}
 	pads_prev[0] = now[0]; pads_prev[1] = now[1];
 }

@@ -28,21 +28,6 @@ void port_keys(void)
     key_message_refresh = '\\';
 }
 
-// with Strafe held the weapon buttons choose an item, Use uses it and the map
-// button shows the mission; without it "weapon before" jumps
-int port_game_key(int k, int strafe)
-{
-    if (!strafe) return k == '[' ? key_jump : k;
-    switch (k)
-    {
-        case '[': return key_invleft;
-        case ']': return key_invright;
-        case ' ': return key_invuse;
-        case KEY_TAB: return key_mission;
-    }
-    return k;
-}
-
 // the NEXTDOSVAULT menu's game options; what is left to the game there stays as
 // the game's own menu has it
 void port_settings(uint32_t now, uint32_t before)

@@ -1,5 +1,5 @@
 # NEXTDOSVAULT: a game program's header (service.h) and start
-# GAME_TITLE, GAME_DIR, GAME_EXT, GAME_FILES, GAME_FLAGS come from the game's
+# GAME_TITLE, GAME_DIR, GAME_EXT, GAME_FILES, GAME_FLAGS, GAME_ACTIONS come from the game's
 # own header.inc
 #include "header.inc"
 
@@ -20,7 +20,11 @@
 	FIELD(GAME_DIR, 32)
 	FIELD(GAME_EXT, 16)
 	.zero 16
-	FIELD(GAME_FILES, 1024)
+#ifndef GAME_ACTIONS
+#define GAME_ACTIONS ""
+#endif
+	FIELD(GAME_FILES, 512)
+	FIELD(GAME_ACTIONS, 512)
 	.global ng_args
 ng_args:
 	.zero 896

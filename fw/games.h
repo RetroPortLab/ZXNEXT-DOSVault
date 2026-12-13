@@ -24,6 +24,18 @@ int  game_find(const char *bin, const char *id);    // its place in the list, or
 extern const char *gm_file;                         // the instruments for General MIDI music, or 0: the AdLib
 int  game_load(int g, const char *const *addon, int addons, const char **why);
 
+// ---- the chosen game's actions for a pad's buttons
+#define ACTS_MAX 32
+extern int acts_n;
+extern uint8_t act_key[ACTS_MAX];                   // PC scan code, set 1, bit 7: an extended key
+extern uint8_t act_btn[ACTS_MAX];                   // input.h: 0-7, 8-15 with Strafe's held, NO_BUTTON
+const char *act_name(int a);
+int  act_of(int btn);                               // the action that has a button, or -1
+int  act_strafe(void);                              // Strafe's button, or NO_BUTTON
+void act_default(void);
+// game g's actions (g < 0: none), and the file its own settings are in ("": none)
+void game_own(int g, char *cfg, int n);
+
 // ---- what a running game asks for (serve.c)
 extern char log_line[34];                           // the game's last line of text
 void serve_start(void);                             // forget all files, start the log

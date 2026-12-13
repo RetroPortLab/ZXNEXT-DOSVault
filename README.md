@@ -1,8 +1,14 @@
-# ZXNEXT-DOSVAULT v0.13
+# ZXNEXT-DOSVAULT v0.14
 
 A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny and Duke Nukem 3D.
 
 ## What's new
+
+**v0.14: each game has its own controls and settings**
+- **Every game has its own list of things the pad's buttons can do**, all of them yours to choose: jumping in Hexen, Strife and Duke Nukem 3D, crouching and the jetpack in Duke Nukem 3D, carried items, flying, looking up and down, quick save and more. See "Choosing the pad's buttons" below.
+- An action can also be two buttons together: hold Strafe and press another.
+- **Each game remembers its own settings:** its buttons, add-ons, always run, screen size, detail, mouse, brightness, volumes and kind of music. They start afresh in this version, so set them again if you had changed them.
+- In Duke Nukem 3D, crouching on the pad now lasts as long as you hold the buttons.
 
 **v0.13: a new name, NEXTDOSVAULT**
 - NEXTDoom is now **NEXTDOSVAULT**, as it has grown well past Doom.
@@ -100,10 +106,18 @@ A photo of the screen is the best way to report what you see.
 - **Add-on 1, Add-on 2:** extra levels for the game (`.wad` or `.deh` files). Press left to take one out.
 - **Start the game**
 - **Game options:** always run, screen size and detail.
-- **Controls:** Mega Drive pads on or off, which port is player 1, and the pad button for each action (press Enter, then the button you want; left clears it). Default buttons puts them back. Mouse on or off, and its speed.
+- **Controls:** Mega Drive pads on or off, which port is player 1, and **Buttons**, the pad's buttons for the chosen game. Mouse on or off, and its speed.
 - **Picture:** HDMI at 720p or 480p, 4:3 or square pixels, scanlines, brightness, the VGA connector (as the Next is set up, 31 kHz, or 15 kHz RGB), and the frame rate.
 - **Sound:** the music as AdLib or General MIDI, and its instruments, music and effects volume, stereo or mono, a low-pass filter for a softer sound, and HDMI sound on or off.
 - **At start:** the last game, or this menu.
+
+Brightness, the volumes, AdLib or General MIDI, add-ons, the mouse and everything in Game options and Buttons are kept separately for each game. The rest is shared by all of them.
+
+**Choosing the pad's buttons:**
+1. Choose the game in **Game**, then open the menu again and go to **Controls**, then **Buttons**. It lists everything that game can do.
+2. Go to an action, press Enter, then press the pad button you want. If another action had that button, the two change places.
+3. For two buttons together, hold the Strafe button and press the other one. The list shows it as, for example, Y+X.
+4. Left takes the button off an action. **Default buttons**, at the end of the list, puts them all back for this game.
 
 **The pad, unless you change it:** B fires, C opens doors, A runs, Y strafes, X and Z change weapon, Mode shows the map, Start opens the game's own menu.
 
@@ -119,7 +133,7 @@ A photo of the screen is the best way to report what you see.
 
 **Wolfenstein 3D and Spear of Destiny:** the cursor keys or W A S D move, Ctrl fires, Space or E opens doors and pushes walls, Shift runs, Alt strafes, 1 to 4 or [ and ] choose a weapon. F2 saves, F3 loads. On the pad the buttons are the same as in Doom; in these games' own menus Fire or the Use button accepts, and Start goes back. Their music is always AdLib. Their own Sound menu can switch the effects to the PC speaker.
 
-**Duke Nukem 3D:** the cursor keys or W A S D move, Ctrl fires, Space or E opens doors and presses switches, Shift runs, Alt strafes, / or Q jumps, Z crouches, 1 to 0 choose a weapon, and P and ] go to the one before and after. ; and ' choose a thing you carry and Enter uses it. Page Up and Page Down look up and down, Tab shows the map, F2 saves and F3 loads. The mouse fires with the left button, jumps with the right one and opens with the middle one. On the pad, X jumps and Z goes to the next weapon; hold Strafe (Y) and press X to crouch (X again stands up), Z to choose a thing you carry, or C to use it.
+**Duke Nukem 3D:** the cursor keys or W A S D move, Ctrl fires, Space or E opens doors and presses switches, Shift runs, Alt strafes, / or Q jumps, Z crouches, 1 to 0 choose a weapon, and P and ] go to the one before and after. ; and ' choose a thing you carry and Enter uses it. Page Up and Page Down look up and down, Tab shows the map, F2 saves and F3 loads. The mouse fires with the left button, jumps with the right one and opens with the middle one. On the pad, X jumps and Z goes to the next weapon; hold Strafe (Y) and press X to crouch for as long as you hold them, Z to choose a thing you carry, or C to use it.
 
 **The Next's keyboard:** CAPS SHIFT is Shift, SYMBOL SHIFT is Ctrl, GRAPH is Alt, CAPS LOCK is Tab, EDIT and BREAK are Esc. EXTEND with a number is F1 to F10.
 

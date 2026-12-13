@@ -157,14 +157,14 @@ def font():
 FONT = font()
 
 hwt = open(os.path.join(TOP, 'game', 'bin', 'hwtest.bin'), 'rb').read()
-def prog(title, files, flags=1, contract=None):
+def prog(title, files, flags=1, contract=None, actions=''):
     """a stand-in program with a header of its own, 90 KB"""
     b = bytearray(os.urandom(90000)); b[:2048] = hwt[:2048]
     off = HDR
     struct.pack_into('<I', b, off['bytes'], len(b)); struct.pack_into('<I', b, off['flags'], flags)
     if contract: struct.pack_into('<I', b, off['contract'], contract)
     b[0x20:0x40] = title.encode().ljust(32, b'\0'); b[0x40:0x60] = b'/nextdosvault/doom'.ljust(32, b'\0')
-    b[0x80:0x480] = files.encode().ljust(1024, b'\0')
+    b[0x80:0x280] = files.encode().ljust(512, b'\0'); b[0x280:0x480] = actions.encode().ljust(512, b'\0')
     return bytes(b)
 HDR = {'contract': 8, 'bytes': 12, 'flags': 16}
 assert struct.unpack_from('<I', hwt, HDR['bytes'])[0] == len(hwt), 'the header has moved'
@@ -194,7 +194,7 @@ if __name__ == '__main__':
 
     hw.ms(700)
     hw.show('1 main'); t = hw.text()
-    check(hw.osd_on and 'NEXTDOSVAULT 0.13' in t[0] and 'choose one' in t[1], 'the menu opens on a new card')
+    check(hw.osd_on and 'NEXTDOSVAULT 0.14' in t[0] and 'choose one' in t[1], 'the menu opens on a new card')
     check(hw.reg[0x1B] & 0x4000 and hw.reg[0x1B] & 8, 'a new install starts at 720p, 4:3')
     hw.key(ENTER); hw.ms(200); hw.show('2 games'); t = hw.text()
     check('Doom (shareware)' in t[1] and 'Doom II' in t[2] and 'Too new' in t[3] and 'Hardware test' in t[4], 'the games found, in order')
@@ -237,14 +237,16 @@ if __name__ == '__main__':
     for n, name in ((3, '7 game options'), (1, '8 controls'), (1, '9 picture'), (1, '10 sound')):
         hw.key(*[DOWN] * n, ENTER); hw.ms(60); hw.show(name)
         if n == 1 and name[0] == '8':
-            hw.key(DOWN, DOWN, ENTER); hw.ms(30); hw.pad(1 << 5); hw.ms(60); hw.show('8b button learnt')
-            check('C' == hw.text()[3].split()[-1] and 'B' == hw.text()[4].split()[-1], 'Fire takes C, and Use the B it had')
+            hw.key(DOWN, DOWN, ENTER); hw.ms(60); hw.show('8a buttons'); hw.key(ENTER); hw.ms(30); hw.pad(1 << 5); hw.ms(60); hw.show('8b button learnt')
+            check('C' == hw.text()[1].split()[-1] and 'B' == hw.text()[2].split()[-1], 'Fire takes C, and Use the B it had')
+            hw.key(ESC); hw.ms(40)
         if name == '10 sound':
             hw.key(ENTER); hw.ms(60); t = hw.text(); hw.show('10b no instruments')
             check('General MIDI' in t[1] and '.sf2' in t[15], 'General MIDI without its file says what it needs')
         hw.key(ESC); hw.ms(40)
     cfg = (card.read('/nextdosvault/nextdosvault.cfg') or b'').decode(); print(cfg)
-    check('game_data=doom2.wad' in cfg and 'addon1=/nextdosvault/doom/mods/' in cfg and 'pad_buttons=1,0,' in cfg, 'the settings file')
+    own = (card.read('/nextdosvault/doom/doom2.cfg') or b'').decode(); print(own)
+    check('game_data=doom2.wad' in cfg and 'addon' not in cfg and 'addon1=/nextdosvault/doom/mods/' in own and 'button Fire=C\nbutton Use, open=B\n' in own, 'the two settings files')
     hw.key(ESC); hw.ms(40); check(not hw.osd_on and hw.reg[0x1C] & 3 == 1, 'Esc goes back to the game')
     # the game ends itself
     hw.sram[0x201100:0x201120] = b'out of memory'.ljust(32, b'\0')
@@ -255,16 +257,18 @@ if __name__ == '__main__':
     hw.key(ENTER); hw.ms(200); hw.key(DOWN, ENTER); hw.ms(200); check('newer core' in hw.text()[15], 'a program for a newer core is refused'); hw.show('12 newer')
     # switched on again
     hw.key(UP, ENTER); hw.ms(100)
-    cfg = card.read('/nextdosvault/nextdosvault.cfg').decode().replace('game=new.bin', 'game=doom.bin').replace('game_data=*', 'game_data=doom2.wad').replace('addon1=\n', 'addon1=/nextdosvault/doom/one.wad\n')
-    card2 = vault({'machines': {'nextdosvault': {'games': {'doom.bin': doom}, 'one.sf2': b'RIFF' + bytes(60)}}, 'doom': {'doom2.wad': wad, 'one.wad': b'PWAD', 'nextdosvault.cfg': cfg.encode()}})
+    cfg = card.read('/nextdosvault/nextdosvault.cfg').decode().replace('game=new.bin', 'game=doom.bin').replace('game_data=*', 'game_data=doom2.wad')
+    import re
+    own = re.sub('addon1=.*', 'addon1=/nextdosvault/doom/one.wad', card.read('/nextdosvault/doom/doom2.cfg').decode())
+    card2 = vault({'machines': {'nextdosvault': {'games': {'doom.bin': doom}, 'one.sf2': b'RIFF' + bytes(60)}}, 'doom': {'doom2.wad': wad, 'one.wad': b'PWAD', 'doom2.cfg': own.encode(), 'nextdosvault.cfg': cfg.encode()}})
     hw = HW(card2); hw.ms(1200)
     check(not hw.osd_on and hw.reg[0x1C] & 1 and b'addon=/nextdosvault/doom/one.wad\n' in hw.sram[0x480:0x800], 'switched on again, it goes straight to the last game, with its add-on')
-    check('general_midi=1' in cfg and b'\ngm=0:/machines/nextdosvault/one.sf2\n' in hw.sram[0x480:0x800], 'and with the instruments for General MIDI')
+    check('general_midi=1' in own and b'\ngm=0:/machines/nextdosvault/one.sf2\n' in hw.sram[0x480:0x800], 'and with the instruments for General MIDI')
     hw.sram[0x201000:0x201040] = b'0:/machines/nextdosvault/one.sf2'.ljust(64, b'\0')
     check(hw.ask(1, mem=0x201000) == (0, 64), 'which the game can open')
     # two files of instruments: the menu's choice
     two = {'another.sf2': b'RIFF' + bytes(60), 'gm.dls': b'x', 'TimGM6mb.sf2': b'RIFF' + bytes(70), 'readme.txt': b'x'}
-    card3 = vault({'machines': {'nextdosvault': dict(two, games={'doom.bin': doom})}, 'doom': {'doom2.wad': wad, 'nextdosvault.cfg': cfg.encode()}})
+    card3 = vault({'machines': {'nextdosvault': dict(two, games={'doom.bin': doom})}, 'doom': {'doom2.wad': wad, 'doom2.cfg': own.encode(), 'nextdosvault.cfg': cfg.encode()}})
     hw = HW(card3); hw.ms(1200); hw.pad(1 << 10 | 1 << 6); hw.pad(0); hw.ms(60)
     hw.key(*[DOWN] * 7, ENTER); hw.ms(100); t = hw.text(); hw.show('14 instruments'); check('another.sf2' in t[2], 'the instruments by name')
     hw.key(DOWN, ENTER); hw.ms(60); check('TimGM6mb.sf2' in hw.text()[2] and 'next start' in hw.text()[15], 'the next file')
@@ -308,5 +312,36 @@ if __name__ == '__main__':
     hw.key(ENTER); hw.ms(1500)
     a = bytes(hw.sram[0x480:0x800]).split(b'\0')[0].decode()
     check('data=/nextdosvault/duke3d/duke3d.grp\n' in a and 'saves=/nextdosvault/duke3d/saves' in a, 'its arguments: ' + a.replace('\n', ' '))
+    # each game its own actions and settings: Duke's jump and crouch, then Wolfenstein, and Duke again
+    card5 = vault({'machines': {'nextdosvault': {'games': {'wolf.bin': wolf, 'duke.bin': duke}}}, 'wolf3d': {'VSWAP.WL6': b'x' * 100}, 'duke3d': {'DUKE3D.GRP': b'x' * 100}})
+    BIT = {n: 1 << (4 + i) for i, n in enumerate(('B', 'C', 'Z', 'Y', 'X', 'A', 'Start'))}; BIT['Mode'] = 1 << 22
+    def keys(*names):
+        hw.ev = []; j = 0
+        for n in names: j |= BIT[n]; hw.joy = j; hw.ms(40)
+        for n in reversed(names): j &= ~BIT[n]; hw.joy = j; hw.ms(40)
+        hw.ms(80); return [(e & 0xFF, e >> 8 & 1) for e in hw.ev]
+    hw = HW(card5); hw.ms(1500)
+    hw.key(ENTER); hw.ms(300); hw.key(ENTER); hw.ms(1500)
+    check(keys('X') == [(0x35, 1), (0x35, 0)], "Duke's X jumps: %s" % keys('X'))
+    k = keys('Y', 'X'); check(k == [(0x38, 1), (0x2C, 1), (0x2C, 0), (0x38, 0)], 'Y and X crouch: %s' % k)
+    k = keys('Y', 'C'); check((0x1C, 1) in k and (0x39, 1) not in k, 'Y and C use the item: %s' % k)
+    k = keys('Y', 'B'); check((0x1D, 1) in k and (0x1D, 0) in k, 'Y and B still fire: %s' % k)
+    hw.pad(1 << 10 | 1 << 6); hw.ms(60); hw.key(*[DOWN] * 3, ENTER); hw.ms(60); hw.key(DOWN, DOWN); hw.show('18 controls'); hw.key(ENTER); hw.ms(60); hw.show('19 duke buttons')
+    hw.key(*[DOWN] * 11, ENTER); hw.ms(30); hw.joy = BIT['Y']; hw.ms(40); hw.joy |= BIT['A']; hw.ms(40); hw.joy = 0; hw.ms(60); hw.show('20 a button with Strafe')
+    check(any('Y+A' in l and 'Jetpack' in l for l in hw.text()), 'the jetpack on Y and A')
+    hw.key(*[UP] * 7); hw.key(ENTER); hw.ms(30); hw.pad(BIT['Mode']); hw.ms(60); hw.show('21 jump on Mode')
+    check(any('Jump' in l and 'Mode' in l for l in hw.text()), 'Jump on Mode')
+    hw.key(UP, ENTER); hw.ms(30); hw.joy = BIT['Y']; hw.ms(60); hw.joy = 0; hw.ms(60)
+    check(any('Strafe  ' in l and ' Y' in l for l in hw.text()), 'Strafe keeps Y')
+    hw.key(ESC, ESC, ESC); hw.ms(60)
+    check(not hw.osd_on and keys('Mode') == [(0x35, 1), (0x35, 0)], 'Mode jumps')
+    k = keys('Y', 'A'); check((0x24, 1) in k and (0x2A, 1) not in k, 'Y and A are the jetpack: %s' % k)
+    hw.pad(1 << 10 | 1 << 6); hw.ms(60); hw.key(ENTER); hw.ms(300); hw.key(DOWN, ENTER); hw.ms(1500)
+    k = keys('X'); check(k == [(0x1A, 1), (0x1A, 0)], "Wolfenstein's X is the weapon before: %s" % k)
+    own = card5.read('/nextdosvault/duke3d/duke3d.cfg').decode(); print(own)
+    check('button Jump=Mode' in own and 'button Jetpack=Y+A' in own and 'button Map=X' in own, "Duke's own file")
+    hw.pad(1 << 10 | 1 << 6); hw.ms(60); hw.key(ENTER); hw.ms(300); hw.key(UP, ENTER); hw.ms(1500)
+    check(keys('Mode') == [(0x35, 1), (0x35, 0)], "back in Duke, Mode jumps")
+    hw = HW(card5); hw.ms(1800); check(not hw.osd_on and keys('Mode') == [(0x35, 1), (0x35, 0)], 'and when switched on again')
     print('\n%s' % ('ALL GOOD' if not bad else 'WRONG: ' + '; '.join(bad)))
     sys.exit(bool(bad))

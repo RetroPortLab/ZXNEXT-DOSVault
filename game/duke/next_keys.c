@@ -17,34 +17,18 @@ static int typing(void)
 static int choosing_key(void) { return in_menu() && (current_menu == 703 || current_menu == 704); }
 
 // A key pressed: what the game gets in its place (PC scan codes, | 0x80 for
-// the extended ones).  In menus Fire accepts and Use goes back.  In a level
-// [ jumps, as in Hexen; with Strafe held it crouches, till it is pressed
-// again, and the others work the things carried.
-enum { CTRL = 0x1D, ALT = 0x38, SPACE = 0x39, ENTER = 0x1C, ESC = 0x01, BEFORE = 0x1A, AFTER = 0x1B, JUMP = 0x35, CROUCH = 0x2C,
-       ITEM_AFTER = 0x28 };
+// the extended ones).  In menus Fire accepts and Use goes back.
+enum { CTRL = 0x1D, SPACE = 0x39, ENTER = 0x1C, ESC = 0x01 };
 void next_key(int code, int down, void (*send)(int code, int down))
 {
-    static uint8_t was[256], crouched;
-    static int strafe;
+    static uint8_t was[256];
     int k = code;
-    if (code == ALT) strafe = down;
     if (!down) { if (was[code]) send(was[code], 0); was[code] = 0; return; }
     if (typing()) { if ((k & 0x7F) == CTRL) k = ENTER; }
     else if (in_menu() && !choosing_key())
     {
         if ((k & 0x7F) == CTRL) k = ENTER;
         else if (k == SPACE) k = ESC;
-    }
-    else if (ps[myconnectindex].gm & MODE_GAME)
-    {
-        if (k == BEFORE)
-        {
-            if (crouched) { crouched = 0; send(CROUCH, 0); return; }
-            if (strafe) { crouched = 1; send(CROUCH, 1); return; }
-            k = JUMP;
-        }
-        else if (strafe && k == AFTER) k = ITEM_AFTER;
-        else if (strafe && k == SPACE) k = ENTER;
     }
     was[code] = k;
     send(k, 1);

@@ -20,7 +20,11 @@ typedef struct {
 	char     dir[32];               // its folder on the card: "/nextdosvault/doom"
 	char     addon_ext[16];         // the add-ons' extension: ".wad"
 	char     spare2[16];
-	char     files[1024];           // "name:what to call it;name:...": a game is offered for each found
+	char     files[512];            // "name:what to call it;name:...": a game is offered for each found
+	char     actions[512];          // what a pad's buttons can do: "Jump=354;..." is a label, the key it
+	                                // sends (two hex digits, set 1, bit 7: an extended key) and its
+	                                // button at first: 0-7 B C Z Y X A Start Mode, 8-F the same with
+	                                // Strafe (the one with key 38) held, - none.  None of these: games.c's
 	char     args[896];             // written by the menu: "key=value\n" lines
 } game_header;                          // 0x800 bytes: the code follows
 

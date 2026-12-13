@@ -6,6 +6,21 @@ card, with the core's settings and log beside them: `VAULT` in fw/games.h.)
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## Each game's own controls and settings (v0.14)
+
+- A game program's header carries its actions (game/lib/service.h, `actions[512]`, taken from `files`,
+  which is 512 bytes now): "Jump=354;..." is a label, the key it sends (set 1, bit 7 extended) and its
+  first button (0-7, 8-F with Strafe's held, - none). A new game needs no change in the firmware. A
+  program without the list gets the eight common ones (fw/games.c, `game_own`).
+- The firmware sends each action's own key, so the games no longer turn [ ] and Space into other
+  keys while Strafe is held.
+- Settings: `\nextdosvault\nextdosvault.cfg` for what is shared, and `<game folder>\<data file>.cfg`
+  (doom2.cfg; wl6.cfg) for the first CFG_OWN lines of fw/main.c's table, the add-ons and the buttons
+  (by name, "button Jump=X").
+- Checked: sim/fwsim.py (mapping, pairs with Strafe, changing game, power off and on); in the games'
+  simulation jump, look and weapon keys in Heretic, Hexen, Strife, Wolfenstein, and crouch in Duke, on
+  made-up data.
+
 ## Duke Nukem 3D (v0.12)
 
 From Chocolate Duke3D (GPL 2 game; Build engine under BUILDLIC, which must go with it, free and

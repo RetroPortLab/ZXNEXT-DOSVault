@@ -17,7 +17,6 @@ int port_typing(void)   { return saveStringEnter || chat_on; }
 int port_in_level(void) { return gamestate == GS_LEVEL && !demoplayback; }
 
 void port_keys(void) {}
-int port_game_key(int k, int strafe) { return k; }
 
 // the NEXTDOSVAULT menu's game options; what is left to the game there stays as
 // the game's own menu has it
