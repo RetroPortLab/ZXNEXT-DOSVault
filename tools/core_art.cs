@@ -61,39 +61,38 @@ public static class Art {
   var o=new byte[258*108*3];int n=0;for(int y=0;y<108;y++)for(int x=0;x<258;x++){var c=b.GetPixel(x,y);o[n++]=c.R;o[n++]=c.G;o[n++]=c.B;}File.WriteAllBytes(f,o);}
  public static void Make(string dir,Func<string,Bitmap> photo){
   for(int k=1;k<=6;k++){var b=new Bitmap(W,H,PixelFormat.Format32bppArgb);using(var g=Gr(b)){Navy(g);
-   if(k==1){ // the vault door and the name
-    Door(g,212,214,188,true);Gold(g,"NEXT",92,706,104);Gold(g,"DOS",112,706,212);Gold(g,"VAULT",112,706,326);}
-   if(k==2){ // a 486 on a desk
-    g.FillEllipse(new SolidBrush(A(110,0,0,30)),150,370,760,50);Tower(g,700,44,170,346);
-    Box(g,350,296,130,40,8,C(190,180,150),C(150,140,114),C(70,62,46),3);
-    Crt(g,220,14,390,300,C(0,0,0),(q,s)=>Prompt(q,s,new string[]{"C:\\>cd vault","C:\\VAULT>dir","DOOM   HEXEN","DUKE3D WOLF3D"},40,C(200,205,210)));
-    Keys(g,190,342,470,74);}
-   if(k==3){ // the open vault, full of disks
+   if(k==1){ // the vault door, with the logo in the middle, and the name
+    Door(g,216,214,200,false);Disc(g,216,214,164,C(40,46,60),C(40,46,60),0);
+    Gold(g,"NEXT",88,724,78);Gold(g,"DOS",108,724,180);Gold(g,"VAULT",108,724,290);}
+   if(k==2){ // a 486 on a desk, the logo on its screen
+    g.FillEllipse(new SolidBrush(A(110,0,0,30)),150,370,760,50);Tower(g,716,44,170,346);
+    Box(g,350,310,130,40,8,C(190,180,150),C(150,140,114),C(70,62,46),3);
+    Crt(g,200,4,430,332,C(0,0,0),(q,s)=>{});Keys(g,180,350,480,72);}
+   if(k==3){ // the open vault, full of disks, the logo on the wall
     g.Clear(C(14,14,40));Box(g,0,0,W,H,1,C(60,66,84),C(24,28,44),C(0,0,0),0);
     for(int y=0;y<H;y+=72)for(int x=-(y/72%2)*80;x<W;x+=160)g.DrawRectangle(new Pen(C(30,34,52),3),x,y,160,72);
-    float cx=580,cy=216;Disc(g,cx,cy,206,C(230,234,242),C(90,98,114),60f);Ring(g,cx,cy,206,4,C(20,22,34));
+    float cx=548,cy=216;Disc(g,cx,cy,206,C(230,234,242),C(90,98,114),60f);Ring(g,cx,cy,206,4,C(20,22,34));
     using(var p=new GraphicsPath()){p.AddEllipse(cx-176,cy-176,352,352);using(var br=new PathGradientBrush(p)){br.CenterColor=C(255,250,200);br.SurroundColors=new Color[]{C(214,120,10)};g.FillPath(br,p);}
      var st=g.Save();g.SetClip(p);g.FillRectangle(new SolidBrush(C(120,60,8)),cx-200,cy+104,400,90);
      Floppy(g,cx-146,cy-20,128,C(50,60,200),C(20,26,110),null,null);Floppy(g,cx+22,cy-16,124,C(40,150,70),C(14,70,30),null,null);Floppy(g,cx-70,cy-60,142,C(60,62,74),C(22,24,34),"DOS","VAULT");
      Floppy(g,cx-104,cy+72,116,C(200,50,50),C(110,14,20),null,null);Floppy(g,cx-4,cy+82,112,C(230,140,30),C(140,70,10),null,null);g.Restore(st);}
     Ring(g,cx,cy,176,5,C(40,30,20));
-    var s2=g.Save();g.TranslateTransform(190,216);g.ScaleTransform(.62f,1f);Door(g,0,0,196,true);g.Restore(s2);
-    Box(g,338,170,58,24,4,C(200,206,218),C(90,98,114),C(20,22,34),3);Box(g,338,240,58,24,4,C(200,206,218),C(90,98,114),C(20,22,34),3);
-    Box(g,820,96,170,240,8,C(120,130,150),C(70,78,96),C(20,22,34),4);Box(g,840,116,130,44,4,C(10,30,10),C(0,50,16),C(20,22,34),3);Text(g,"1993","Consolas",42,FontStyle.Bold,905,138,C(110,255,130),C(0,0,0),0);
-    for(int r=0;r<4;r++)for(int c=0;c<3;c++)Box(g,842+c*45,176+r*38,36,29,4,C(244,246,250),C(168,176,192),C(40,46,60),2);}
-   if(k==4){ // one big floppy disk
-    var st=g.Save();g.TranslateTransform(250,218);g.RotateTransform(-8);Floppy(g,-180,-180,360,C(70,74,90),C(24,26,38),"NEXTDOS","VAULT");g.Restore(st);
-    Gold(g,"NEXT",84,728,108);Gold(g,"DOS",100,728,210);Gold(g,"VAULT",100,728,316);}
+    var s2=g.Save();g.TranslateTransform(158,216);g.ScaleTransform(.62f,1f);Door(g,0,0,196,true);g.Restore(s2);
+    Box(g,306,170,58,24,4,C(200,206,218),C(90,98,114),C(20,22,34),3);Box(g,306,240,58,24,4,C(200,206,218),C(90,98,114),C(20,22,34),3);
+    Box(g,760,92,268,244,6,C(200,206,218),C(84,92,108),C(20,22,34),4);}
+   if(k==4){ // one big floppy disk, the logo on its label
+    Floppy(g,66,12,408,C(70,74,90),C(24,26,38),null,null);
+    Gold(g,"NEXT",84,752,90);Gold(g,"DOS",100,752,192);Gold(g,"VAULT",100,752,298);}
    if(k==5){ // the screen alone
-    g.Clear(C(0,0,0));Box(g,0,0,W,H,1,C(0,0,146),C(0,0,146),C(0,0,0),0);
-    g.DrawRectangle(new Pen(C(182,182,182),6),28,24,W-56,H-48);g.DrawRectangle(new Pen(C(182,182,182),6),42,38,W-84,H-76);
-    Text(g,"NEXTDOSVAULT","Consolas",128,FontStyle.Bold,W/2,128,C(255,255,73),C(0,0,73),8);
-    g.FillRectangle(new SolidBrush(C(0,146,146)),90,200,W-180,60);Text(g,"CLASSIC PC GAMES","Consolas",54,FontStyle.Bold,W/2,230,C(255,255,255),C(0,0,0),0);
-    Text(g,"C:\\>","Consolas",74,FontStyle.Bold,190,328,C(220,220,220),C(0,0,0),0);g.FillRectangle(new SolidBrush(C(220,220,220)),282,344,44,12);
-    Text(g,"640K OK","Consolas",54,FontStyle.Bold,800,328,C(85,255,85),C(0,0,0),0);}
-   if(k==6){ // the photo in the vault
-    Door(g,516,214,204,false);var im=photo(null);float h=300,w=im.Width*h/im.Height;g.DrawImage(im,516-w/2,62,w,h);
-    }
+    g.Clear(C(0,0,146));
+    g.DrawRectangle(new Pen(C(182,182,182),4),18,18,W-36,H-36);g.DrawRectangle(new Pen(C(182,182,182),4),30,30,W-60,H-60);
+    Text(g,"NEXTDOSVAULT","Consolas",102,FontStyle.Bold,656,130,C(255,255,73),C(0,0,73),8);
+    g.FillRectangle(new SolidBrush(C(0,146,146)),320,192,672,60);Text(g,"CLASSIC PC GAMES","Consolas",54,FontStyle.Bold,656,222,C(255,255,255),C(0,0,0),0);
+    Text(g,"C:\\>","Consolas",74,FontStyle.Bold,396,322,C(219,219,219),C(0,0,0),0);g.FillRectangle(new SolidBrush(C(219,219,219)),484,340,44,12);
+    Text(g,"640K OK","Consolas",54,FontStyle.Bold,870,322,C(73,255,73),C(0,0,0),0);}
+   if(k==6){ // the photo in the vault, the logo beside it
+    Door(g,660,214,204,false);var im=photo(null);float h=300,w=im.Width*h/im.Height;g.DrawImage(im,660-w/2,62,w,h);
+    Box(g,76,84,268,244,6,C(200,206,218),C(84,92,108),C(20,22,34),4);}
   }Save(b,Path.Combine(dir,"p"+k+".rgb"));b.Save(Path.Combine(dir,"big"+k+".png"));}
  }
 }

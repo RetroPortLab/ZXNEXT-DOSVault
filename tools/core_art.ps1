@@ -10,5 +10,12 @@ $path=New-Object Drawing.Drawing2D.GraphicsPath; $path.AddPolygon([Drawing.Point
 $cut=New-Object Drawing.Bitmap ([int]$r.Width),([int]$r.Height); $g=[Drawing.Graphics]::FromImage($cut); $g.SmoothingMode='AntiAlias'
 $g.TranslateTransform(-$r.X,-$r.Y); $g.FillPath((New-Object Drawing.TextureBrush $im),$path); $g.Dispose()
 [Art]::Make($o,[Func[string,Drawing.Bitmap]]{param($x) $cut})
-foreach($i in 1..6){ & D:\AMDDesignTools\2026.2\tps\win64\python-3.13.0\python.exe $d\tools\photo_nxi.py $o\p$i.rgb $o\core$i.nxi $o\prev$i.png }
-& D:\AMDDesignTools\2026.2\tps\win64\python-3.13.0\python.exe $d\tools\flat_nxi.py $o\p5.rgb $o\core5.nxi $o\prev5.png
+$a="$d\assets\core_nxi"; New-Item -ItemType Directory -Force $a | Out-Null
+$nm='Vault door','486 PC','Open vault','Floppy disk','DOS screen','Compaq photo in the vault'; $fn='1-vault-door','2-486-pc','3-open-vault','4-floppy-disk','5-dos-screen','6-compaq-in-vault'
+$s=New-Object Drawing.Bitmap 1092,780; $g=[Drawing.Graphics]::FromImage($s); $g.Clear([Drawing.Color]::FromArgb(24,24,24)); $g.InterpolationMode='NearestNeighbor'; $g.PixelOffsetMode='Half'; $g.TextRenderingHint='AntiAlias'
+$f=New-Object Drawing.Font 'Arial',20,([Drawing.FontStyle]::Bold),([Drawing.GraphicsUnit]::Pixel)
+foreach($i in 1..6){
+  & D:\AMDDesignTools\2026.2\tps\win64\python-3.13.0\python.exe $d\tools\core_art.py $i $o\p$i.rgb $d\assets\retro_port_lab_logo.txt "$a\$($fn[$i-1]).nxi" $o\prev$i.png
+  $im=[Drawing.Image]::FromFile("$o\prev$i.png"); $x=(($i-1)%2)*546+14; $y=[math]::Floor(($i-1)/2)*260+6
+  $g.DrawString("$i  $($nm[$i-1])",$f,[Drawing.Brushes]::White,$x,$y); $g.DrawImage($im,(New-Object Drawing.Rectangle $x,($y+28),516,216)); $im.Dispose() }
+$g.Dispose(); $s.Save("$a\choices.png")
