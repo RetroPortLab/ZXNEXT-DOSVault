@@ -5,4 +5,6 @@ game/build/
 _to_delete/
 *.wad
 *.WAD
+*.dls
+*.DLS
 __pycache__/

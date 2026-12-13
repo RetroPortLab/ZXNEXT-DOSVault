@@ -3,6 +3,32 @@
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## General MIDI (v0.8)
+
+- `next/wavetable.v`: 32 voices at 48 kHz, 16-bit or mu-law recordings in the SRAM, a 4-tap
+  filter between samples (`next/wavetable.hex`, made by `tools/wavetable_rom.py`), smoothed
+  volumes. All 32 voices take at most about 700 of the 1,000 clocks a sample has at the
+  steps music uses. Synthesised alone: 1,160 LUTs, half a block RAM, 2 DSPs.
+- It reads through the control CPU's port of `sram_arb.v`, shared by `sram_share` on clk_sys,
+  so the 96 MHz logic is as it was. Registers at 0xD0000000, what still sounds at 0xC0000038.
+- `game/port/i_gmmusic.c`: reads a DLS level 1 file from the card (argument `gm=`), finds the
+  notes a song plays, and loads only their recordings into 256 KB at the end of the zone.
+  Too much for that: the largest become mu-law, then half rate. Of Freedoom 2's songs the
+  heaviest is 452 KB as stored, and fits in 233 KB without halving any.
+- A level too large for both (judged by its lumps, `gm_level`; or when Z_Malloc fails) gets
+  the memory, and i_sound.c goes over to the AdLib in the middle of the song; the next level
+  takes it again. In Freedoom 2: MAP12 and MAP28.
+- gm.dls is Microsoft's and Roland's: never in the repository or the zip. The user copies it.
+- Tested in sim/ngemu (its gm.raw is the synth's output, 32-bit stereo; NG_WTHEX names the
+  filter's file): all 32 levels of Freedoom 2, the four games. The synth against a model of it
+  in Python: the same to the last bit; in sim/tb_game.v the real CPU drives it.
+- 3 to 5% fewer pictures a second than with the AdLib: less memory for the graphics.
+- Not done: reverb, chorus, SF2 files, bank select (GS variations).
+
+Found on the way: in v0.7, Doom ran out of memory when a very large level (Freedoom 2's MAP28)
+followed another, as the new song and a border picture lay in the middle of the zone. Now the
+old level goes first, then the song comes, and levels load from the bottom of the zone.
+
 ## The sound at 48 kHz (v0.7)
 
 Tyke found v0.4's sound scratchy. The music chip runs at 49.7 kHz and the games' samples at

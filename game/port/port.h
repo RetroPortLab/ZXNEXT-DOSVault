@@ -10,7 +10,9 @@ static inline void irq_back(uint32_t s) { __asm__ volatile("csrs mstatus, %0" ::
 void port_irq_start(void);          // the interrupt handler in place, interrupts on
 void mixer_irq(void);               // i_sfx.c: the sample queue runs low
 void port_save_settings(void);      // m_config.c: if they changed
-void opl_tick(void);                // opl_next.c: 140 times a second
+#define TICK_US 7143                // opl_next.c: its tick, 140 times a second
+void opl_tick(void);
+extern void (*port_tick)(void);     // also called then (i_gmmusic.c)
 
 // what differs between the games (game/<name>/*.c)
 int  port_in_menu(void);            // the game's own menu is up

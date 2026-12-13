@@ -13,7 +13,7 @@
 #include "games.h"
 #include "fatfs/ff.h"
 
-#define VERSION "NEXTDoom 0.7"
+#define VERSION "NEXTDoom 0.8"
 
 // Drives: 0: and 1: are the first FAT32 or exFAT partition of SD0 (the card the
 // Next boots from) and SD1; 2: and 3: are SD0's partitions 2 and 3
@@ -38,6 +38,8 @@ static uint8_t vga_mode;         // VGA connector: 0 as the Next is set up, 1 31
 static int8_t  next_rgb = -1;    // the Next's config.ini: 1 scandoubler=0 (RGB), 0 VGA, -1 not found
 static uint8_t vol_music = 8, vol_sfx = 8;   // 0 .. 10; 8: as it comes
 static uint8_t mono, lowpass;
+static uint8_t gen_midi;         // the music: the AdLib, or General MIDI with the instruments of gm.dls
+static const char *gm_path;      // where that is, or 0
 static uint8_t hdmi_audio = 1;
 static uint8_t mdpad = 1, joyswap;
 static const uint8_t btn_default[ACTS] = { 0, 1, 5, 3, 4, 2, 7, 6 };   // B C A Y X Z Mode Start
@@ -56,7 +58,7 @@ static int atoi_(const char *v) { int n = 0; while (*v >= '0' && *v <= '9') n = 
 static const struct { const char *key; uint8_t *v; uint8_t max; } cfg_num[] = {
 	{ "hdmi_720p", &hdmi720, 1 }, { "aspect43", &aspect43, 1 }, { "scanlines", &scanlines, 3 }, { "brightness", &bright, 4 },
 	{ "show_fps", &show_fps, 1 }, { "vga", &vga_mode, 2 }, { "music_volume", &vol_music, 10 }, { "effects_volume", &vol_sfx, 10 },
-	{ "mono", &mono, 1 }, { "lowpass", &lowpass, 2 }, { "hdmi_audio", &hdmi_audio, 1 }, { "megadrive_pads", &mdpad, 1 },
+	{ "general_midi", &gen_midi, 1 }, { "mono", &mono, 1 }, { "lowpass", &lowpass, 2 }, { "hdmi_audio", &hdmi_audio, 1 }, { "megadrive_pads", &mdpad, 1 },
 	{ "swap_ports", &joyswap, 1 }, { "mouse", &mouse, 1 }, { "mouse_speed", &mouse_speed, 9 }, { "autoload", &autoload, 1 },
 	{ "always_run", &always_run, 1 }, { "low_detail", &low_detail, 1 }, { "screen_size", &screen_size, 11 },
 };
@@ -163,6 +165,15 @@ static void game_stop(void)
 	running = 0;
 }
 
+// the instruments: beside the core, or with the WAD files
+static void gm_find(void)
+{
+	static const char *const at[] = { "0:/machines/nextdoom/gm.dls", "1:/machines/nextdoom/gm.dls", "/doom/gm.dls" };
+	FILINFO fi;
+	gm_path = 0;
+	for (int i = 0; i < 3 && !gm_path; i++) if (f_stat(at[i], &fi) == FR_OK) gm_path = at[i];
+}
+
 static int game_start(void)
 {
 	const char *why = "Choose a game first";
@@ -170,6 +181,8 @@ static int game_start(void)
 	status_msg[0] = 0;
 	game_stop();
 	for (int i = 0; i < ADDONS; i++) a[i] = cur >= 0 && game[cur].addons ? addon[i] : "";
+	if (gen_midi) gm_find();
+	gm_file = gen_midi ? gm_path : 0;
 	if (cur < 0 || !game_load(cur, a, ADDONS, &why)) { strlcpy_(status_msg, why, sizeof(status_msg)); return 0; }
 	serve_start();
 	cfg_shadow |= CC_RUN;
@@ -305,6 +318,7 @@ static const char *const n_shape[]  = { "square pixels", "4:3" };
 static const char *const n_hdmi[]   = { "480p", "720p (VGA off)" };
 static const char *const n_vga[]    = { "as Next", "31 kHz", "15 kHz RGB" };
 static const char *const n_lp[]     = { "off", "light", "strong" };
+static const char *const n_music[]  = { "AdLib", "General MIDI" };
 static const char *const n_mono[]   = { "stereo", "mono" };
 static const char *const n_dvi[]    = { "off (DVI)", "on" };
 static const char *const n_port[]   = { "left port", "right port" };
@@ -360,6 +374,7 @@ static const item_t it_video[] = {
 	DO(IC_EXIT, "Back", DO_BACK, 0, 0),
 };
 static const item_t it_sound[] = {
+	PICK(IC_AUDIO, "Music", gen_midi, n_music, 1),
 	NUM(IC_AUDIO, "Music volume", vol_music, 0, 10, 0),
 	NUM(IC_AUDIO, "Effects volume", vol_sfx, 0, 10, 0),
 	PICK(IC_AUDIO, "Sound", mono, n_mono, 0),
@@ -557,6 +572,11 @@ static void item_key(int k)
 			if (i->v == &screen_size && x < 3) x = 0;
 			*i->v = x;
 			apply(); cfg_save();
+			if (i->v == &gen_midi) {
+				if (gen_midi) gm_find();
+				if (gen_midi && !gm_path) strlcpy_(status_msg, "Needs gm.dls: see the README", sizeof(status_msg));
+				else if (running) strlcpy_(status_msg, "From the game's next start", sizeof(status_msg));
+			}
 		}
 		else if (i->type == T_PAGE) {
 			if (k == MK_LEFT) break;

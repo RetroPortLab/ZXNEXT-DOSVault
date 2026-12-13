@@ -25,6 +25,10 @@ module sound_doom
 	output reg        pcm_take = 0,
 	input      [23:0] pcm_step,
 
+	output            go48,           // 48 kHz: the synth works out its next sample
+	input signed [17:0] wt_l,         // the wavetable synth (wavetable.v), as loud as the music
+	input signed [17:0] wt_r,
+
 	input       [7:0] vol_music,      // 0 .. 255 (128 = as it comes)
 	input       [7:0] vol_sfx,
 	input             mono,
@@ -113,6 +117,7 @@ end
 
 // ------------------------------------------------------------------ both at 48 kHz
 reg  [9:0] div = 0;
+assign go48 = (div == 10'd0);
 wire signed [17:0] r_m, r_l, r_r;
 resample rs
 (
@@ -123,19 +128,25 @@ resample rs
 );
 
 // ------------------------------------------------------------------ the mix
-reg signed [26:0] m = 0, e_l = 0, e_r = 0, mo = 0;
-reg signed [27:0] x_l = 0, x_r = 0;
+wire signed [18:0] wt_m = (wt_l + wt_r) >>> 1;
+reg signed [18:0] a_l = 0, a_r = 0;       // both musics
+reg signed [27:0] m_l = 0, m_r = 0;
+reg signed [26:0] e_l = 0, e_r = 0, mo = 0;
+reg signed [28:0] x_l = 0, x_r = 0;
 reg signed [15:0] y_l = 0, y_r = 0;
-function signed [15:0] sat(input signed [27:0] v);     // v / 128, held within 16 bits
-	sat = (v[27:22] == 6'h00 || v[27:22] == 6'h3F) ? v[22:7] : v[27] ? 16'sh8000 : 16'sh7FFF;
+function signed [15:0] sat(input signed [28:0] v);     // v / 128, held within 16 bits
+	sat = (v[28:22] == 7'h00 || v[28:22] == 7'h7F) ? v[22:7] : v[28] ? 16'sh8000 : 16'sh7FFF;
 endfunction
 always @(posedge clk) begin
-	m   <= r_m * $signed({1'b0, vol_music});
+	a_l <= r_m + (mono ? wt_m : wt_l);
+	a_r <= r_m + (mono ? wt_m : wt_r);
+	m_l <= a_l * $signed({1'b0, vol_music});
+	m_r <= a_r * $signed({1'b0, vol_music});
 	e_l <= r_l * $signed({1'b0, vol_sfx});
 	e_r <= r_r * $signed({1'b0, vol_sfx});
 	mo  <= ($signed(e_l) + $signed(e_r)) >>> 1;
-	x_l <= m + (mono ? mo : e_l);
-	x_r <= m + (mono ? mo : e_r);
+	x_l <= m_l + (mono ? mo : e_l);
+	x_r <= m_r + (mono ? mo : e_r);
 	y_l <= pause ? 16'sd0 : sat(x_l);
 	y_r <= pause ? 16'sd0 : sat(x_r);
 end

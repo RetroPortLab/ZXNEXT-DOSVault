@@ -172,6 +172,44 @@ assign uart_tx = md_en ? joy_p7 : soc_uart_tx;
 reg run = 0, pause = 0;
 always @(posedge clk_sys) begin run <= core_cfg[0] & ~reset; pause <= core_cfg[1]; end
 
+// the control CPU and the synth share a port of the SRAM's
+wire        g_req_t, g_ack_t, g_we, wt_rd_t, wt_rd_ack_t;
+wire [19:0] g_addr, wt_rd_addr;
+wire  [3:0] g_be;
+wire [31:0] g_d, g_q, wt_rd_q;
+sram_share share
+(
+	.clk    (clk_sys),
+	.a_req_t(h_req_t), .a_ack_t(h_ack_t), .a_we(h_we), .a_addr(h_addr), .a_be(h_be), .a_d(h_d), .a_q(h_q),
+	.b_req_t(wt_rd_t), .b_ack_t(wt_rd_ack_t), .b_addr(wt_rd_addr), .b_q(wt_rd_q),
+	.m_req_t(g_req_t), .m_ack_t(g_ack_t), .m_we(g_we), .m_addr(g_addr), .m_be(g_be), .m_d(g_d), .m_q(g_q)
+);
+
+// the wavetable synth
+wire        wt_wr, go48;
+wire  [7:0] wt_a;
+wire [31:0] wt_d, wt_busy;
+wire signed [17:0] wt_l, wt_r;
+wavetable synth
+(
+	.clk     (clk_sys),
+	.clk_mem (clk_mem),
+	.reset   (~run),
+	.pause   (pause),
+	.go      (go48),
+	.wr      (wt_wr),
+	.wa      (wt_a),
+	.wd      (wt_d),
+	.busy    (wt_busy),
+	.rd_t    (wt_rd_t),
+	.rd_ack_t(wt_rd_ack_t),
+	.rd_addr (wt_rd_addr),
+	.rd_q    (wt_rd_q),
+	.out_l   (wt_l),
+	.out_r   (wt_r),
+	.late    ()
+);
+
 wire        opl_wr_v, opl_wr_take, pcm_v, pcm_take;
 wire [16:0] opl_wr_d;
 wire  [7:0] opl_status;
@@ -192,13 +230,17 @@ game_sys game
 	.rq_addr     (rq_addr),
 	.rq_done_t   (rq_done_t),
 	.shown       (shown),
-	.h_req_t     (h_req_t),
-	.h_ack_t     (h_ack_t),
-	.h_we        (h_we),
-	.h_addr      (h_addr),
-	.h_be        (h_be),
-	.h_d         (h_d),
-	.h_q         (h_q),
+	.h_req_t     (g_req_t),
+	.h_ack_t     (g_ack_t),
+	.h_we        (g_we),
+	.h_addr      (g_addr),
+	.h_be        (g_be),
+	.h_d         (g_d),
+	.h_q         (g_q),
+	.wt_wr       (wt_wr),
+	.wt_a        (wt_a),
+	.wt_d        (wt_d),
+	.wt_busy     (wt_busy),
 	.fb_a        (fb_a),
 	.fb_we       (fb_we),
 	.fb_d        (fb_d),
@@ -239,6 +281,9 @@ sound_doom sound
 	.pcm_v       (pcm_v),
 	.pcm_take    (pcm_take),
 	.pcm_step    (pcm_step),
+	.go48        (go48),
+	.wt_l        (wt_l),
+	.wt_r        (wt_r),
 	.vol_music   (core_cfg2[7:0]),
 	.vol_sfx     (core_cfg2[15:8]),
 	.mono        (core_cfg[2]),

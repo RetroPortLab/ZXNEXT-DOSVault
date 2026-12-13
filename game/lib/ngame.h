@@ -30,6 +30,12 @@
 #define NG_PCM_RATE  NG_REG(0x2C)
 #define NG_PCM_LOW   NG_REG(0x30)
 #define NG_FINISHED  NG_REG(0x34)
+#define NG_WT_BUSY   NG_REG(0x38)   // the synth's voices that still sound, a bit each
+// the wavetable synth's 32 voices (next/wavetable.v)
+#define NG_WT(v, f)  (*(volatile uint32_t *)(0xD0000000u + (v) * 32 + (f) * 4))
+enum { NG_WT_BASE, NG_WT_STEP, NG_WT_END, NG_WT_LOOP, NG_WT_VOL, NG_WT_ON };
+#define NG_WT_MULAW  0x80000000u    // in NG_WT_BASE
+#define NG_WT_LOOPED 0x80000000u    // in NG_WT_LOOP
 
 // the same memory, past the cache
 #define NG_UNCACHED(p) ((void *)((uint32_t)(p) | 0x80000000u))

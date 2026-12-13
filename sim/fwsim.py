@@ -232,6 +232,9 @@ if __name__ == '__main__':
         if n == 1 and name[0] == '8':
             hw.key(DOWN, DOWN, ENTER); hw.ms(30); hw.pad(1 << 5); hw.ms(60); hw.show('8b button learnt')
             check('C' == hw.text()[3].split()[-1] and 'B' == hw.text()[4].split()[-1], 'Fire takes C, and Use the B it had')
+        if name == '10 sound':
+            hw.key(ENTER); hw.ms(60); t = hw.text(); hw.show('10b no instruments')
+            check('General MIDI' in t[1] and 'gm.dls' in t[15], 'General MIDI without its file says what it needs')
         hw.key(ESC); hw.ms(40)
     cfg = (card.read('/doom/nextdoom.cfg') or b'').decode(); print(cfg)
     check('game_data=doom2.wad' in cfg and 'addon1=/doom/mods/' in cfg and 'pad_buttons=1,0,' in cfg, 'the settings file')
@@ -246,9 +249,12 @@ if __name__ == '__main__':
     # switched on again
     hw.key(UP, ENTER); hw.ms(100)
     cfg = card.read('/doom/nextdoom.cfg').decode().replace('game=new.bin', 'game=doom.bin').replace('game_data=*', 'game_data=doom2.wad').replace('addon1=\n', 'addon1=/doom/one.wad\n')
-    card2 = Card().build({'machines': {'nextdoom': {'games': {'doom.bin': doom}}}, 'doom': {'doom2.wad': wad, 'one.wad': b'PWAD', 'nextdoom.cfg': cfg.encode()}})
+    card2 = Card().build({'machines': {'nextdoom': {'games': {'doom.bin': doom}, 'gm.dls': b'RIFF' + bytes(60)}}, 'doom': {'doom2.wad': wad, 'one.wad': b'PWAD', 'nextdoom.cfg': cfg.encode()}})
     hw = HW(card2); hw.ms(1200)
     check(not hw.osd_on and hw.reg[0x1C] & 1 and b'addon=/doom/one.wad\n' in hw.sram[0x480:0x800], 'switched on again, it goes straight to the last game, with its add-on')
+    check('general_midi=1' in cfg and b'\ngm=0:/machines/nextdoom/gm.dls\n' in hw.sram[0x480:0x800], 'and with the instruments for General MIDI')
+    hw.sram[0x201000:0x201020] = b'0:/machines/nextdoom/gm.dls'.ljust(32, b'\0')
+    check(hw.ask(1, mem=0x201000) == (0, 64), 'which the game can open')
     # the programs on the Next's card, the WADs on the other
     boot = Card().build({'machines': {'nextdoom': {'games': {'doom.bin': doom}}}, 'doom': {'Put your WAD files here.txt': b'x'}})
     ext = Card().build({'doom': {'doom2.wad': wad, 'doom1.wad': b'IWAD' + bytes(50)}})

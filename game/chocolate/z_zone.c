@@ -251,6 +251,11 @@ void Z_Free (void* ptr)
 //
 #define MINFRAGMENT		64
 
+// NEXTDoom: the General MIDI instruments' memory (port/i_gmmusic.c) is given
+// back when a level needs it, and taken again when the next one begins
+extern boolean gm_give_back (void);
+extern void gm_take_again (void);
+
 
 void*
 Z_Malloc
@@ -292,6 +297,7 @@ Z_Malloc
         if (rover == start)
         {
             // scanned all the way around the list
+            if (gm_give_back ()) return Z_Malloc (size - sizeof(memblock_t), tag, user);
             I_Error ("Z_Malloc: failed on allocation of %i bytes", size);
         }
 	
@@ -364,6 +370,43 @@ Z_Malloc
 
 
 
+// NEXTDoom: a block at the very end of the zone, or NULL if what is there can't
+// be thrown out.  (There it doesn't part the rest in two.)
+void *Z_TopMalloc (int size)
+{
+    memblock_t *b, *n, *head;
+    if (mainzone == NULL) Z_Init ();
+    head = &mainzone->blocklist;
+    size = ((size + MEM_ALIGN - 1) & ~(MEM_ALIGN - 1)) + sizeof(memblock_t);
+    for (;;)
+    {
+        b = head->prev;
+        if (b->tag == PU_FREE)
+        {
+            if (b->size >= size) break;
+            b = b->prev;
+        }
+        if (b == head || b->tag < PU_PURGELEVEL) return NULL;
+        Z_Free ((byte *)b + sizeof(memblock_t));
+    }
+    n = b;
+    if (b->size - size > MINFRAGMENT)
+    {
+        b->size -= size;
+        n = (memblock_t *) ((byte *)b + b->size);
+        n->size = size;
+        n->prev = b;
+        n->next = b->next;
+        n->next->prev = n;
+        b->next = n;
+    }
+    n->tag = PU_STATIC;
+    n->user = NULL;
+    n->id = ZONEID;
+    mainzone->rover = head->next;
+    return (byte *)n + sizeof(memblock_t);
+}
+
 //
 // Z_FreeTags
 //
@@ -389,6 +432,8 @@ Z_FreeTags
 	if (block->tag >= lowtag && block->tag <= hightag)
 	    Z_Free ( (byte *)block+sizeof(memblock_t));
     }
+    gm_take_again ();
+    mainzone->rover = mainzone->blocklist.next;     // (a level from the bottom up, in one piece)
 }
 
 

@@ -629,6 +629,7 @@ void P_SetupLevel(int episode, int map, int playermask, skill_t skill)
     leveltime = 0;
 
     lumpnum = W_GetNumForName(lumpname);
+    { extern void gm_level(int); gm_level(lumpnum); }     // NEXTDoom: port/i_gmmusic.c
 
     maplumpinfo = lumpinfo[lumpnum];
 

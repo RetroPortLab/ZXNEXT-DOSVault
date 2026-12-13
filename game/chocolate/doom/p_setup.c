@@ -737,9 +737,10 @@ P_SetupLevel
     players[consoleplayer].viewz = 1; 
 
     // Make sure all sounds are stopped before Z_FreeTags.
-    S_Start ();			
+    { extern void S_StopAll(void); S_StopAll(); }       // NEXTDoom: the new song after, not before
 
     Z_FreeTags (PU_LEVEL, PU_PURGELEVEL-1);
+    S_Start ();
 
     // UNUSED W_Profile ();
     P_InitThinkers ();
@@ -765,6 +766,7 @@ P_SetupLevel
     }
 
     lumpnum = W_GetNumForName (lumpname);
+    { extern void gm_level(int); gm_level(lumpnum); }     // NEXTDoom: port/i_gmmusic.c
 	
     maplumpinfo = lumpinfo[lumpnum];
 

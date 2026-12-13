@@ -71,6 +71,33 @@ static boolean music_packs_active = false;
 // depending on whether the current track is substituted.
 static const music_module_t *active_music_module;
 
+// NEXTDoom: General MIDI gives way to the AdLib while a level leaves no memory
+// for its instruments (port/i_gmmusic.c), in the middle of a song if need be
+extern boolean gm_ready(void);
+static void *song_data;
+static int song_len, song_volume = 127;
+static boolean song_playing, song_looping, song_paused;
+
+static const music_module_t *MusicNow(void)
+{
+    if (music_module != &music_gm_module || gm_ready()) return music_module;
+    music_opl_module.SetMusicVolume(song_volume);
+    return &music_opl_module;
+}
+
+static void MusicSwitch(void)
+{
+    const music_module_t *m;
+    void *handle;
+    if (music_module != &music_gm_module || !song_data || (active_music_module == &music_gm_module) == gm_ready()) return;
+    m = MusicNow();
+    active_music_module->StopSong();
+    active_music_module = m;
+    handle = m->RegisterSong(song_data, song_len);
+    if (song_playing) m->PlaySong(handle, song_looping);
+    if (song_paused) m->PauseMusic();
+}
+
 
 // DOS-specific options: These are unused but should be maintained
 // so that the config file can be shared between chocolate
@@ -104,6 +131,7 @@ static const music_module_t *music_modules[] =
 #ifndef DISABLE_SDL2MIXER
     &music_sdl_module,
 #endif // DISABLE_SDL2MIXER
+    &music_gm_module,           // NEXTDoom: if the menu chose General MIDI
     &music_opl_module,
     NULL,
 };
@@ -255,6 +283,9 @@ void I_InitSound(GameMission_t mission)
         {
             InitMusicModule();
             active_music_module = music_module;
+            // NEXTDoom: the one that stands by, now, as what it keeps in
+            // memory would part a level's later
+            if (music_module == &music_gm_module) music_opl_module.Init();
         }
 
         // We may also have substitute MIDIs we can load.
@@ -290,6 +321,7 @@ int I_GetSfxLumpNum(sfxinfo_t *sfxinfo)
 
 void I_UpdateSound(void)
 {
+    MusicSwitch();
     if (sound_module != NULL)
     {
         sound_module->Update();
@@ -385,8 +417,9 @@ void I_SetMusicVolume(int volume)
 {
     if (music_module != NULL)
     {
+        song_volume = volume;
         music_module->SetMusicVolume(volume);
-
+        if (active_music_module != music_module) active_music_module->SetMusicVolume(volume);
     }
 }
 
@@ -394,6 +427,7 @@ void I_PauseSong(void)
 {
     if (active_music_module != NULL)
     {
+        song_paused = true;
         active_music_module->PauseMusic();
     }
 }
@@ -402,6 +436,7 @@ void I_ResumeSong(void)
 {
     if (active_music_module != NULL)
     {
+        song_paused = false;
         active_music_module->ResumeMusic();
     }
 }
@@ -414,7 +449,10 @@ void *I_RegisterSong(void *data, int len)
     // duration of this particular track.
 
     // No substitution for this track, so use the main module.
-    active_music_module = music_module;
+    active_music_module = MusicNow();
+    song_data = data;
+    song_len = len;
+    song_playing = song_paused = false;
     if (active_music_module != NULL)
     {
         return active_music_module->RegisterSong(data, len);
@@ -430,6 +468,7 @@ void I_UnRegisterSong(void *handle)
     if (active_music_module != NULL)
     {
         active_music_module->UnRegisterSong(handle);
+        song_data = NULL;
     }
 }
 
@@ -438,6 +477,8 @@ void I_PlaySong(void *handle, boolean looping)
     if (active_music_module != NULL)
     {
         active_music_module->PlaySong(handle, looping);
+        song_playing = true;
+        song_looping = looping;
     }
 }
 
@@ -446,6 +487,7 @@ void I_StopSong(void)
     if (active_music_module != NULL)
     {
         active_music_module->StopSong();
+        song_playing = false;
     }
 }
 

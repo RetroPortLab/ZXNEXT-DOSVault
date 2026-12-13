@@ -11,7 +11,7 @@ reg pv = 0; wire ptake; integer pn = 0;
 wire signed [15:0] sq = (pn * 1000 * 2 / 11025) % 2 ? -16'sd8000 : 16'sd8000;
 always @(posedge clk) if (ptake) pn = pn + 1;
 wire signed [15:0] l, r; wire ce;
-sound_doom dut (.clk(clk), .reset(reset), .pause(pause), .opl_wr_v(ov), .opl_wr_d(od), .opl_wr_take(take), .opl_status(),
+sound_doom dut (.go48(), .wt_l(18'sd0), .wt_r(18'sd0), .clk(clk), .reset(reset), .pause(pause), .opl_wr_v(ov), .opl_wr_d(od), .opl_wr_take(take), .opl_status(),
 	.pcm_q({sq, 16'd0}), .pcm_v(pv), .pcm_take(ptake), .pcm_step(24'd3853518 / 1000), .vol_music(8'd128), .vol_sfx(8'd128), .mono(mono), .lp_mode(2'd0),
 	.pcm_l(l), .pcm_r(r), .pcm_ce(ce), .audio_l(), .audio_r());
 integer f;

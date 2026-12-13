@@ -8,13 +8,13 @@
 #include "ngame.h"
 #include "port.h"
 
-#define TICK_US 7143
 #define SLOTS   40                  // one for each track of a song
 
 static struct { uint32_t due; opl_callback_t f; void *data; } slot[SLOTS];
 static int      slots;
 static uint32_t now, at;            // microseconds; at: the callback's own time while one runs
 static boolean  paused;
+void (*port_tick)(void);
 
 void opl_tick(void)
 {
@@ -35,6 +35,7 @@ void opl_tick(void)
         f(d);
     }
     now = at = end;
+    if (port_tick) port_tick();
 }
 
 void OPL_SetCallback(uint64_t us, opl_callback_t f, void *data)

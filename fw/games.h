@@ -20,6 +20,7 @@ void games_scan(void);                              // the programs on the card 
 int  games_with_data(void);                         // how many of them aren't just a program
 int  game_find(const char *bin, const char *id);    // its place in the list, or -1
 // the program into the SRAM with its arguments, ready to run; 0 and a reason if it can't be
+extern const char *gm_file;                         // the instruments for General MIDI music, or 0: the AdLib
 int  game_load(int g, const char *const *addon, int addons, const char **why);
 
 // ---- what a running game asks for (serve.c)

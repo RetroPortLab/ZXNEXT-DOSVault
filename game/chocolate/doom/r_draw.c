@@ -869,7 +869,7 @@ void R_FillBackScreen (void)
     if (background_buffer == NULL)
     {
         background_buffer = Z_Malloc(SCREENWIDTH * (SCREENHEIGHT - SBARHEIGHT) * sizeof(*background_buffer),
-                                     PU_STATIC, NULL);
+                                     PU_LEVEL, &background_buffer);     // NEXTDoom: was PU_STATIC, which stayed in the middle of the memory
     }
 
     if (gamemode == commercial)
@@ -951,6 +951,7 @@ R_VideoErase
   //  a 32bit CPU, as GNU GCC/Linux libc did
   //  at one point.
 
+    if (background_buffer == NULL) R_FillBackScreen ();         // NEXTDoom: it goes with each level
     if (background_buffer != NULL)
     {
         memcpy(I_VideoBuffer + ofs, background_buffer + ofs, count * sizeof(*I_VideoBuffer));

@@ -1,8 +1,12 @@
-# ZXNEXT-Doom v0.7
+# ZXNEXT-Doom v0.8
 
 A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen and Strife.
 
 ## What's new
+
+**v0.8: General MIDI music**
+- **Choose how the music sounds:** AdLib, as before, or General MIDI, played with recordings of real instruments. It works in Doom, Heretic, Hexen and Strife. It needs a file of instruments from your Windows PC: see "General MIDI music" below. This is its first test version.
+- Doom no longer stops with an "out of memory" message when one very large level follows another.
 
 **v0.7: cleaner sound**
 - The scratchy edge on the music and the sound effects is taken out, in every game.
@@ -44,6 +48,17 @@ If you use two SD cards, the `machines` folder goes on the card your Next starts
 
 SD cards can be FAT32 or exFAT. No WAD files come with this core. Freedoom is a free set of levels from [freedoom.github.io](https://freedoom.github.io).
 
+## General MIDI music
+
+The instruments come from a file that every Windows PC has. It isn't in this zip, as it belongs to Windows.
+
+1. On your PC, find `gm.dls` in the folder `C:\Windows\System32\drivers`.
+2. Copy it to the `machines\nextdoom` folder on your SD card, beside the core. (The `doom` folder works too.)
+3. On the Next, open the menu, then **Sound**, and set **Music** to **General MIDI**.
+4. Start the game again: the choice counts from a game's next start.
+
+If the file isn't there, the menu says so and the music stays AdLib. A few very large levels need all the memory for themselves: the AdLib plays the music in those.
+
 ## The hardware test
 
 1. Open **Game** in the menu and choose **Hardware test**.
@@ -64,7 +79,7 @@ A photo of the screen is the best way to report what you see.
 - **Game options:** always run, screen size and detail.
 - **Controls:** Mega Drive pads on or off, which port is player 1, and the pad button for each action (press Enter, then the button you want; left clears it). Default buttons puts them back. Mouse on or off, and its speed.
 - **Picture:** HDMI at 720p or 480p, 4:3 or square pixels, scanlines, brightness, the VGA connector (as the Next is set up, 31 kHz, or 15 kHz RGB), and the frame rate.
-- **Sound:** music and effects volume, stereo or mono, a low-pass filter for a softer sound, and HDMI sound on or off.
+- **Sound:** the music as AdLib or General MIDI, music and effects volume, stereo or mono, a low-pass filter for a softer sound, and HDMI sound on or off.
 - **At start:** the last game, or this menu.
 
 **The pad, unless you change it:** B fires, C opens doors, A runs, Y strafes, X and Z change weapon, Mode shows the map, Start opens the game's own menu.

@@ -50,16 +50,28 @@ always @(posedge clk) begin : fbm integer k; for (k = 0; k < 4; k = k + 1) if (f
 reg vblank = 0; always begin #30000 vblank = 1; #5000 vblank = 0; end
 wire opl_wr_v, opl_take, pcm_v, pcm_take; wire [16:0] opl_wr_d; wire [7:0] opl_status; wire [31:0] pcm_q; wire [23:0] pcm_step;
 
+// the synth, and its share of the host port (doomnext_core.v)
+wire g_req_t, g_ack_t, g_we, wt_rd_t, wt_rd_ack_t; wire [19:0] g_addr, wt_rd_addr; wire [3:0] g_be; wire [31:0] g_d, g_q, wt_rd_q;
+sram_share share (.clk(clk_sys), .a_req_t(h_req_t), .a_ack_t(h_ack_t), .a_we(h_we), .a_addr(h_addr), .a_be(h_be), .a_d(h_d), .a_q(h_q),
+	.b_req_t(wt_rd_t), .b_ack_t(wt_rd_ack_t), .b_addr(wt_rd_addr), .b_q(wt_rd_q),
+	.m_req_t(g_req_t), .m_ack_t(g_ack_t), .m_we(g_we), .m_addr(g_addr), .m_be(g_be), .m_d(g_d), .m_q(g_q));
+wire wt_wr, go48, late; wire [7:0] wt_a; wire [31:0] wt_d, wt_busy; wire signed [17:0] wt_l, wt_r;
+wavetable synth (.clk(clk_sys), .clk_mem(clk), .reset(~run), .pause(pause), .go(go48), .wr(wt_wr), .wa(wt_a), .wd(wt_d), .busy(wt_busy),
+	.rd_t(wt_rd_t), .rd_ack_t(wt_rd_ack_t), .rd_addr(wt_rd_addr), .rd_q(wt_rd_q), .out_l(wt_l), .out_r(wt_r), .late(late));
+integer f_wt; initial f_wt = $fopen("wt.txt", "w");
+always @(posedge clk_sys) begin if (go48 && run) $fwrite(f_wt, "%0d %0d\n", wt_l, wt_r); if (late) $display("%0t the synth was late", $time); end
+
 game_sys dut (
+	.wt_wr(wt_wr), .wt_a(wt_a), .wt_d(wt_d), .wt_busy(wt_busy),
 	.clk(clk), .clk_sys(clk_sys), .run(run), .pause(pause), .settings(32'h0000_0008), .ev_wr(ev_wr), .ev_d(ev_d), .ev_full(),
 	.rq_t(rq_t), .rq_addr(rq_addr), .rq_done_t(rq_done_t), .shown(shown),
-	.h_req_t(h_req_t), .h_ack_t(h_ack_t), .h_we(h_we), .h_addr(h_addr), .h_be(h_be), .h_d(h_d), .h_q(h_q),
+	.h_req_t(g_req_t), .h_ack_t(g_ack_t), .h_we(g_we), .h_addr(g_addr), .h_be(g_be), .h_d(g_d), .h_q(g_q),
 	.fb_a(fb_a), .fb_we(fb_we), .fb_d(fb_d), .fb_q(fb_q), .pal_we(pal_we), .pal_a(pal_a), .pal_d(pal_d), .vblank(vblank),
 	.opl_wr_v(opl_wr_v), .opl_wr_d(opl_wr_d), .opl_wr_take(opl_take), .opl_status(opl_status),
 	.pcm_q(pcm_q), .pcm_v(pcm_v), .pcm_take(pcm_take), .pcm_step(pcm_step),
 	.sram_a(a), .sram_dout(dout), .sram_dout_en(den), .sram_din(dq), .sram_ce_n(ce_n), .sram_oe_n(oe_n), .sram_we_n(we_n), .sram_ub_n(ub_n), .sram_lb_n(lb_n));
 
-sound_doom snd (.clk(clk_sys), .reset(~run), .pause(pause), .opl_wr_v(opl_wr_v), .opl_wr_d(opl_wr_d), .opl_wr_take(opl_take), .opl_status(opl_status),
+sound_doom snd (.go48(go48), .wt_l(wt_l), .wt_r(wt_r), .clk(clk_sys), .reset(~run), .pause(pause), .opl_wr_v(opl_wr_v), .opl_wr_d(opl_wr_d), .opl_wr_take(opl_take), .opl_status(opl_status),
 	.pcm_q(pcm_q), .pcm_v(pcm_v), .pcm_take(pcm_take), .pcm_step(pcm_step), .vol_music(8'd128), .vol_sfx(8'd128), .mono(1'b0), .lp_mode(2'd0),
 	.pcm_l(), .pcm_r(), .pcm_ce(), .audio_l(), .audio_r());
 

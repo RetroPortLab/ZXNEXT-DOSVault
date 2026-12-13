@@ -70,6 +70,23 @@ int main(int argc, char **argv)
 	h = 0;
 	for (int i = 0; i < 2000; i++) { if (rnd() & 4) h += i; else h ^= i; }
 	SHOW("branches", h);
+	// the synth: 32 voices, half of them once through (0.6 ms), half looped
+	static int16_t wave[64] __attribute__((aligned(4)));
+	for (int i = 0; i < 64; i++) wave[i] = (i - 32) * 900;
+	for (int v = 0; v < 32; v++) {
+		NG_WT(v, NG_WT_BASE) = (uint32_t)wave;
+		NG_WT(v, NG_WT_STEP) = 65536 * 2 + v * 100;
+		NG_WT(v, NG_WT_END) = 64;
+		NG_WT(v, NG_WT_LOOP) = v & 1 ? NG_WT_LOOPED | 10 : 0;
+		NG_WT(v, NG_WT_VOL) = 6000u << 16 | 3000;
+		NG_WT(v, NG_WT_ON) = 3;
+	}
+	uint32_t b0 = NG_WT_BUSY, b1;
+	for (uint32_t t = NG_US; NG_US - t < 1200; ) ;
+	b1 = NG_WT_BUSY;
+	for (int v = 0; v < 8; v++) NG_WT(v, NG_WT_ON) = 0;
+	for (uint32_t t = NG_US; NG_US - t < 2; ) ;
+	printf("synth %08x %08x %08x\n", (unsigned)b0, (unsigned)b1, (unsigned)NG_WT_BUSY);
 	printf("interrupts: %s %s\n", ticks > 5 ? "timer" : "NO TIMER", pcms > 5 ? "samples" : "NO SAMPLES");
 	char b[60]; snprintf(b, sizeof(b), "ticks %d, samples %d", ticks, pcms);
 	ng_exit(b);

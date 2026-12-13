@@ -28,7 +28,10 @@
 //          R  [10:0] samples waiting (it holds 1023)
 //     0x2C W  the sample rate: rate * 2^24 / 48000000
 //     0x30 W  [10:0] the sound interrupt: when fewer samples wait than this
+//     0x38 R  the synth's voices that still sound, a bit each
 //     0x34 W  a picture is finished (for the frame counter in the menu)
+//   0xD000_0000  the wavetable synth's registers: voice * 32 + field * 4 (write
+//                only; next/wavetable.v lists them)
 // Interrupts: the timer is the RISC-V timer interrupt; external interrupt 0
 // is the sound's, 1 an input event waiting, 2 the vertical blank's start
 // (taken by writing 0x14).
@@ -81,6 +84,12 @@ module game_sys #(
 	output            pcm_v,         // a sample waits
 	input             pcm_take,
 	output reg [23:0] pcm_step = 24'd3854,    // 11025 Hz
+
+	// the synth (wavetable.v)
+	output reg        wt_wr = 0,
+	output reg  [7:0] wt_a = 0,
+	output reg [31:0] wt_d = 0,
+	input      [31:0] wt_busy,
 
 	// SRAM pins
 	output     [20:0] sram_a,
@@ -190,6 +199,7 @@ wire       x_new   = d_stb & d_io & (x_st == 2'd0) & ~x_ack;
 wire       sel_fb  = (d_adr[29:26] == 4'hA);
 wire       sel_pal = (d_adr[29:26] == 4'hB);
 wire       sel_reg = (d_adr[29:26] == 4'hC);
+wire       sel_wt  = (d_adr[29:26] == 4'hD);
 wire [3:0] ra      = d_adr[3:0];
 wire       rwr     = x_new & sel_reg & d_we;
 wire       rrd     = x_new & sel_reg & ~d_we;
@@ -314,11 +324,15 @@ always @(posedge clk) case (ra)
 	4'h8: rq <= {31'd0, rq_busy};
 	4'h9: rq <= {22'd0, of_n != 0, of_full, opl_status};
 	4'hA: rq <= {22'd0, pf_n};
+	4'hE: rq <= wt_busy;
 	default: rq <= 32'd0;
 endcase
 
 always @(posedge clk) begin
 	x_ack  <= 0;
+	wt_wr  <= x_new & sel_wt & d_we;
+	wt_a   <= d_adr[7:0];
+	wt_d   <= d_dat;
 	pal_we <= x_new & sel_pal & d_we;
 	pal_a  <= d_adr[7:0];
 	pal_d  <= d_dat[23:0];

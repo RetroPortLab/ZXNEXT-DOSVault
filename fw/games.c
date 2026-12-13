@@ -18,6 +18,7 @@ game_t game[GAMES_MAX];
 int games_n;
 char bin_name[BINS_MAX][16];
 static int bins_n;
+const char *gm_file;
 
 int game_find(const char *bin, const char *id)
 {
@@ -124,6 +125,7 @@ int game_load(int g, const char *const *addon, int addons, const char **why)
 		int l = strlen(a);
 		if (l + (int)strlen(addon[i]) + 8 < room) snprintf_(a + l, room - l, "addon=%s\n", addon[i]);
 	}
+	if (gm_file) { int l = strlen(a); snprintf_(a + l, room - l, "gm=%s\n", gm_file); }
 	snprintf_(path, sizeof(path), "%s/saves", dir);
 	f_mkdir(dir); f_mkdir(path);
 	snprintf_(path, sizeof(path), "%s/saves/%s", dir, id);

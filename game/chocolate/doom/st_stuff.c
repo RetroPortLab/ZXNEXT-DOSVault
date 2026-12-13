@@ -1362,6 +1362,7 @@ void ST_Stop (void)
 void ST_Init (void)
 {
     ST_loadData();
+    if (W_CheckNumForName("STTMINUS") >= 0) W_CacheLumpName("STTMINUS", PU_STATIC);      // NEXTDoom: not after a level
     st_backing_screen = (pixel_t *) Z_Malloc(ST_WIDTH * ST_HEIGHT * sizeof(*st_backing_screen), PU_STATIC, 0);
 }
 

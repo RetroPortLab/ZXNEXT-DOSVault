@@ -211,23 +211,10 @@ static void S_StopChannel(int cnum)
 //  determines music if any, changes music.
 //
 
-void S_Start(void)
+// NEXTDoom: apart from S_Start, for S_StopAll
+static int LevelSong(void)
 {
-    int cnum;
     int mnum;
-
-    // kill all playing sounds at start of level
-    //  (trust me - a good idea)
-    for (cnum=0 ; cnum<snd_channels ; cnum++)
-    {
-        if (channels[cnum].sfxinfo)
-        {
-            S_StopChannel(cnum);
-        }
-    }
-
-    // start new music for the level
-    mus_paused = 0;
 
     if (gamemode == commercial)
     {
@@ -260,7 +247,39 @@ void S_Start(void)
         }
     }
 
-    S_ChangeMusic(mnum, true);
+    return mnum;
+}
+
+// NEXTDoom: before the old level's memory is freed (S_Start comes after that,
+// or the new song would lie in the middle of what is freed)
+void S_StopAll(void)
+{
+    for (int i = 0; i < snd_channels; i++) if (channels[i].sfxinfo) S_StopChannel(i);
+    if (mus_playing && mus_playing != &S_music[LevelSong()])
+    {
+        mus_paused = 0;
+        S_StopMusic();
+    }
+}
+
+void S_Start(void)
+{
+    int cnum;
+
+    // kill all playing sounds at start of level
+    //  (trust me - a good idea)
+    for (cnum=0 ; cnum<snd_channels ; cnum++)
+    {
+        if (channels[cnum].sfxinfo)
+        {
+            S_StopChannel(cnum);
+        }
+    }
+
+    // start new music for the level
+    mus_paused = 0;
+
+    S_ChangeMusic(LevelSong(), true);
 }
 
 void S_StopSound(mobj_t *origin)

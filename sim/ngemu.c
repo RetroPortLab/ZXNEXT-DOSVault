@@ -40,6 +40,55 @@ static FILE *fopl, *fpcm;
 static uint32_t pf_q[1024], pf_w, pf_r;
 static uint64_t underruns;
 
+// ------------------------------------------------------------ the synth (next/wavetable.v), into gm.raw
+static uint32_t wt_r[32][8]; static double wt_c[4][256]; static FILE *fwt; static uint64_t wt_clk; static int wt_most, wt_clip, wt_peak;
+static struct { int h[4], on, act, ended; uint32_t fr, idx, l, r; } wt_v[32];
+static void wt_init(void)
+{
+	static int rom[1024]; char p[400]; const char *e = getenv("NG_WTHEX"); FILE *f = fopen(e ? e : "wavetable.hex", "r");
+	if (!f) return;
+	for (int i = 0; i < 1024; i++) { unsigned v = 0; if (fscanf(f, "%x", &v) != 1) break; rom[i] = v & 0x20000 ? (int)v - 0x40000 : (int)v; wt_c[i >> 8][i & 255] = rom[i]; }
+	fclose(f);
+	snprintf(p, sizeof(p), "%s/gm.raw", outdir); fwt = fopen(p, "wb");
+}
+static uint32_t wt_busy(void) { uint32_t b = 0; for (int v = 0; v < 32; v++) b |= (uint32_t)(wt_v[v].on && wt_v[v].act) << v; return b; }
+static void wt_run(void)
+{
+	if (!fwt) { wt_clk = clk; return; }
+	for (; wt_clk + 2000 <= clk; wt_clk += 2000) {
+		int64_t L = 0, R = 0; int n = 0;
+		for (int v = 0; v < 32; v++) if (wt_v[v].on && wt_v[v].act) {
+			uint32_t *r = wt_r[v], b = r[0] & 0x3FFFFF; n++;
+			wt_v[v].fr += r[1] & 0x7FFFF;
+			for (int k = wt_v[v].fr >> 16; k; k--) {
+				int s = 0;
+				if (!wt_v[v].ended) {
+					uint32_t i = wt_v[v].idx;
+					if (r[0] >> 31) { int c = ~ram[(b + i) & (MEM - 1)] & 255; s = ((((c & 15) << 3) + 132) << (c >> 4 & 7)) - 132; if (c & 128) s = -s; }
+					else { int16_t q; memcpy(&q, ram + ((b + 2 * i) & (MEM - 1)), 2); s = q; }
+					if (i + 1 >= (r[2] & 0xFFFFF)) { wt_v[v].idx = r[3] & 0xFFFFF; wt_v[v].ended = !(r[3] >> 31); } else wt_v[v].idx++;
+				}
+				wt_v[v].h[0] = wt_v[v].h[1]; wt_v[v].h[1] = wt_v[v].h[2]; wt_v[v].h[2] = wt_v[v].h[3]; wt_v[v].h[3] = s;
+			}
+			wt_v[v].fr &= 0xFFFF;
+			double x = 0; for (int k = 0; k < 4; k++) x += wt_c[k][wt_v[v].fr >> 8] * wt_v[v].h[k];
+			x /= 131072; x = x > 32767 ? 32767 : x < -32768 ? -32768 : x;
+			L += (int)(x * (wt_v[v].l >> 6) / 65536); R += (int)(x * (wt_v[v].r >> 6) / 65536);
+			wt_v[v].l += (int)((r[4] >> 16) << 6) - (int)wt_v[v].l >> 6; wt_v[v].r += (int)((r[4] & 0xFFFF) << 6) - (int)wt_v[v].r >> 6;
+			if (wt_v[v].ended && !(wt_v[v].h[0] | wt_v[v].h[1] | wt_v[v].h[2] | wt_v[v].h[3])) wt_v[v].act = 0;
+		}
+		if (n > wt_most) wt_most = n;
+		int a = abs((int)L) > abs((int)R) ? abs((int)L) : abs((int)R); if (a > wt_peak) wt_peak = a; if (a > 131071) wt_clip++;
+		int32_t s[2] = { (int32_t)L, (int32_t)R }; fwrite(s, 4, 2, fwt);
+	}
+}
+static void wt_wr(uint32_t a, uint32_t v)
+{
+	int n = a >> 5 & 31, f = a >> 2 & 7;
+	wt_run(); wt_r[n][f] = v;
+	if (f == 5) { wt_v[n].on = v & 1; if (v & 2) { memset(&wt_v[n], 0, sizeof(wt_v[n])); wt_v[n].on = v & 1; wt_v[n].act = 1; wt_v[n].l = (wt_r[n][4] >> 16) << 6; wt_v[n].r = (wt_r[n][4] & 0xFFFF) << 6; } }
+}
+
 static void pcm_run(void)
 {
 	uint64_t per = (uint64_t)((double)(1 << 24) / pcm_step * 2);    // clocks a sample (48 MHz counter)
@@ -161,6 +210,7 @@ static uint32_t io_rd(uint32_t a)
 	case 0x20: return rq_busy > clk;
 	case 0x24: opl_run(); return (of_n != 0) << 9 | (of_n >= 126) << 8;
 	case 0x28: pcm_run(); return pf_n;
+	case 0x38: wt_run(); return wt_busy();
 	}
 	return 0;
 }
@@ -169,6 +219,7 @@ static void io_wr(uint32_t a, uint32_t v, int n)
 	clk += 4;
 	if ((a >> 28) == 0xA) { memcpy(fb + (a & 0xFFFF), &v, n); return; }
 	if ((a >> 28) == 0xB) { pal[a >> 2 & 255] = v & 0xFFFFFF; return; }
+	if ((a >> 28) == 0xD) { wt_wr(a, v); return; }
 	switch (a & 0x3C) {
 	case 0x0C: tm_per = v; tm_next = clk + (uint64_t)v * MHZ; tm_irq = 0; break;
 	case 0x10: tm_irq = 0; break;
@@ -247,6 +298,7 @@ static void run(void)
 			}
 			if (tm_per && clk >= tm_next) { tm_irq = 1; tm_next += (uint64_t)tm_per * MHZ; }
 			pcm_run();
+			wt_run();
 			if (clk >= end_clk) { snprintf(why, sizeof(why), "(time is up)"); return; }
 			if (mstatus & 8) {
 				if (tm_irq && mie & 1 << 7) trap(0x80000007, 0);
@@ -331,6 +383,7 @@ static void zone_report(uint32_t zone)
 		uint32_t size = r32(b), tag = r32(b + 8);
 		t[tag < 12 ? tag : 0] += size;
 		if (tag == 4 && size > big) big = size;
+		if (getenv("NG_ZONE") && (tag != 7 && tag != 8)) printf("%06X tag %u %u user %X %.8s: %08X %08X %08X %08X\n", b, tag, size, r32(b + 4), r32(b + 4) > 20 ? (char *)ram + r32(b + 4) - 20 : "", r32(b + 24), r32(b + 28), r32(b + 32), r32(b + 36));
 	}
 	printf("memory, KB: all %u; static %u, sound %u, music %u, free %u (largest %u), level %u, special %u, cache %u\n", r32(z) >> 10, t[1] >> 10, t[2] >> 10, t[3] >> 10, t[4] >> 10, big >> 10, t[5] >> 10, t[6] >> 10, (t[7] + t[8]) >> 10);
 }
@@ -357,6 +410,7 @@ int main(int argc, char **argv)
 	}
 	snprintf(p, sizeof(p), "%s/opl.txt", outdir); fopl = fopen(p, "w");
 	snprintf(p, sizeof(p), "%s/pcm.raw", outdir); fpcm = fopen(p, "wb");
+	wt_init();
 	memset(itag, 0xFF, sizeof(itag)); memset(dtag, 0xFF, sizeof(dtag));
 	run();
 	shot("last");
@@ -364,6 +418,7 @@ int main(int argc, char **argv)
 	{ uint32_t i = MEM - 65536; while (i < MEM && ram[i] == 0xA5) i++; printf("stack: %u bytes of 65536\n", MEM - i); }
 	if (fopl) fclose(fopl);
 	if (fpcm) fclose(fpcm);
+	if (fwt) { fclose(fwt); printf("synth: %d voices at most, peak %d, %d samples clipped\n", wt_most, wt_peak, wt_clip); }
 	printf("\nended at %.3f s: %s\n", us_now() / 1e6, why);
 	printf("%llu M instructions, %.2f clocks each; %.1f code and %.1f data lines a thousand, %.0f%% stores, %.0f%% loads\n",
 		(unsigned long long)(icount / 1000000), (double)clk / icount, imiss * 1e3 / icount, dmiss * 1e3 / icount, stores * 100.0 / icount, loads * 100.0 / icount);

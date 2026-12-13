@@ -742,6 +742,7 @@ P_SetupLevel
         DEH_snprintf(lumpname, 9, "map%i", map);
 
     lumpnum = W_GetNumForName (lumpname);
+    { extern void gm_level(int); gm_level(lumpnum); }     // NEXTDoom: port/i_gmmusic.c
 
     leveltime = 0;
 

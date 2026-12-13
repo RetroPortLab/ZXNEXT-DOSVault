@@ -47,6 +47,7 @@ read_verilog [list \
 	$root/next/sram_arb.v \
 	$root/next/sound_doom.v \
 	$root/next/resample.v \
+	$root/next/wavetable.v \
 	$root/next/video_doom.v \
 	$root/next/clocks_doom.v \
 	$root/next/next_io.v \
@@ -60,8 +61,8 @@ set fwdir $root/fw/hex
 puts "firmware: $fwdir/fw_*.hex"
 set mems [list]
 foreach f [glob $fwdir/fw_?.hex] { file copy -force $f $out/; lappend mems $out/[file tail $f] }
-# (and the sound's filter)
-file copy -force $root/next/resample.hex $out/; lappend mems $out/resample.hex
+# (and the sound's two filters)
+foreach f {resample.hex wavetable.hex} { file copy -force $root/next/$f $out/; lappend mems $out/$f }
 read_mem $mems
 
 read_xdc $root/vivado/nextdoom_ks3.xdc
