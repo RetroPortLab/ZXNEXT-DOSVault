@@ -9,6 +9,7 @@ A machine for the classic DOS games whose source code has been released, for the
 - An action can also be two buttons together: hold Strafe and press another.
 - **Each game remembers its own settings:** its buttons, add-ons, always run, screen size, detail, mouse, brightness, volumes and kind of music. They start afresh in this version, so set them again if you had changed them.
 - In Duke Nukem 3D, crouching on the pad now lasts as long as you hold the buttons.
+- A new picture in the cores menu.
 
 **v0.13: a new name, NEXTDOSVAULT**
 - NEXTDoom is now **NEXTDOSVAULT**, as it has grown well past Doom.
@@ -157,6 +158,6 @@ Brightness, the volumes, AdLib or General MIDI, add-ons, the mouse and everythin
 - FatFs by ChaN
 - HDMI transmitter from hdl-util/hdmi by Sameer Puri
 - On-screen menu from the MiSTer project
-- Cores-screen picture from [a photo of a Compaq Portable 486c](https://commons.wikimedia.org/wiki/File:Compaq_Portable_486c.jpg) by Uscleo on Wikimedia Commons, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/): cut out, made smaller and reduced in colours. The picture is under the same licence.
+- Cores-screen picture: drawn for this core, with the Retro Port Lab logo
 
 Licence: GPL v3. The Doom, Heretic, Hexen, Strife and Wolfenstein 3D programs: GPL v2 or later. The Duke Nukem 3D program: GPL v2 or later for the game, and Ken Silverman's licence (BUILDLIC.TXT) for its engine, which allows it to be given away over the internet only, free of charge.
