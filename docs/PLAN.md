@@ -3,6 +3,17 @@
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## Hiss in silence (v0.10)
+
+Tyke heard a hiss in the silence of v0.9 (by HDMI or the jack: not known yet). Measured:
+- jtopl gives exact zeros until its first note, then rests at 0 to -2 after the notes end.
+- `sigma_delta2` with an input of exact zero: no noise. With -1 and -2, and edges that differ
+  by 1 to 3% of a clock (assumed, not measured): -61 to -52 dB, with a tone at 1.2 kHz.
+  So `sound_doom.v` sends zeros after 50 ms within 32 steps of zero.
+- Effects above 11 kHz were thinned out with no filter. `i_sfx.c` now filters them once, as
+  they are read: in Freedoom's demo half as much above 4 kHz (2.9% to 1.45%). What moves
+  by 3 steps of 8 bits or less is faded out: 7% of the effects' time.
+
 ## SoundFonts (v0.9)
 
 Tyke asked to do away with gm.dls (13 Dec 2026): SoundFonts only, the DLS reader is gone.

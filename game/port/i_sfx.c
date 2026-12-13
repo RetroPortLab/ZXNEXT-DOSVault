@@ -1,5 +1,6 @@
 // NEXTDoom: the sound effects, mixed at 11025 Hz in the sample queue's interrupt
 // GPL-2.0 or later
+#include <math.h>
 #include <string.h>
 #include "doomtype.h"
 #include "deh_str.h"
@@ -17,7 +18,7 @@
 
 // p: the samples, of which those before "have" are there (pos, have and end
 // with 12 bits of fraction); end: 0 when silent
-typedef struct { const byte *p; uint32_t pos, step, end, have, mask; int l, r; int lump; } chan_t;
+typedef struct { const byte *p; uint32_t pos, step, end, have, mask; int l, r, gain; int lump; } chan_t;
 static volatile chan_t chan[CHANNELS];
 
 // a long sample (Strife's voices are up to half a minute) is read from the
@@ -31,30 +32,47 @@ static boolean use_prefix;
 void mixer_irq(void)
 {
     static int32_t mix[CHUNK * 2];
+    static int one[CHUNK];          // a channel's samples, in 1/64 of a step of 8 bits
     int any = 0;
     for (int c = 0; c < CHANNELS; c++)
     {
         volatile chan_t *v = &chan[c];
         uint32_t pos = v->pos, step = v->step, end = v->end, have = v->have, mask = v->mask;
         const byte *p = v->p;
-        int l = v->l, r = v->r, n = CHUNK;
+        int l = v->l, r = v->r, n = 0, lo = 1 << 20, hi = -(1 << 20), g, to, dg;
         int32_t *m = mix;
         if (!end) continue;
         if (!any) memset(mix, 0, sizeof(mix));
         any = 1;
-        while (n-- && pos < have)
+        for (; n < CHUNK && pos < have; pos += step)
         {
-            int s = p[pos >> 12 & mask] - 128;
+            int s = (p[pos >> 12 & mask] - 128) << 6;
+            if (s < lo) lo = s;
+            if (s > hi) hi = s;
+            one[n++] = s;
+        }
+        // what moves by three steps of 8 bits or less is the recording's own hiss:
+        // down to nothing, over a turn; nine steps and more are as they come
+        to = (hi - lo - 3 * 64) * 4096 / (6 * 64);
+        to = to < 0 ? 0 : to > 4096 ? 4096 : to;
+        g = v->gain;
+        dg = to > g ? (to - g + 31) >> 5 : -((g - to) >> 7);
+        if (g == 4096 && !dg) for (int i = 0; i < n; i++) { *m++ += one[i] * l; *m++ += one[i] * r; }
+        else if (g | to) for (int i = 0; i < n; i++)
+        {
+            int s = one[i] * g >> 12;
             *m++ += s * l;
             *m++ += s * r;
-            pos += step;
+            g += dg;
+            if (dg > 0 && g > to) g = to;
         }
+        v->gain = dg > 0 ? g : to;
         v->pos = pos;
         if (pos >= end) v->end = 0;
     }
     if (any) for (int i = 0; i < CHUNK * 2; i += 2)
     {
-        int l = mix[i] >> 1, r = mix[i + 1] >> 1;
+        int l = mix[i] >> 7, r = mix[i + 1] >> 7;
         if (l > 32767) l = 32767; else if (l < -32768) l = -32768;
         if (r > 32767) r = 32767; else if (r < -32768) r = -32768;
         ng_pcm(l, r);
@@ -102,6 +120,48 @@ static void Sfx_Params(int c, int vol, int sep)
     chan[c].r = (sep * vol) / 127;
 }
 
+// A recording of a higher rate, made into one at 11025 Hz where it lies, once,
+// as it is read from the card: through a 12-tap filter, as every second sample
+// of one at 22050 Hz by itself folds what lies above 5.5 kHz back as hiss.  (At
+// 44100 Hz pairs are added first.)  d: the lump
+#define TAPS 12
+static void to_rate(byte *d, int rate, int n)
+{
+    static short h[16][TAPS];
+    static int made;                        // the rate the filter is for
+    int wide = rate >= 3 * RATE ? 2 : 1, off = 5 * wide, count, step = (int) ((int64_t) rate * 65536 / RATE);
+    byte *x = d + 8 + 16, first[96];
+    if (made != rate) for (int f = 0; f < 16; f++)
+    {
+        float a[TAPS], sum = 0, cut = 5000.0f * wide / rate;
+        for (int k = 0; k < TAPS; k++)
+        {
+            float u = k - 5 - f / 16.0f, w = cosf(u * 3.1415927f / 13);
+            a[k] = (u > -0.01f && u < 0.01f ? 2 * cut : sinf(2 * 3.1415927f * cut * u) / (3.1415927f * u)) * w * w;
+            sum += a[k];
+        }
+        for (int k = 0; k < TAPS; k++) h[f][k] = (short) lrintf(a[k] / sum * 4096);
+    }
+    made = rate;
+    count = (int) ((int64_t) (n - 32) * 65536 / step);
+    memcpy(first, x - 16, sizeof(first));   // (written over before all of it is read)
+    for (int i = 0; i < count; i++)
+    {
+        uint32_t pos = (uint32_t) ((uint64_t) i * step >> 12);      // 4 bits of fraction
+        const byte *p = ((int) (pos >> 4) < 60 ? first + 16 : x) + (pos >> 4) - off;
+        const short *c = h[wide == 2 ? 0 : pos & 15];
+        int s = 0;
+        if (wide == 1) for (int k = 0; k < TAPS; k++) s += p[k] * c[k];
+        else { for (int k = 0; k < TAPS; k++) s += (p[2 * k] + p[2 * k + 1]) * c[k]; s >>= 1; }
+        s = (s + 2048) >> 12;
+        x[i] = s < 0 ? 0 : s > 255 ? 255 : s;
+    }
+    memset(x + count, 128, 16);
+    count += 32;
+    d[2] = RATE & 255; d[3] = RATE >> 8;
+    d[4] = count; d[5] = count >> 8; d[6] = count >> 16; d[7] = count >> 24;
+}
+
 static int Sfx_Start(sfxinfo_t *s, int c, int vol, int sep, int pitch)
 {
     const byte *d;
@@ -120,6 +180,12 @@ static int Sfx_Start(sfxinfo_t *s, int c, int vol, int sep, int pitch)
     rate = d[2] | d[3] << 8;
     n = d[4] | d[5] << 8 | d[6] << 16 | d[7] << 24;
     if (d[0] != 3 || d[1] != 0 || n > len - 8 || n <= 48) { let_go(c); return -1; }
+    if (!is_long && rate > RATE * 5 / 4 && n > 256)
+    {
+        to_rate((byte *) d, rate, n);
+        rate = RATE;
+        n = d[4] | d[5] << 8 | d[6] << 16 | d[7] << 24;
+    }
     step = rate == RATE ? 4096 : rate * 4096 / RATE;
     if (snd_pitchshift && pitch != NORM_PITCH) step = step * (pitch + 128) / (NORM_PITCH + 128);
     Sfx_Params(c, vol, sep);
@@ -141,6 +207,7 @@ static int Sfx_Start(sfxinfo_t *s, int c, int vol, int sep, int pitch)
         st.n = n - 32;
         st.chan = c;
     }
+    chan[c].gain = 4096;
     chan[c].end = (uint32_t) (n - 32) << 12;
     irq_back(q);
     if (is_long) st_fill();

@@ -151,8 +151,23 @@ always @(posedge clk) begin
 	y_r <= pause ? 16'sd0 : sat(x_r);
 end
 
-lowpass1 lp_l (.clk(clk), .mode(lp_mode), .x(y_l), .y(pcm_l));
-lowpass1 lp_r (.clk(clk), .mode(lp_mode), .x(y_r), .y(pcm_r));
+// Silence is sent as exact zeros.  Between notes the music chip rests a step or
+// so below zero (a real one does too), and the jack's converter makes a faint
+// hiss and whine of that, though not of zero.  After 50 ms within 32 steps of
+// zero (60 dB down) it is held there, until something louder comes.
+wire       faint = (y_l[15:5] == 11'h000 || y_l[15:5] == 11'h7FF) && (y_r[15:5] == 11'h000 || y_r[15:5] == 11'h7FF);
+reg [11:0] faint_n = 0;
+wire       still = (faint_n == 12'd2400);
+reg signed [15:0] z_l = 0, z_r = 0;
+always @(posedge clk) begin
+	if (!faint) faint_n <= 0;
+	else if (pcm_ce && !still) faint_n <= faint_n + 1'd1;
+	z_l <= still ? 16'sd0 : y_l;
+	z_r <= still ? 16'sd0 : y_r;
+end
+
+lowpass1 lp_l (.clk(clk), .mode(lp_mode), .x(z_l), .y(pcm_l));
+lowpass1 lp_r (.clk(clk), .mode(lp_mode), .x(z_r), .y(pcm_r));
 sigma_delta2 dac_l (.clk(clk), .din(pcm_l), .dout(audio_l));
 sigma_delta2 dac_r (.clk(clk), .din(pcm_r), .dout(audio_r));
 

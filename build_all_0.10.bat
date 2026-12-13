@@ -6,11 +6,11 @@ rem \machines\nextdoom (made if missing, with its core.cfg, core.nxi and the
 rem game programs), and makes \doom, \heretic, \hexen and \strife for the WAD files.
 rem A SoundFont in sdcard\machines\nextdoom (.sf2, the instruments for General MIDI
 rem music) goes to the SD card too, but not into the release.
-rem This file is named for the version (build_all_0.9.bat now) and is renamed
+rem This file is named for the version (build_all_0.10.bat now) and is renamed
 rem with every one.
 rem It also makes a release named after the version in fw\main.c:
-rem release\ZXNEXT-Doom v0.9\ (the files as they go on the SD card) and
-rem release\ZXNEXT-Doom v0.9.zip.
+rem release\ZXNEXT-Doom v0.10\ (the files as they go on the SD card) and
+rem release\ZXNEXT-Doom v0.10.zip.
 rem Vivado's output goes to vivado\build\vivado.log too.
 rem If the build fails, vivado\build\utilization_synth_hier.rpt says how
 rem big each part came out (it is written before placing).
@@ -30,11 +30,11 @@ if not defined VIV (
 )
 echo Vivado: !VIV!
 
-rem ---- the release name: VERSION in fw\main.c ("NEXTDoom 0.9" -> ZXNEXT-Doom v0.9)
+rem ---- the release name: VERSION in fw\main.c ("NEXTDoom 0.10" -> ZXNEXT-Doom v0.10)
 set REL=
 for /f tokens^=2^ delims^=^" %%V in ('findstr /c:"#define VERSION " "..\fw\main.c"') do set "REL=%%V"
 if not defined REL set "REL=NEXTDoom 0.0"
-rem ("NEXTDoom 0.9" -> ZXNEXT-Doom v0.9: every release zip is ZXNEXT-<Machine> v<version>.zip)
+rem ("NEXTDoom 0.10" -> ZXNEXT-Doom v0.10: every release zip is ZXNEXT-<Machine> v<version>.zip)
 for /f "tokens=2" %%A in ("!REL!") do set "VER=%%A"
 set "REL=ZXNEXT-Doom v!VER!"
 echo Release: !REL!

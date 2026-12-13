@@ -1,8 +1,12 @@
-# ZXNEXT-Doom v0.9
+# ZXNEXT-Doom v0.10
 
 A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen and Strife.
 
 ## What's new
+
+**v0.10: quieter silence**
+- The core now sends complete silence when nothing is playing, to take away a faint hiss on the audio jack.
+- Sound effects are cleaner: less false treble, and less noise as they fade away.
 
 **v0.9: General MIDI music**
 - **Choose how the music sounds:** AdLib, as before, or General MIDI, played with recordings of real instruments. It works in Doom, Heretic, Hexen and Strife, and needs a SoundFont on the SD card: see "General MIDI music" below. This is its first test version.
