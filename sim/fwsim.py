@@ -60,7 +60,7 @@ class HW:
     def __init__(self, card, other=None):
         self.sds = [SD(card) if card else None, SD(other) if other else None]; self.sram = bytearray(4 << 20); self.reg = [0] * 64
         self.rx = 0xFF; self.sel = 1; self.which = 0; self.burst = []; self.crc = 0
-        self.kbd = []; self.joy = 0; self.memb = 0; self.btn = 0; self.ev = []; self.rq = None
+        self.kbd = []; self.joy = 0; self.memb = 0; self.btn = 0; self.ev = []; self.pads = []; self.rq = None
         self.osd = [bytearray(256) for _ in range(16)]; self.osd_on = 0; self.ob = None; self.fg = self.bg = bytes(16); self.writes = []
         self.cpu = CPU(open(os.path.join(TOP, 'fw', 'build', 'fw.bin'), 'rb').read(), 53248, self.rd, self.wr)
 
@@ -106,7 +106,7 @@ class HW:
         elif r == 0x18:
             d = [self.spi(0xFF) for _ in range(v)]
             self.crc = int(crc16(d) != 0); self.burst = d
-        elif r == 0x20: self.ev.append(v)
+        elif r == 0x20: (self.pads if v >> 30 == 3 else self.ev).append(v)
         elif r == 0x22: self.rq = None
         elif r == 0x1C and not v & 1: self.rq = None
 
@@ -194,7 +194,7 @@ if __name__ == '__main__':
 
     hw.ms(700)
     hw.show('1 main'); t = hw.text()
-    check(hw.osd_on and 'NEXTDOSVAULT 0.14' in t[0] and 'choose one' in t[1], 'the menu opens on a new card')
+    check(hw.osd_on and 'NEXTDOSVAULT 0.15' in t[0] and 'choose one' in t[1], 'the menu opens on a new card')
     check(hw.reg[0x1B] & 0x4000 and hw.reg[0x1B] & 8, 'a new install starts at 720p, 4:3')
     hw.key(ENTER); hw.ms(200); hw.show('2 games'); t = hw.text()
     check('Doom (shareware)' in t[1] and 'Doom II' in t[2] and 'Too new' in t[3] and 'Hardware test' in t[4], 'the games found, in order')
@@ -222,7 +222,7 @@ if __name__ == '__main__':
     # events
     hw.ev = []; hw.pad(1 << 4); hw.ms(20)
     check(hw.ev == [0x40000000 | 0x11D, 0x40000000 | 0x1D], "the pad's B is Ctrl: " + str([hex(e) for e in hw.ev]))
-    hw.ev = []; hw.pad(1 << 3); check(hw.ev == [0x400001C8, 0x400000C8], 'up is the cursor key')
+    hw.ev = []; hw.pads = []; hw.pad(1 << 3); check(hw.ev == [0x400001C8, 0x400000C8] and hw.pads == [0xC0000008, 0xC0000000], 'up is the cursor key, and the pad as it is')
     hw.ev = []; hw.key(0x1C); check(hw.ev == [0x4000011E, 0x4000001E], 'the letter A')
     hw.ev = []; hw.pad(1 << 10); hw.ms(80); check(hw.ev == [0x40000101, 0x40000001], 'Start let go is Esc')
     hw.ev = []; hw.memb = 1 << 49; hw.ms(40); hw.memb = 0; hw.ms(40); check(hw.ev == [0x40000139, 0x40000039], "the Next's Space")

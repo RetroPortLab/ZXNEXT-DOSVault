@@ -1,8 +1,12 @@
-# ZXNEXT-DOSVAULT v0.14
+# ZXNEXT-DOSVAULT v0.15
 
-A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny and Duke Nukem 3D.
+A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny, Duke Nukem 3D and Theme Park.
 
 ## What's new
+
+**v0.15: Theme Park**
+- **Theme Park runs**, from your own files of the 1994 DOS version: building and running your park, the lessons, staff, stock, research, the stock market, pay talks, year-end awards, films, saved games, the sound effects and the music (AdLib or General MIDI). This is its first test version.
+- Play it with a mouse, or with the pad alone: the directions move the pointer.
 
 **v0.14: each game has its own controls and settings**
 - **Every game has its own list of things the pad's buttons can do**, all of them yours to choose: jumping in Hexen, Strife and Duke Nukem 3D, crouching and the jetpack in Duke Nukem 3D, carried items, flying, looking up and down, quick save and more. See "Choosing the pad's buttons" below.
@@ -62,7 +66,7 @@ A machine for the classic DOS games whose source code has been released, for the
 ## Installing
 
 1. Copy the `machines` and `nextdosvault` folders from this zip to the root of your Next's SD card.
-2. Each game has its own folder inside `nextdosvault`. Put your Doom WAD files in the `doom` folder, with their usual names: `doom1.wad` (shareware), `doom.wad`, `doom2.wad`, `tnt.wad`, `plutonia.wad`, `freedoom1.wad`, `freedoom2.wad`. Heretic's (`heretic.wad`, or `heretic1.wad` for the shareware) goes in the `heretic` folder, and Hexen's (`hexen.wad`) in the `hexen` folder. Strife's two files (`strife1.wad`, and `voices.wad` for the speech) go in the `strife` folder. Wolfenstein 3D's files go in the `wolf3d` folder: all the ones ending in `.wl6` (or `.wl1` for the shareware), and Spear of Destiny's ending in `.sod`, `.sd1`, `.sd2` or `.sd3`. Duke Nukem 3D's file, `duke3d.grp`, goes in the `duke3d` folder. Add-ons go with their game, or in folders inside its folder.
+2. Each game has its own folder inside `nextdosvault`. Put your Doom WAD files in the `doom` folder, with their usual names: `doom1.wad` (shareware), `doom.wad`, `doom2.wad`, `tnt.wad`, `plutonia.wad`, `freedoom1.wad`, `freedoom2.wad`. Heretic's (`heretic.wad`, or `heretic1.wad` for the shareware) goes in the `heretic` folder, and Hexen's (`hexen.wad`) in the `hexen` folder. Strife's two files (`strife1.wad`, and `voices.wad` for the speech) go in the `strife` folder. Wolfenstein 3D's files go in the `wolf3d` folder: all the ones ending in `.wl6` (or `.wl1` for the shareware), and Spear of Destiny's ending in `.sod`, `.sd1`, `.sd2` or `.sd3`. Duke Nukem 3D's file, `duke3d.grp`, goes in the `duke3d` folder. Theme Park's files go in the `themepark` folder: copy everything that is inside the game's `GAME` folder, so that `main.exe` and the `DATA` folder are in `themepark`. Add-ons go with their game, or in folders inside its folder.
 3. Choose **NEXTDOSVAULT** from the Next's cores menu.
 
 If you use two SD cards, the `machines` folder goes on the card your Next starts from, and the `nextdosvault` folder can be on either card. Saved games and settings are kept in it.
@@ -136,6 +140,8 @@ Brightness, the volumes, AdLib or General MIDI, add-ons, the mouse and everythin
 
 **Duke Nukem 3D:** the cursor keys or W A S D move, Ctrl fires, Space or E opens doors and presses switches, Shift runs, Alt strafes, / or Q jumps, Z crouches, 1 to 0 choose a weapon, and P and ] go to the one before and after. ; and ' choose a thing you carry and Enter uses it. Page Up and Page Down look up and down, Tab shows the map, F2 saves and F3 loads. The mouse fires with the left button, jumps with the right one and opens with the middle one. On the pad, X jumps and Z goes to the next weapon; hold Strafe (Y) and press X to crouch for as long as you hold them, Z to choose a thing you carry, or C to use it.
 
+**Theme Park:** a mouse is best, but a pad is enough. On the pad, the directions move the pointer (faster the longer you hold them), B is the left mouse button, C the right one, A cancels, Start is Enter, Z opens and closes the park, and Y and X make time go slower and faster. On the keyboard, the cursor keys move the view, the keypad's 0 and full stop are the mouse's buttons, O opens and closes the park, P pauses, + and - change the speed, and F5, F6 and F7 list the shops, rides and staff. Click at the very top of the screen for the game's own menu, which has ten places for saved games, or use Alt + S to save and Alt + L to load. At the fastest speed a full park is drawn less smoothly.
+
 **The Next's keyboard:** CAPS SHIFT is Shift, SYMBOL SHIFT is Ctrl, GRAPH is Alt, CAPS LOCK is Tab, EDIT and BREAK are Esc. EXTEND with a number is F1 to F10.
 
 **The Next's buttons:** Drive opens the menu, NMI is Esc, Reset starts the game again (hold it for two seconds to go back to the Next).
@@ -151,6 +157,8 @@ Brightness, the volumes, AdLib or General MIDI, add-ons, the mouse and everythin
 - Duke Nukem 3D by 3D Realms, who released its source code
 - Chocolate Duke3D by Fabien Sanglard, and the people whose work it is built on: the version of Duke Nukem 3D this core runs
 - "Build Engine & Tools" Copyright (c) 1993-1997 Ken Silverman. Ken Silverman's official web site: http://www.advsys.net/ken. See the included license file BUILDLIC.TXT for license info. Duke Nukem 3D runs on a modified version of this engine
+- Theme Park by Bullfrog Productions
+- OpenTP by arthurbleme34: the new program for Theme Park's files that this core runs
 - Chocolate Doom by Simon Howard and others: the version of Doom, Heretic, Hexen and Strife this core runs
 - VexRiscv processor by Charles Papon (SpinalHDL)
 - JTOPL music chip by Jose Tejada (jotego)
@@ -160,4 +168,4 @@ Brightness, the volumes, AdLib or General MIDI, add-ons, the mouse and everythin
 - On-screen menu from the MiSTer project
 - Cores-screen picture: drawn for this core, with the Retro Port Lab logo
 
-Licence: GPL v3. The Doom, Heretic, Hexen, Strife and Wolfenstein 3D programs: GPL v2 or later. The Duke Nukem 3D program: GPL v2 or later for the game, and Ken Silverman's licence (BUILDLIC.TXT) for its engine, which allows it to be given away over the internet only, free of charge.
+Licence: GPL v3. The Doom, Heretic, Hexen, Strife and Wolfenstein 3D programs: GPL v2 or later. The Duke Nukem 3D program: GPL v2 or later for the game, and Ken Silverman's licence (BUILDLIC.TXT) for its engine, which allows it to be given away over the internet only, free of charge. The Theme Park program: GPL v3.

@@ -379,6 +379,8 @@ static uint16_t pad_state(uint32_t raw, int port) { return pad_buttons(raw, port
 static void pad_keys(uint16_t from, uint16_t to)
 {
 	uint16_t ch = (from ^ to) & ~B_START;
+	// (first as it is, for a game that moves a pointer with it)
+	if (from != to) event((3u << 30) | ((uint32_t)p1 << 16) | ((to & 0xFF) << 4) | (to >> 8));
 	for (int d = 0; d < 4; d++) if ((ch >> (8 + d)) & 1) input_key(dir_key[d], (to >> (8 + d)) & 1);
 	for (int b = 0; b < 8; b++) if ((ch >> b) & 1) {
 		if (btn_key[b]) input_key(btn_key[b], 0);

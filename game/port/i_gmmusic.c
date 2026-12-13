@@ -873,3 +873,51 @@ const music_module_t music_gm_module =
     GM_InitMusic, GM_ShutdownMusic, GM_SetMusicVolume, GM_PauseSong, GM_ResumeSong,
     GM_RegisterSong, GM_UnRegisterSong, GM_PlaySong, GM_StopSong, GM_MusicIsPlaying, NULL,
 };
+
+// ------------------------------------------------------------ for a game that
+// has a sequencer of its own (themepark/next_music.c): the instruments a song
+// wants, then its events, from the timer's interrupt
+boolean gm_start(void) { return GM_InitMusic(); }
+void gm_silence(void)
+{
+    OPL_Lock();
+    all_off();
+    for (int i = 0; i < 16; i++) chan_reset(&chan[i]);
+    OPL_Unlock();
+}
+// key: the program, 128 + the kit for drums; notes: a bit for each key played
+void gm_wanted(int first, int key, const unsigned int notes[4])
+{
+    patch_t *p;
+    if (first) { gm_silence(); set->patches = 0; }
+    if (key >= 128 && !inst[key]) key = 128;
+    for (int i = 0; i < set->patches; i++) if (set->patch[i].key == key)
+    {
+        for (int k = 0; k < 4; k++) set->patch[i].notes[k] |= notes[k];
+        return;
+    }
+    if (set->patches >= PATCHES) return;
+    p = &set->patch[set->patches++];
+    memset(p, 0, sizeof(*p));
+    p->key = key;
+    memcpy(p->notes, notes, sizeof(p->notes));
+}
+void gm_load(void)
+{
+    set->regions = set->waves = 0;
+    parts_forget();
+    for (int i = 0; i < set->patches; i++) read_sf_patch(&set->patch[i]);
+    if (!read_waves()) { set->patches = 0; ng_log("gm: the instruments can't be read"); }
+}
+void gm_event(int status, int a, int b)
+{
+    int ch = status & 15;
+    switch (status >> 4)
+    {
+        case 9: if (b) { note_on(ch, a, b); break; }            // else as a note off
+        case 8: note_off(ch, a); break;
+        case 11: controller(ch, a, b); break;
+        case 12: chan[ch].program = a; break;
+        case 14: chan[ch].bend = (b << 7 | a) - 8192; break;
+    }
+}

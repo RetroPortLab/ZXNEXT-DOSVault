@@ -7,7 +7,7 @@
 // folder stands for the card's /doom; out is where pictures (raw: 64000
 // colour numbers and 768 palette bytes), opl.txt and pcm.raw go.
 // script lines: "ms key code" (a tap), "ms down code", "ms up code",
-// "ms mouse dx dy buttons", "ms shot name", "ms settings value",
+// "ms mouse dx dy buttons", "ms pad mask", "ms shot name", "ms settings value",
 // "ms poke address word"
 //
 //   gcc -O2 -o ngemu.exe ngemu.c
@@ -131,6 +131,7 @@ static void script(const char *f)
 		if (!strcmp(w, "down")) add(ms, 0, 1u << 30 | 0x100 | code, 0);
 		if (!strcmp(w, "up")) add(ms, 0, 1u << 30 | code, 0);
 		if (!strcmp(w, "mouse")) add(ms, 0, 2u << 30 | (uint32_t)c << 24 | (uint32_t)(atoi(a) & 0xFFF) << 12 | (b & 0xFFF), 0);
+		if (!strcmp(w, "pad")) add(ms, 0, 3u << 30 | (strtoul(a, 0, 16) & 0xFFF), 0);
 		if (!strcmp(w, "shot")) add(ms, 1, 0, a);
 		if (!strcmp(w, "poke")) { add(ms, 3, strtoul(a, 0, 16), 0); for (int i = 0; i < sc_n; i++) if (sc[i].kind == 3 && sc[i].ms == ms) sprintf(sc[i].shot, "%d", b); }
 		if (!strcmp(w, "settings")) add(ms, 2, strtoul(a, 0, 16), 0);

@@ -1,0 +1,4 @@
+Put the files of your Theme Park (the DOS version, 1994) in this folder: what is inside the
+game's GAME folder, so that main.exe and the DATA folder are here. For the opening film,
+intro.exe too; the films also need their big files in DATA (intro.dat, rideani.0xx).
+Saved games and the settings are kept here too.

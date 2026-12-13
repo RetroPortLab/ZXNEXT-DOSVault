@@ -6,6 +6,27 @@ card, with the core's settings and log beside them: `VAULT` in fw/games.h.)
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## Theme Park (v0.15)
+
+From OpenTP (GPL 3, commit ae77346), a rewrite of the engine that reads the 1994 game's files.
+- `game/opentp/`: its simulation and its original-style screens, with the remake's own interface,
+  SDL and the high-resolution layouts taken out. `game.c` and `legacy_fb.inc` are cut down from its
+  game.c and legacy files. The layout is still in units of 640 x 400, two to a dot.
+  `game/themepark/`: the Next's main loop, input, settings, music and sounds.
+- 30 steps a second; a step without a picture (`LF_skip`) when the drawing is late.
+- Memory: to 3.8 MB of 4 with General MIDI, 3.5 MB without. One background and one screen's own
+  sprites are in memory at a time.
+- Music: the HMP songs, played 120 steps a second from the 140 Hz timer. AdLib: MUSIC0-0 with the
+  game's INST.BNK and DRUM.BNK; General MIDI: MUSIC0-2 (`gm_wanted`, `gm_event` in
+  port/i_gmmusic.c). A ride's song starts 0.4 s late there, as its instruments are read first.
+  Sounds: SNDS0-0, 8 bits at 11 kHz.
+- The firmware now also sends player 1's pad as it is (event type 3), before its keys; the other
+  games ignore it.
+- adv_check looked through all objects for each message; it counts them once a step now.
+- Simulated with the real files: all the screens, building, lessons, films, saving, a year end, a
+  full park for five minutes: 28 to 30 pictures a second at normal speed, 8 to 20 at the fastest.
+- `arg=demo` (the simulator) starts in the demonstration park, SAVE/DEMO.GY.
+
 ## Each game's own controls and settings (v0.14)
 
 - A game program's header carries its actions (game/lib/service.h, `actions[512]`, taken from `files`,
