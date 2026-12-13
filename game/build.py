@@ -16,6 +16,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PRE = os.environ.get('RISCV_PREFIX', r'D:\AMDDesignTools\2026.2\gnu\riscv\nt\bin\riscv64-unknown-elf-')
 ARCH = ['-march=rv32im_zicsr', '-mabi=ilp32']
 CFLAGS = ['-O2', '-ffunction-sections', '-fdata-sections', '-fno-common', '-Wall', '-fno-tree-loop-distribute-patterns', '-mstrict-align']
+# (no static constructors either: game.ld stops at one)
+CPPFLAGS = ['-std=gnu++17', '-fno-exceptions', '-fno-rtti', '-fno-threadsafe-statics']
 
 
 def run(tool, *a):
@@ -41,7 +43,7 @@ def build(name, sim):
     os.makedirs(os.path.join(HERE, 'bin'), exist_ok=True)
     extra = ['-I' + os.path.join(HERE, f[2:]) if f.startswith('-I') else f for f in words(os.path.join(src, 'flags.txt'))]
     inc = ['-I' + src, '-I' + lib]
-    files = [os.path.join(lib, 'crt0.S'), os.path.join(lib, 'ngame.c'), os.path.join(lib, 'string.c')] + sorted(glob.glob(os.path.join(src, '*.c')))
+    files = [os.path.join(lib, 'crt0.S'), os.path.join(lib, 'ngame.c'), os.path.join(lib, 'string.c')] + sorted(glob.glob(os.path.join(src, '*.c')) + glob.glob(os.path.join(src, '*.cpp')))
     for pat in words(os.path.join(src, 'sources.txt')):
         files += sorted(f for f in glob.glob(os.path.join(HERE, pat)) if os.path.basename(f) != 'doom_icon.c')
 
@@ -49,7 +51,8 @@ def build(name, sim):
         o = os.path.join(out, os.path.basename(c) + '.o')
         # (the hot parts of a game: "// NEXT: -O3" and the like in the first lines)
         opt = [l.split('NEXT:')[1].split() for l in open(c, encoding='latin-1').read(400).splitlines() if 'NEXT:' in l]
-        return (o, *run('gcc', *ARCH, *CFLAGS, *(['-DSIM'] if sim else []), *extra, *sum(opt, []), *inc, *(['-fno-builtin'] if c.endswith('string.c') else []), *(['-fno-lto'] if os.path.dirname(c) == lib or c.endswith('alloc.c') else []), '-c', c, '-o', o))
+        cpp = c.endswith('.cpp')
+        return (o, *run('g++' if cpp else 'gcc', *ARCH, *CFLAGS, *(CPPFLAGS if cpp else []), *(['-DSIM'] if sim else []), *extra, *sum(opt, []), *inc, *(['-fno-builtin'] if c.endswith('string.c') else []), *(['-fno-lto'] if os.path.dirname(c) == lib or c.endswith('alloc.c') else []), '-c', c, '-o', o))
 
     with ThreadPoolExecutor(os.cpu_count()) as ex:
         res = list(ex.map(compile_one, files))

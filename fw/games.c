@@ -106,6 +106,7 @@ int game_load(int g, const char *const *addon, int addons, const char **why)
 	if (!h) return 0;
 	if (h->contract != CONTRACT) { *why = h->contract > CONTRACT ? "This game needs a newer core" : "This game's program is too old"; return 0; }
 	uint32_t size = h->bytes;
+	int by_ext = (h->flags & GH_SAVES_BY_EXT) != 0;
 	char dir[32]; strlcpy_(dir, h->dir, sizeof(dir));
 
 	snprintf_(path, sizeof(path), "%s/%s", bin_dir, bin_name[game[g].bin]);
@@ -118,7 +119,9 @@ int game_load(int g, const char *const *addon, int addons, const char **why)
 	char *a = (char *)scratch;
 	int room = sizeof(((game_header *)0)->args);
 	char id[14]; strlcpy_(id, game[g].id[0] == '*' ? "game" : game[g].id, sizeof(id));
-	char *dot = strrchr(id, '.'); if (dot) *dot = 0;
+	// (named after its data file: doom1; or that file's extension: wl6)
+	char *dot = strrchr(id, '.');
+	if (dot && by_ext) memmove(id, dot + 1, strlen(dot)); else if (dot) *dot = 0;
 	snprintf_(a, room, "title=%s\ndir=%s\n", game[g].title, dir);
 	if (game[g].id[0] != '*') { int l = strlen(a); snprintf_(a + l, room - l, "data=%s/%s\n", dir, game[g].id); }
 	for (int i = 0; i < addons; i++) if (addon[i][0]) {

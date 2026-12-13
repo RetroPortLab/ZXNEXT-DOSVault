@@ -7,12 +7,14 @@
 
 // ---- a program's first 2 KB (game/lib/crt0.S)
 #define GH_MAGIC   0x4D41474Eu          // "NGAM"
+#define GH_SAVES_BY_EXT 2
 typedef struct {
 	uint32_t jump;
 	uint32_t magic;
 	uint32_t contract;              // game_sys.v's CONTRACT it was made for
 	uint32_t bytes;                 // the program file's size
-	uint32_t flags;                 // [0] takes add-on files (PWADs)
+	uint32_t flags;                 // [0] takes add-on files (PWADs), [1] the saves' folder is named after
+	                                // the data file's extension, as its name is always the same
 	uint32_t spare[3];
 	char     title[32];             // shown in the menu
 	char     dir[32];               // its folder on the card: "/doom"

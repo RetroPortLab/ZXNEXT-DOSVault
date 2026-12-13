@@ -1,8 +1,11 @@
-# ZXNEXT-Doom v0.10
+# ZXNEXT-Doom v0.11
 
-A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen and Strife.
+A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D and Spear of Destiny.
 
 ## What's new
+
+**v0.11: Wolfenstein 3D and Spear of Destiny**
+- **Wolfenstein 3D and Spear of Destiny run**, from your own files: the shareware or the full game, and Spear's mission disks, with their AdLib music, sound effects, saved games and high scores. This is their first test version.
 
 **v0.10: quieter silence**
 - The core now sends complete silence when nothing is playing, to take away a faint hiss on the audio jack.
@@ -44,13 +47,13 @@ A machine for the classic DOS games whose source code has been released, for the
 
 ## Installing
 
-1. Copy the `machines`, `doom`, `heretic`, `hexen` and `strife` folders from this zip to the root of your Next's SD card.
-2. Put your Doom WAD files in the `doom` folder, with their usual names: `doom1.wad` (shareware), `doom.wad`, `doom2.wad`, `tnt.wad`, `plutonia.wad`, `freedoom1.wad`, `freedoom2.wad`. Heretic's (`heretic.wad`, or `heretic1.wad` for the shareware) goes in the `heretic` folder, and Hexen's (`hexen.wad`) in the `hexen` folder. Strife's two files (`strife1.wad`, and `voices.wad` for the speech) go in the `strife` folder. Add-ons go with their game, or in folders inside its folder.
+1. Copy the `machines`, `doom`, `heretic`, `hexen`, `strife` and `wolf3d` folders from this zip to the root of your Next's SD card.
+2. Put your Doom WAD files in the `doom` folder, with their usual names: `doom1.wad` (shareware), `doom.wad`, `doom2.wad`, `tnt.wad`, `plutonia.wad`, `freedoom1.wad`, `freedoom2.wad`. Heretic's (`heretic.wad`, or `heretic1.wad` for the shareware) goes in the `heretic` folder, and Hexen's (`hexen.wad`) in the `hexen` folder. Strife's two files (`strife1.wad`, and `voices.wad` for the speech) go in the `strife` folder. Wolfenstein 3D's files go in the `wolf3d` folder: all the ones ending in `.wl6` (or `.wl1` for the shareware), and Spear of Destiny's ending in `.sod`, `.sd1`, `.sd2` or `.sd3`. Add-ons go with their game, or in folders inside its folder.
 3. Choose **NEXTDoom** from the Next's cores menu.
 
-If you use two SD cards, the `machines` folder goes on the card your Next starts from, and the game folders can be on either card, but keep them all on the same one. Saved games and settings are kept with the WAD files.
+If you use two SD cards, the `machines` folder goes on the card your Next starts from, and the game folders can be on either card, but keep them all on the same one. Saved games and settings are kept with the game files.
 
-SD cards can be FAT32 or exFAT. No WAD files come with this core. Freedoom is a free set of levels from [freedoom.github.io](https://freedoom.github.io).
+SD cards can be FAT32 or exFAT. No game files come with this core. Freedoom is a free set of levels from [freedoom.github.io](https://freedoom.github.io).
 
 ## General MIDI music
 
@@ -98,6 +101,8 @@ A photo of the screen is the best way to report what you see.
 
 **Strife:** Space or E talks to people, and up, down and Enter choose what to say. / jumps, ; and ' choose a thing you carry, Enter uses it and Backspace drops it. O shows your mission, Z what you carry and K your keys. On the pad, X jumps, Z goes to the next weapon and C talks; hold Strafe (Y) and press X or Z to choose a thing you carry, C to use it, or Mode to see your mission. A new game asks for a name: Fire takes the one offered.
 
+**Wolfenstein 3D and Spear of Destiny:** the cursor keys or W A S D move, Ctrl fires, Space or E opens doors and pushes walls, Shift runs, Alt strafes, 1 to 4 or [ and ] choose a weapon. F2 saves, F3 loads. On the pad the buttons are the same as in Doom; in these games' own menus Fire or the Use button accepts, and Start goes back. Their music is always AdLib. Their own Sound menu can switch the effects to the PC speaker.
+
 **The Next's keyboard:** CAPS SHIFT is Shift, SYMBOL SHIFT is Ctrl, GRAPH is Alt, CAPS LOCK is Tab, EDIT and BREAK are Esc. EXTEND with a number is F1 to F10.
 
 **The Next's buttons:** Drive opens the menu, NMI is Esc, Reset starts the game again (hold it for two seconds to go back to the Next).
@@ -108,6 +113,8 @@ A photo of the screen is the best way to report what you see.
 - Doom by id Software, who released its source code
 - Heretic and Hexen by Raven Software, who released their source code
 - Strife by Rogue Entertainment; its program was rebuilt for Chocolate Doom by James Haley and Samuel Villarreal
+- Wolfenstein 3D and Spear of Destiny by id Software, who released their source code
+- Wolf4SDL by Moritz "Ripper" Kroll, and its continuation Intenseflow by Fabian Greffrath and others: the version of Wolfenstein 3D and Spear of Destiny this core runs
 - Chocolate Doom by Simon Howard and others: the version of Doom, Heretic, Hexen and Strife this core runs
 - VexRiscv processor by Charles Papon (SpinalHDL)
 - JTOPL music chip by Jose Tejada (jotego)
@@ -117,4 +124,4 @@ A photo of the screen is the best way to report what you see.
 - On-screen menu from the MiSTer project
 - Cores-screen picture from [a photo of a Compaq Portable 486c](https://commons.wikimedia.org/wiki/File:Compaq_Portable_486c.jpg) by Uscleo on Wikimedia Commons, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/): cut out, made smaller and reduced in colours. The picture is under the same licence.
 
-Licence: GPL v3. The Doom, Heretic, Hexen and Strife programs: GPL v2 or later.
+Licence: GPL v3. The Doom, Heretic, Hexen, Strife and Wolfenstein 3D programs: GPL v2 or later.

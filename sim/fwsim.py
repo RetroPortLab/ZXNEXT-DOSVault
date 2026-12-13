@@ -280,5 +280,17 @@ if __name__ == '__main__':
     ext2 = Card().build({'machines': {'nextdoom': {'games': {'doom.bin': doom}}}, 'doom': {'doom2.wad': wad}})
     hw = HW(Card().build({'machines': {'nextdoom': {'core.cfg': b'x'}}}), ext2); hw.ms(1500); hw.key(ENTER); hw.ms(300)
     check('Doom II' in hw.text()[1], 'all of it on the second card')
+    # Wolfenstein 3D and Spear of Destiny: the same names, so the saves' folders go by the extension
+    wolf = open(os.path.join(TOP, 'game', 'bin', 'wolf.bin'), 'rb').read()
+    card4 = Card().build({'machines': {'nextdoom': {'games': {'wolf.bin': wolf}}}, 'wolf3d': {'VSWAP.WL6': b'x' * 100, 'VSWAP.SOD': b'x' * 100}})
+    for n, (name, ext) in enumerate((('Wolfenstein 3D', 'wl6'), ('Spear of Destiny', 'sod'))):
+        hw = HW(card4); hw.ms(1500)
+        if not hw.osd_on: hw.pad(1 << 10 | 1 << 6); hw.pad(0); hw.ms(60)
+        hw.key(ENTER); hw.ms(300); t = hw.text(); hw.show('16 wolf')
+        check(name in t[1 + n], name + ' is found')
+        if n: hw.key(DOWN); hw.ms(60)
+        hw.key(ENTER); hw.ms(1500)
+        a = bytes(hw.sram[0x480:0x800]).split(b'\0')[0].decode()
+        check('data=/wolf3d/vswap.%s\n' % ext in a and 'saves=/wolf3d/saves/%s\n' % ext in a, 'its arguments: ' + a.replace('\n', ' '))
     print('\n%s' % ('ALL GOOD' if not bad else 'WRONG: ' + '; '.join(bad)))
     sys.exit(bool(bad))

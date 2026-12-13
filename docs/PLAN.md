@@ -3,6 +3,21 @@
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## Wolfenstein 3D and Spear of Destiny (v0.11)
+
+From Intenseflow, the new name of Wolf4SDL, commit 73777a6a70 (GPL 2; `game/intenseflow/license-gpl.txt`).
+- `game/intenseflow/`: its source, with our changes marked NEXTDoom. `game/wolf/`: the Next's
+  own picture, input, sound and files, in place of id_vl, id_in, id_sd and datadir.
+- One program for both games; the data file's extension chooses. All the art and the sounds
+  (VSWAP, about 1.5 MB) are in memory at once.
+- C++: `game/build.py` takes .cpp too, with no exceptions, RTTI or static constructors.
+- Recorded effects are mixed at their own 7042 Hz; the core brings them to 48 kHz. The music and
+  the AdLib effects run from the timer, 700 times a second. The PC speaker is a synth voice.
+- The header's flag 2 names the saves' folder after the extension: vswap.wl6 and vswap.sod
+  would share one otherwise.
+- Simulated with made-up data files only (wl1, wl6, sod, sd2): about 60 pictures a second at
+  the largest size; a level's end, an episode's end, game over, high scores, save and load.
+
 ## Hiss in silence (v0.10)
 
 Tyke heard a hiss in the silence of v0.9 (by HDMI or the jack: not known yet). Measured:

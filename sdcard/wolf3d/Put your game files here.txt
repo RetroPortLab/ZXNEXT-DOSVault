@@ -1,0 +1,4 @@
+Put your Wolfenstein 3D files in this folder: all the ones ending in .wl6
+(or .wl1 for the shareware). Spear of Destiny's (.sod, and .sd1, .sd2, .sd3) go here too.
+Each game needs its vswap, gamemaps, maphead, vgagraph, vgahead, vgadict, audiot and audiohed.
+Saved games and the settings are kept here too.
