@@ -1,8 +1,11 @@
-# ZXNEXT-DOSVAULT v0.18
+# ZXNEXT-DOSVAULT v0.19
 
 A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny, Duke Nukem 3D and Theme Park.
 
 ## What's new
+
+**v0.19: the WiFi stays off until you need it**
+- The Next's WiFi module is off until you choose **Join the game**. Joining takes a few seconds longer, as the module has to start and find your network.
 
 **v0.18: Doom over the internet**
 - **Play Doom and Doom II with others over the internet**, up to four players, through the Next's WiFi: together against the monsters, or against each other. See "Playing over the internet" below. This is its first test version.

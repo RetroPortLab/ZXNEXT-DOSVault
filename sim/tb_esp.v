@@ -7,10 +7,10 @@ module tb_esp;
 reg clk = 0, clk_sys = 0, rst = 1, run = 0, wr = 0, rd = 0, force_rx = 1, loop = 1;
 reg [31:0] d = 0;
 wire [31:0] q;
-wire tx, cts_n;
+wire tx, cts_n, reset;
 always #5.208 clk = ~clk;
 always @(posedge clk) clk_sys <= ~clk_sys;
-esp_uart dut (.clk(clk), .clk_sys(clk_sys), .rst(rst), .run(run), .wr(wr), .rd(rd), .d(d), .q(q), .tx(tx), .rx(loop ? tx : force_rx), .cts_n(cts_n));
+esp_uart dut (.clk(clk), .clk_sys(clk_sys), .rst(rst), .run(run), .wr(wr), .rd(rd), .d(d), .q(q), .tx(tx), .rx(loop ? tx : force_rx), .cts_n(cts_n), .reset(reset));
 integer bad = 0, i, k, got, t0;
 task put(input [31:0] v); begin @(posedge clk); #1 d = v; wr = 1; @(posedge clk); #1 wr = 0; repeat (3) @(posedge clk); end endtask
 task get(output [31:0] v); begin @(posedge clk); #1 rd = 1; #1 v = q; @(posedge clk); #1 rd = 0; repeat (3) @(posedge clk); end endtask
@@ -33,7 +33,10 @@ task run_at(input [15:0] dv, input integer n);
 	end
 endtask
 initial begin
+	#1 if (reset !== 1) begin bad = bad + 1; $display("the module runs at power-on"); end
 	repeat (10) @(posedge clk); rst = 0; run = 1; repeat (10) @(posedge clk);
+	if (reset !== 1) begin bad = bad + 1; $display("the module runs before it is asked for"); end
+	put(32'hC0000000); if (reset !== 0) begin bad = bad + 1; $display("the module stays in reset"); end
 	get(v); if (v[31:8] !== 24'h80) begin bad = bad + 1; $display("at rest: %h", v); end
 	if (tx !== 1 || cts_n !== 0) begin bad = bad + 1; $display("lines"); end
 	run_at(416, 60);
@@ -54,6 +57,7 @@ initial begin
 	got = 1; get(v); while (v[8]) begin got = got + 1; get(v); end
 	$display("kept %0d of 2400", got);
 	if (got != 2047) bad = bad + 1;
+	rst = 1; repeat (4) @(posedge clk); if (reset !== 1) begin bad = bad + 1; $display("the module runs on after the game"); end
 	if (bad) $display("FAILED"); else $display("PASSED");
 	$finish;
 end

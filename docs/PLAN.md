@@ -6,6 +6,14 @@ card, with the core's settings and log beside them: `VAULT` in fw/games.h.)
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## The WiFi module held in reset (v0.19)
+
+- `esp_uart.v` holds the module's reset line (U8) low from power-on and whenever no game runs;
+  `net_esp.c` lets it go, and waits for its "ready", when a game is joined. Made because v0.18 was
+  reported not to come up on the Next after flashing: not confirmed as the cause. The Next's own
+  flashing code, run in an emulator, writes v0.18's file without a fault.
+- The line is driven low now; before v0.18 the pin was unused, with only the FPGA's pull-down on it.
+
 ## Internet play (v0.18)
 
 - `next/esp_uart.v`: the WiFi module's serial line (ESP8266, AT commands, 115200 baud), one register of

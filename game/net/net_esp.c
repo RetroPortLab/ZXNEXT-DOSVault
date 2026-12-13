@@ -2,8 +2,8 @@
 // as Chocolate Doom's network: one UDP link, to the server.
 //
 // The module remembers the WiFi network it was given in NextZXOS and joins it
-// by itself.  It is used at the speed it is found at, and nothing is stored in
-// it.  Once the link is open all the work is done in the timer's interrupt, 140
+// by itself.  The core holds it in reset until a game asks for it here.  It is
+// used at the speed it is found at, and nothing is stored in it.  Once the link is open all the work is done in the timer's interrupt, 140
 // times a second, or when somebody waits: bytes come in all the time, and the
 // serial port's 2 KB last for 180 ms.
 //
@@ -206,11 +206,26 @@ static int command(const char *s, uint32_t ms)
 
 static boolean there(int tries) { while (tries--) if (command("AT", 250) == R_OK) return true; return false; }
 
+// out of reset: it says "ready" in about half a second
+static void start_module(void)
+{
+    uint32_t t;
+    NG_ESP = E_RESET | 1;
+    I_Sleep(100);
+    reply = R_NONE;
+    NG_ESP = E_RESET;
+    t = NG_MS;
+    while (reply != R_READY && NG_MS - t < 2000) pump();
+    wait_ms(100);
+    line_n = in_len = doubt = 0;
+}
+
 static boolean find_module(void)
 {
     static const uint32_t speeds[] = { 1152000, 921600, 576000, 460800, 230400, 2000000, 57600, 38400, 19200, 9600, 115200 };
     NG_ESP = E_SPEED(115200);
-    if (there(3)) return true;
+    start_module();
+    if (there(8)) return true;
     // it may wait for the rest of a packet, or pass everything on
     for (int i = 0; i < 1100; i++) { while (pump_in() & E_FULL) ; put("\r\n"); }
     wait_ms(1200);
@@ -226,11 +241,7 @@ static boolean find_module(void)
     }
     // start it afresh
     net_screen("Internet game", "Starting the WiFi module again");
-    NG_ESP = E_RESET | 1;
-    I_Sleep(100);
-    NG_ESP = E_RESET;
-    wait_ms(1500);
-    line_n = in_len = doubt = 0;
+    start_module();
     return there(8);
 }
 
@@ -265,7 +276,7 @@ static boolean esp_init(void)
         status = 0;
         command("AT+CIPSTATUS", 1000);
         if (status >= 2 && status <= 4) break;
-        if (NG_MS - t > 20000) I_Error("No WiFi: set it up in NextZXOS");
+        if (NG_MS - t > 30000) I_Error("No WiFi: set it up in NextZXOS");
         wait_ms(500);
     }
     return true;

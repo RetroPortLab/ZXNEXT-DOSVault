@@ -4,7 +4,8 @@
 //
 //   W  [31] 0: [7:0] a byte to send (lost if there is no room: look first)
 //      [31:30] 2: [15:0] the speed: 48000000 / baud - 1 (416, 115200 baud, at first)
-//      [31:30] 3: [0] hold the module in reset (the expansion bus too: one line)
+//      [31:30] 3: [0] hold the module in reset (the expansion bus too: one line);
+//                 it is held from power-on, and whenever no game runs
 //   R  [7:0] the next byte received, [8] there is one (reading takes it),
 //      [9] no room for a byte to send, [10] bytes were lost since the last
 //      read, [11] still sending, [15] always 1
@@ -29,7 +30,7 @@ module esp_uart
 	output reg        tx = 1,
 	input             rx,
 	output reg        cts_n = 1,     // 0: the module may send
-	output reg        reset = 0      // 1: the module's reset line low
+	output reg        reset = 1      // 1: the module's reset line low
 );
 
 reg [15:0] div = 16'd416;
@@ -47,7 +48,7 @@ always @(posedge clk) begin
 	if (wr && d[31:30] == 2'b11) reset <= d[0];
 	tx_full <= (tf_n >= 11'd2040);
 	tx_busy <= (tf_n != 0) | (tx_n != 0) | (tx_c != 0);
-	if (rst) begin tf_wp <= 0; div <= 16'd416; reset <= 0; end
+	if (rst) begin tf_wp <= 0; div <= 16'd416; reset <= 1; end
 end
 
 reg  [7:0] tf_q = 0;

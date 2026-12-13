@@ -221,7 +221,7 @@ static uint64_t imiss, dmiss, stores, loads;
 
 // ------------------------------------------------------------ the WiFi module
 static uint8_t er[2048], eo[65536], es[2048]; static unsigned er_w, er_r, eo_w, eo_r, es_w, es_r;    // to the game; the module's words; from the game
-static uint64_t er_clk, es_clk, esp_wait; static uint32_t esp_div = 416, esp_real = 416, esp_lost, real_on; static int esp_want = -1, esp_n, esp_echo = 1, esp_mode, esp_log, esp_loss, esp_resets;
+static uint64_t er_clk, es_clk, esp_wait; static uint32_t esp_div = 416, esp_real = 416, esp_lost, real_on; static int esp_want = -1, esp_n, esp_echo = 1, esp_mode, esp_log, esp_loss, esp_resets, esp_held = 1; static uint64_t esp_up;     // held in reset until the game lets it go; up: when it was
 static char esp_l[2048]; static SOCKET esp_s = INVALID_SOCKET; static uint64_t udp_in, udp_out;
 static void esp_say(const char *s, int n) { if (n < 0) { n = strlen(s); if (esp_log) printf("%8.3f  <- %s\n", us_now() / 1e6, strspn(s, "\r\n") + s); } for (int i = 0; i < n; i++) eo[eo_w++ & 65535] = s[i]; }
 static void esp_init(void)
@@ -245,7 +245,7 @@ static void esp_line(void)
 	if (!strcmp(esp_l, "AT") || !strcmp(esp_l, "AT+CIPMODE=0")) esp_say("\r\nOK\r\n", -1);
 	else if (!strcmp(esp_l, "ATE0")) { esp_echo = 0; esp_say("\r\nOK\r\n", -1); }
 	else if (!strcmp(esp_l, "AT+CIPMUX=0")) esp_say(esp_s != INVALID_SOCKET ? "link is builded\r\n\r\nERROR\r\n" : "\r\nOK\r\n", -1);
-	else if (!strcmp(esp_l, "AT+CIPSTATUS")) esp_say(esp_mode == 2 ? "STATUS:5\r\n\r\nOK\r\n" : esp_s != INVALID_SOCKET ? "STATUS:3\r\n+CIPSTATUS:0,\"UDP\",\"1.2.3.4\",2342,4000,0\r\n\r\nOK\r\n" : "STATUS:2\r\n\r\nOK\r\n", -1);
+	else if (!strcmp(esp_l, "AT+CIPSTATUS")) esp_say(esp_mode == 2 || clk - esp_up < 4000000ull * MHZ ? "STATUS:5\r\n\r\nOK\r\n" : esp_s != INVALID_SOCKET ? "STATUS:3\r\n+CIPSTATUS:0,\"UDP\",\"1.2.3.4\",2342,4000,0\r\n\r\nOK\r\n" : "STATUS:2\r\n\r\nOK\r\n", -1);
 	else if (!strcmp(esp_l, "AT+CIPCLOSE")) { if (esp_s != INVALID_SOCKET) { closesocket(esp_s); esp_s = INVALID_SOCKET; esp_say("CLOSED\r\n\r\nOK\r\n", -1); } else esp_say("\r\nERROR\r\n", -1); }
 	else if (sscanf(esp_l, "AT+CIPSTART=\"UDP\",\"%99[^\"]\",%d,%d,0", h, &port, &lport) == 3) {
 		struct addrinfo hint = { 0 }, *r = 0; char ps[10]; u_long nb = 1; struct sockaddr_in me = { 0 };
@@ -286,7 +286,7 @@ static void esp_byte(int c)
 static void esp_run(void)
 {
 	uint64_t per = (uint64_t)(esp_div + 1) * 10 * 2, perr = (uint64_t)(esp_real + 1) * 10 * 2;    // clocks a byte
-	while (es_r != es_w && es_clk + per <= clk) { int c = es[es_r++ & 2047]; es_clk += per; if (esp_mode != 1 && esp_mode != 5 && esp_div == esp_real) esp_byte(c); }
+	while (es_r != es_w && es_clk + per <= clk) { int c = es[es_r++ & 2047]; es_clk += per; if (!esp_held && clk - esp_up > 500000ull * MHZ && esp_mode != 1 && esp_mode != 5 && esp_div == esp_real) esp_byte(c); }
 	if (es_r == es_w) es_clk = clk;
 	if (esp_s != INVALID_SOCKET && eo_w - eo_r < 2000 && esp_want < 0) {
 		char b[2048], t[20]; int n = recv(esp_s, b, sizeof(b), 0);
@@ -312,7 +312,7 @@ static void esp_wr(uint32_t v)
 {
 	esp_run();
 	if (v >> 30 == 2) esp_div = v & 0xFFFF;
-	else if (v >> 30 == 3) { if (!(v & 1)) { esp_resets++; if (esp_mode == 5) esp_mode = 0; esp_real = 416; esp_want = -1; esp_n = 0; esp_echo = 1; eo_r = eo_w; if (esp_mode != 1) esp_say("\r\nready\r\n", -1); } }
+	else if (v >> 30 == 3) { if (v & 1) { esp_held = 1; eo_r = eo_w; } else if (esp_held) { esp_held = 0; esp_up = clk; esp_wait = clk + 500000ull * MHZ; esp_resets++; if (esp_mode == 5 && esp_resets == 2) esp_mode = 0; esp_want = esp_mode == 3 && esp_resets == 1 ? 300 : -1; esp_n = 0; esp_echo = 1; if (esp_mode != 1 && esp_mode != 5) esp_say("\r\nready\r\n", -1); } }
 	else if (es_w - es_r < 2046) es[es_w++ & 2047] = v;
 }
 // with a link open, no faster than the PC's clock
