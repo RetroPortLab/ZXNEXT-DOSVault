@@ -12,3 +12,4 @@ _to_delete/
 *.GRP
 *.SF2
 __pycache__/
+sim/*.exe

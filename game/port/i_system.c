@@ -117,9 +117,10 @@ void I_UpdateJoystick(void) {}
 void I_BindJoystickVariables(void) {}
 
 // ------------------------------------------------------------ interrupts
+void (*port_net_tick)(void);
 static void irq(uint32_t cause)
 {
-    if (cause == 7) { NG_TIMER_ACK = 1; opl_tick(); }
+    if (cause == 7) { NG_TIMER_ACK = 1; opl_tick(); if (port_net_tick) port_net_tick(); }
     else mixer_irq();
 }
 
@@ -170,7 +171,7 @@ static boolean is_deh(const char *s)
 
 int main(int argc, char **argv)
 {
-    static char *args[32] = { "game" };
+    static char *args[48] = { "game" };
     int n = 1;
     const char *a;
     if ((a = ng_arg("data", 0))) { args[n++] = "-iwad"; args[n++] = (char *) a; }
@@ -187,7 +188,7 @@ int main(int argc, char **argv)
         }
     }
     args[n++] = "-dehlump";
-    for (int i = 0; (a = ng_arg("arg", i)) && n < 32; i++) args[n++] = (char *) a;      // (for tests)
+    for (int i = 0; (a = ng_arg("arg", i)) && n < 47; i++) args[n++] = (char *) a;      // (a network game's, and for tests)
     key_prevweapon = '[';        // (what the pads' weapon buttons send)
     key_nextweapon = ']';
     port_keys();

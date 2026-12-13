@@ -61,7 +61,7 @@ typedef struct
 // from all players.
 //
 
-static ticcmd_set_t ticdata[BACKUPTICS];
+static ticcmd_set_t ticdata[NET_WINDOW];
 
 // The index of the next tic to be made (with a call to BuildTiccmd).
 
@@ -186,8 +186,8 @@ static boolean BuildNewTic(void)
         NET_CL_SendTiccmd(&cmd, maketic);
     }
 
-    ticdata[maketic % BACKUPTICS].cmds[localplayer] = cmd;
-    ticdata[maketic % BACKUPTICS].ingame[localplayer] = true;
+    ticdata[maketic % NET_WINDOW].cmds[localplayer] = cmd;
+    ticdata[maketic % NET_WINDOW].ingame[localplayer] = true;
 
     ++maketic;
 
@@ -285,8 +285,8 @@ void D_ReceiveTic(ticcmd_t *ticcmds, boolean *players_mask)
         }
         else
         {
-            ticdata[recvtic % BACKUPTICS].cmds[i] = ticcmds[i];
-            ticdata[recvtic % BACKUPTICS].ingame[i] = players_mask[i];
+            ticdata[recvtic % NET_WINDOW].cmds[i] = ticcmds[i];
+            ticdata[recvtic % NET_WINDOW].ingame[i] = players_mask[i];
         }
     }
 
@@ -318,7 +318,7 @@ static void BlockUntilStart(net_gamesettings_t *settings,
 
         if (!net_client_connected)
         {
-            I_Error("Lost connection to server");
+            I_Error("Lost the connection to the server");
         }
 
         if (callback != NULL && !callback(net_client_wait_data.ready_players,
@@ -508,8 +508,7 @@ boolean D_InitNetGame(net_connect_data_t *connect_data)
 
         if (!NET_CL_Connect(addr, connect_data))
         {
-            I_Error("D_InitNetGame: Failed to connect to %s:\n%s\n",
-                    NET_AddrToString(addr), net_client_reject_reason);
+            I_Error("%s", net_client_reject_reason);       // NEXTDOSVAULT: the menu has one short line
         }
 
         printf("D_InitNetGame: Connected to %s\n", NET_AddrToString(addr));
@@ -767,7 +766,7 @@ void TryRunTics (void)
             return;
         }
 
-        set = &ticdata[(gametic / ticdup) % BACKUPTICS];
+        set = &ticdata[(gametic / ticdup) % NET_WINDOW];
 
         if (!net_client_connected)
         {

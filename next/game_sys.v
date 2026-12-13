@@ -30,6 +30,7 @@
 //     0x30 W  [10:0] the sound interrupt: when fewer samples wait than this
 //     0x38 R  the synth's voices that still sound, a bit each
 //     0x34 W  a picture is finished (for the frame counter in the menu)
+//     0x3C    the WiFi module's serial line (next/esp_uart.v)
 //   0xD000_0000  the wavetable synth's registers: voice * 32 + field * 4 (write
 //                only; next/wavetable.v lists them)
 // Interrupts: the timer is the RISC-V timer interrupt; external interrupt 0
@@ -90,6 +91,12 @@ module game_sys #(
 	output reg  [7:0] wt_a = 0,
 	output reg [31:0] wt_d = 0,
 	input      [31:0] wt_busy,
+
+	// the WiFi module (esp_uart.v)
+	output            esp_tx,
+	input             esp_rx,
+	output            esp_cts_n,
+	output            esp_reset,
 
 	// SRAM pins
 	output     [20:0] sram_a,
@@ -311,6 +318,24 @@ wire rq_busy = (rq_t != done_s);
 
 always @(posedge clk) irq <= {vb_irq, ev_v, pf_n < pf_low};
 
+// ---- the WiFi module
+wire [31:0] esp_q;
+esp_uart esp
+(
+	.clk    (clk),
+	.clk_sys(clk_sys),
+	.rst    (rst),
+	.run    (run),
+	.wr     (rwr && ra == 4'hF),
+	.rd     (rrd && ra == 4'hF),
+	.d      (d_dat),
+	.q      (esp_q),
+	.tx     (esp_tx),
+	.rx     (esp_rx),
+	.cts_n  (esp_cts_n),
+	.reset  (esp_reset)
+);
+
 // ---- reading
 reg [31:0] rq = 0;
 always @(posedge clk) case (ra)
@@ -325,6 +350,7 @@ always @(posedge clk) case (ra)
 	4'h9: rq <= {22'd0, of_n != 0, of_full, opl_status};
 	4'hA: rq <= {22'd0, pf_n};
 	4'hE: rq <= wt_busy;
+	4'hF: if (rrd) rq <= esp_q;          // (as it was when the read took the byte)
 	default: rq <= 32'd0;
 endcase
 

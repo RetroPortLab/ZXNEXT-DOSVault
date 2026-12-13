@@ -1,3 +1,4 @@
 chocolate/*.c
 chocolate/strife/*.c
 port/*.c
+nonet/*.c

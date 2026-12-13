@@ -1915,6 +1915,26 @@ void D_DoomMain (void)
         autostart = true;
     }
 
+    // NEXTDOSVAULT: the menu's Network page gives the level as a number, as it
+    // doesn't know whether the game has episodes: 1-32, or E1M1 = 1, E2M1 = 10 ...
+
+    p = M_CheckParmWithArgs("-level", 1);
+
+    if (p)
+    {
+        int n = atoi(myargv[p+1]) - 1, episodes = gamemode == shareware ? 1 : gamemode == registered ? 3 : 4;
+
+        if (n < 0) n = 0;
+        if (gamemode == commercial)
+            startmap = n < 32 ? n + 1 : 32;
+        else
+        {
+            startepisode = n / 9 < episodes ? n / 9 + 1 : episodes;
+            startmap = n % 9 + 1;
+        }
+        autostart = true;
+    }
+
     // Undocumented:
     // Invoked by setup to test the controls.
 

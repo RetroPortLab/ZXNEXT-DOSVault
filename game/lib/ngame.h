@@ -31,6 +31,7 @@
 #define NG_PCM_LOW   NG_REG(0x30)
 #define NG_FINISHED  NG_REG(0x34)
 #define NG_WT_BUSY   NG_REG(0x38)   // the synth's voices that still sound, a bit each
+#define NG_ESP       NG_REG(0x3C)   // the WiFi module's serial line: next/esp_uart.v
 // the wavetable synth's 32 voices (next/wavetable.v)
 #define NG_WT(v, f)  (*(volatile uint32_t *)(0xD0000000u + (v) * 32 + (f) * 4))
 enum { NG_WT_BASE, NG_WT_STEP, NG_WT_END, NG_WT_LOOP, NG_WT_VOL, NG_WT_ON, NG_WT_FILTER, NG_WT_HIST };

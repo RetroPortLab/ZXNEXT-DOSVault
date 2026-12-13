@@ -72,9 +72,15 @@ module doomnext_top
 	output        audioext_r_o,
 	output        audioint_o,
 
-	// unused board signals held in a safe state
-	output        esp_tx_o,
+	// the WiFi module (an ESP8266)
+	output        esp_tx_o,         // to it
+	input         esp_rx_i,         // from it
 	output        esp_cts_n_o,
+	inout         esp_gpio0_io,     // (pulled up: low, it would start in its loader)
+	inout         esp_gpio2_io,
+	inout         bus_rst_n_io,     // its reset line, and the expansion bus's
+
+	// unused board signals held in a safe state
 	output        bus_int_n_o,
 
 	// the configuration flash: not used (deselected)
@@ -83,8 +89,10 @@ module doomnext_top
 );
 
 assign audioint_o   = 1'b0;
-assign esp_tx_o     = 1'b1;
-assign esp_cts_n_o  = 1'b1;
+assign esp_gpio0_io = 1'bz;
+assign esp_gpio2_io = 1'bz;
+wire esp_reset;
+assign bus_rst_n_io = esp_reset ? 1'b0 : 1'bz;
 assign bus_int_n_o  = 1'b1;
 assign flash_cs_n_o = 1'b1;
 assign flash_d_io   = 4'bzzzz;
@@ -171,6 +179,10 @@ doomnext_core core
 	.joy_sel     (joysel_o),
 	.buttons_n   ({btn_reset_n_i, btn_multiface_n_i, btn_divmmc_n_i}),
 	.uart_tx     (joyp7_o),
+	.esp_tx      (esp_tx_o),
+	.esp_rx      (esp_rx_i),
+	.esp_cts_n   (esp_cts_n_o),
+	.esp_reset   (esp_reset),
 	.fb_a        (fb_a),
 	.fb_we       (fb_we),
 	.fb_d        (fb_d),

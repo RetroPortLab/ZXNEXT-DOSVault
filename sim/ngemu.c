@@ -10,13 +10,21 @@
 // "ms mouse dx dy buttons", "ms pad mask", "ms shot name", "ms settings value",
 // "ms poke address word"
 //
-//   gcc -O2 -o ngemu.exe ngemu.c
+// There is a WiFi module too, with the AT commands game/net/net_esp.c uses, and
+// real UDP behind it: its link to a server works (NG_ESPLOG=1 shows the lines;
+// NG_ESP=none, off, left (in the middle of a packet), fast (at 460800 baud);
+// NG_LOSS=5 loses that many packets in a hundred).  Time is then the PC's.
+//
+//   gcc -O2 -o ngemu.exe ngemu.c -lws2_32 -lwinmm
 // GPL-2.0 or later
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
 
 #define MEM (4u << 20)
 static uint8_t ram[MEM + 8], fb[65536];
@@ -211,6 +219,112 @@ static uint32_t itag[128], dtag[128];
 static uint64_t imiss, dmiss, stores, loads;
 #define LINE_COST 38       // (measured: game/simtest on sim/tb_game.v)
 
+// ------------------------------------------------------------ the WiFi module
+static uint8_t er[2048], eo[65536], es[2048]; static unsigned er_w, er_r, eo_w, eo_r, es_w, es_r;    // to the game; the module's words; from the game
+static uint64_t er_clk, es_clk, esp_wait; static uint32_t esp_div = 416, esp_real = 416, esp_lost, real_on; static int esp_want = -1, esp_n, esp_echo = 1, esp_mode, esp_log, esp_loss, esp_resets;
+static char esp_l[2048]; static SOCKET esp_s = INVALID_SOCKET; static uint64_t udp_in, udp_out;
+static void esp_say(const char *s, int n) { if (n < 0) { n = strlen(s); if (esp_log) printf("%8.3f  <- %s\n", us_now() / 1e6, strspn(s, "\r\n") + s); } for (int i = 0; i < n; i++) eo[eo_w++ & 65535] = s[i]; }
+static void esp_init(void)
+{
+	const char *e = getenv("NG_ESP"); WSADATA w;
+	WSAStartup(0x202, &w);
+	if (getenv("NG_ESPLOG")) esp_log = 1;
+	if (getenv("NG_LOSS")) esp_loss = atoi(getenv("NG_LOSS"));
+	esp_mode = !e ? 0 : !strcmp(e, "none") ? 1 : !strcmp(e, "off") ? 2 : !strcmp(e, "left") ? 3 : !strcmp(e, "fast") ? 4 : !strcmp(e, "stuck") ? 5 : 0;
+	if (esp_mode == 3) esp_want = 300;
+	if (esp_mode == 4) esp_real = 103;
+}
+static void esp_line(void)
+{
+	char h[100]; int port, lport;
+	esp_l[esp_n] = 0;
+	if (!esp_n) return;
+	if (esp_log) printf("%8.3f  -> %s\n", us_now() / 1e6, esp_l);
+	if (esp_echo) { esp_say(esp_l, esp_n); esp_say("\r\r\n", 3); }
+	esp_wait = clk + 300 * MHZ;
+	if (!strcmp(esp_l, "AT") || !strcmp(esp_l, "AT+CIPMODE=0")) esp_say("\r\nOK\r\n", -1);
+	else if (!strcmp(esp_l, "ATE0")) { esp_echo = 0; esp_say("\r\nOK\r\n", -1); }
+	else if (!strcmp(esp_l, "AT+CIPMUX=0")) esp_say(esp_s != INVALID_SOCKET ? "link is builded\r\n\r\nERROR\r\n" : "\r\nOK\r\n", -1);
+	else if (!strcmp(esp_l, "AT+CIPSTATUS")) esp_say(esp_mode == 2 ? "STATUS:5\r\n\r\nOK\r\n" : esp_s != INVALID_SOCKET ? "STATUS:3\r\n+CIPSTATUS:0,\"UDP\",\"1.2.3.4\",2342,4000,0\r\n\r\nOK\r\n" : "STATUS:2\r\n\r\nOK\r\n", -1);
+	else if (!strcmp(esp_l, "AT+CIPCLOSE")) { if (esp_s != INVALID_SOCKET) { closesocket(esp_s); esp_s = INVALID_SOCKET; esp_say("CLOSED\r\n\r\nOK\r\n", -1); } else esp_say("\r\nERROR\r\n", -1); }
+	else if (sscanf(esp_l, "AT+CIPSTART=\"UDP\",\"%99[^\"]\",%d,%d,0", h, &port, &lport) == 3) {
+		struct addrinfo hint = { 0 }, *r = 0; char ps[10]; u_long nb = 1; struct sockaddr_in me = { 0 };
+		if (esp_s != INVALID_SOCKET) { esp_say("ALREADY CONNECTED\r\n\r\nERROR\r\n", -1); return; }
+		hint.ai_family = AF_INET; hint.ai_socktype = SOCK_DGRAM; sprintf(ps, "%d", port);
+		if (getaddrinfo(h, ps, &hint, &r) || !r) { esp_say("DNS Fail\r\n\r\nERROR\r\n", -1); return; }
+		esp_s = socket(AF_INET, SOCK_DGRAM, 0);
+		me.sin_family = AF_INET; me.sin_port = htons((u_short)lport);
+		if (bind(esp_s, (struct sockaddr *)&me, sizeof(me))) printf("port %d is taken\n", lport);
+		connect(esp_s, r->ai_addr, (int)r->ai_addrlen); ioctlsocket(esp_s, FIONBIO, &nb); freeaddrinfo(r);
+		esp_say("CONNECT\r\n\r\nOK\r\n", -1);
+		if (!real_on) { real_on = 1; }
+	}
+	else if (sscanf(esp_l, "AT+CIPSEND=%d", &port) == 1 && port > 0 && port <= 2048) {
+		if (esp_s == INVALID_SOCKET) esp_say("link is not valid\r\n\r\nERROR\r\n", -1);
+		else { esp_want = port; esp_say("\r\nOK\r\n> ", -1); }
+	}
+	else esp_say("\r\nERROR\r\n", -1);
+}
+static void esp_byte(int c)
+{
+	if (esp_want >= 0) {
+		esp_l[esp_n++] = c;
+		if (esp_n >= esp_want) {
+			char t[40]; int n = esp_n;
+			sprintf(t, "\r\nRecv %d bytes\r\n", n); esp_want = -1; esp_n = 0;
+			esp_say(t, -1);
+			if (esp_s != INVALID_SOCKET && !(esp_loss && rand() % 100 < esp_loss)) { send(esp_s, esp_l, n, 0); udp_out++; }
+			esp_wait = clk + 3000 * MHZ;
+			esp_say("\r\nSEND OK\r\n", -1);
+		}
+		return;
+	}
+	if (c == '\r') return;
+	if (c == '\n') { esp_line(); esp_n = 0; return; }
+	if (esp_n < (int)sizeof(esp_l) - 1) esp_l[esp_n++] = c;
+}
+static void esp_run(void)
+{
+	uint64_t per = (uint64_t)(esp_div + 1) * 10 * 2, perr = (uint64_t)(esp_real + 1) * 10 * 2;    // clocks a byte
+	while (es_r != es_w && es_clk + per <= clk) { int c = es[es_r++ & 2047]; es_clk += per; if (esp_mode != 1 && esp_mode != 5 && esp_div == esp_real) esp_byte(c); }
+	if (es_r == es_w) es_clk = clk;
+	if (esp_s != INVALID_SOCKET && eo_w - eo_r < 2000 && esp_want < 0) {
+		char b[2048], t[20]; int n = recv(esp_s, b, sizeof(b), 0);
+		if (n > 0 && !(esp_loss && rand() % 100 < esp_loss)) { udp_in++; sprintf(t, "\r\n+IPD,%d:", n); esp_say(t, (int)strlen(t)); esp_say(b, n); }
+	}
+	while (eo_r != eo_w && er_clk + perr <= clk && clk >= esp_wait) {
+		er_clk += perr;
+		int c = eo[eo_r++ & 65535];
+		if (esp_div != esp_real) c = rand() & 255;
+		if (er_w - er_r >= 2047) esp_lost = 1; else er[er_w++ & 2047] = c;
+	}
+	if (eo_r == eo_w || clk < esp_wait) er_clk = clk;
+}
+static uint32_t esp_rd(void)
+{
+	esp_run();
+	uint32_t v = 0x8000 | (es_w - es_r >= 2040) << 9 | esp_lost << 10 | (es_r != es_w) << 11;
+	if (er_r != er_w) v |= 0x100 | er[er_r++ & 2047];
+	esp_lost = 0;
+	return v;
+}
+static void esp_wr(uint32_t v)
+{
+	esp_run();
+	if (v >> 30 == 2) esp_div = v & 0xFFFF;
+	else if (v >> 30 == 3) { if (!(v & 1)) { esp_resets++; if (esp_mode == 5) esp_mode = 0; esp_real = 416; esp_want = -1; esp_n = 0; esp_echo = 1; eo_r = eo_w; if (esp_mode != 1) esp_say("\r\nready\r\n", -1); } }
+	else if (es_w - es_r < 2046) es[es_w++ & 2047] = v;
+}
+// with a link open, no faster than the PC's clock
+static void real_time(void)
+{
+	static LARGE_INTEGER f, t0; static uint64_t c0; LARGE_INTEGER t;
+	if (!real_on) return;
+	QueryPerformanceCounter(&t);
+	if (real_on == 1) { real_on = 2; QueryPerformanceFrequency(&f); t0 = t; c0 = clk; timeBeginPeriod(1); }
+	while ((double)(clk - c0) / (MHZ * 1e6) > (double)(t.QuadPart - t0.QuadPart) / f.QuadPart + .002) { Sleep(1); QueryPerformanceCounter(&t); }
+}
+
 // ------------------------------------------------------------ registers
 static uint64_t frames_done, shown_at, slowest;
 static uint32_t every, next_shot;
@@ -233,6 +347,7 @@ static uint32_t io_rd(uint32_t a)
 	case 0x24: opl_run(); return (of_n != 0) << 9 | (of_n >= 126) << 8;
 	case 0x28: pcm_run(); return pf_n;
 	case 0x38: wt_run(); return wt_busy();
+	case 0x3C: return esp_rd();
 	}
 	return 0;
 }
@@ -251,6 +366,7 @@ static void io_wr(uint32_t a, uint32_t v, int n)
 	case 0x28: pcm_run(); if (pf_n < 1023) { pf_q[pf_w++ & 1023] = v; pf_n++; } break;
 	case 0x2C: pcm_run(); pcm_step = v & 0xFFFFFF; break;
 	case 0x30: pf_low = v & 1023; break;
+	case 0x3C: esp_wr(v); break;
 	case 0x34:
 		if (frames_done < 200000) frame_log[frames_done] = us_now();
 		frames_done++;
@@ -321,6 +437,8 @@ static void run(void)
 			if (tm_per && clk >= tm_next) { tm_irq = 1; tm_next += (uint64_t)tm_per * MHZ; }
 			pcm_run();
 			wt_run();
+			esp_run();
+			real_time();
 			if (clk >= end_clk) { snprintf(why, sizeof(why), "(time is up)"); return; }
 			if (mstatus & 8) {
 				if (tm_irq && mie & 1 << 7) trap(0x80000007, 0);
@@ -433,11 +551,13 @@ int main(int argc, char **argv)
 	snprintf(p, sizeof(p), "%s/opl.txt", outdir); fopl = fopen(p, "w");
 	snprintf(p, sizeof(p), "%s/pcm.raw", outdir); fpcm = fopen(p, "wb");
 	wt_init();
+	esp_init();
 	memset(itag, 0xFF, sizeof(itag)); memset(dtag, 0xFF, sizeof(dtag));
 	run();
 	shot("last");
 	if (zone) zone_report(zone);
 	{ uint32_t i = MEM - 65536; while (i < MEM && ram[i] == 0xA5) i++; printf("stack: %u bytes of 65536\n", MEM - i); }
+	if (udp_out) printf("network: %llu packets out, %llu in; %u resets of the module\n", (unsigned long long)udp_out, (unsigned long long)udp_in, esp_resets);
 	if (fopl) fclose(fopl);
 	if (fpcm) fclose(fpcm);
 	if (fwt) { fclose(fwt); printf("synth: %d voices at most, peak %d, %d samples clipped\n", wt_most, wt_peak, wt_clip); }

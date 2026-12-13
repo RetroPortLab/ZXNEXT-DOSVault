@@ -19,7 +19,8 @@ game_t game[GAMES_MAX];
 int games_n;
 char bin_name[BINS_MAX][16];
 static int bins_n;
-const char *gm_file;
+const char *gm_file, *net_server, *net_player;
+uint8_t net_kind, net_skill = 3, net_level = 1;
 
 int game_find(const char *bin, const char *id)
 {
@@ -106,6 +107,7 @@ static void add_games(int b)
 			game_t *g = &game[games_n++];
 			g->bin = b;
 			g->addons = h->flags & 1;
+			g->net = (h->flags & GH_NET) != 0;
 			strlcpy_(g->title, t, sizeof(g->title));
 			strlcpy_(g->id, e, sizeof(g->id));
 		}
@@ -174,6 +176,11 @@ int game_load(int g, const char *const *addon, int addons, const char **why)
 		if (l + (int)strlen(addon[i]) + 8 < room) snprintf_(a + l, room - l, "addon=%s\n", addon[i]);
 	}
 	if (gm_file) { int l = strlen(a); snprintf_(a + l, room - l, "gm=%s\n", gm_file); }
+	if (net_server) {
+		static const char *const kind[] = { "", "arg=-deathmatch\n", "arg=-altdeath\n" };
+		int l = strlen(a);
+		snprintf_(a + l, room - l, "player=%s\narg=-connect\narg=%s\n%sarg=-skill\narg=%d\narg=-level\narg=%d\n", net_player, net_server, kind[net_kind], net_skill, net_level);
+	}
 	snprintf_(path, sizeof(path), "%s/saves", dir);
 	int own = game[g].id[0] != '*';        // (one without data files keeps nothing)
 	f_mkdir(VAULT);

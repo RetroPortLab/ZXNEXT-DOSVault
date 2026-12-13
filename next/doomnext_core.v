@@ -53,6 +53,12 @@ module doomnext_core
 	input   [2:0] buttons_n,
 	output        uart_tx,
 
+	// the WiFi module
+	output        esp_tx,
+	input         esp_rx,
+	output        esp_cts_n,
+	output        esp_reset,
+
 	// video (video_doom.v; clk_mem)
 	output [13:0] fb_a,
 	output  [3:0] fb_we,
@@ -98,7 +104,7 @@ wire soc_sd_cs_n, soc_sd_card, soc_flash;
 assign sd_cs_n  = soc_sd_cs_n |  soc_sd_card | soc_flash;
 assign sd_cs1_n = soc_sd_cs_n | ~soc_sd_card | soc_flash;
 
-localparam FW_WORDS = 13312;    // 52 KB, 13 block RAMs (fw_a.hex ... fw_m.hex)
+localparam FW_WORDS = 14336;    // 56 KB, 14 block RAMs (fw_a.hex ... fw_n.hex)
 host_soc #(
 	.RAM_WORDS(FW_WORDS),
 	.MS_DIV   (47999),          // 48 MHz: 48000 clocks a ms
@@ -243,6 +249,10 @@ game_sys game
 	.wt_a        (wt_a),
 	.wt_d        (wt_d),
 	.wt_busy     (wt_busy),
+	.esp_tx      (esp_tx),
+	.esp_rx      (esp_rx),
+	.esp_cts_n   (esp_cts_n),
+	.esp_reset   (esp_reset),
 	.fb_a        (fb_a),
 	.fb_we       (fb_we),
 	.fb_d        (fb_d),

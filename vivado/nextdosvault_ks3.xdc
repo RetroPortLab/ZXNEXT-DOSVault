@@ -28,8 +28,8 @@ set_clock_groups -logically_exclusive \
   -group [get_clocks -of_objects [get_pins {clocks/pll/CLKOUT0 clocks/pll/CLKOUT1}]]
 
 # asynchronous inputs and slow outputs
-set_false_path -from [get_ports {btn_* joyp* keyb_col_i* ps2_* sd_miso_i flash_d_io*}]
-set_false_path -to   [get_ports {keyb_row_o* joysel_o joyp7_o audio* rgb_* hsync_o vsync_o vgaclk* ps2_* sd_* esp_* bus_int_n_o flash_cs_n_o flash_d_io*}]
+set_false_path -from [get_ports {btn_* joyp* keyb_col_i* ps2_* sd_miso_i esp_rx_i esp_gpio* flash_d_io*}]
+set_false_path -to   [get_ports {keyb_row_o* joysel_o joyp7_o audio* rgb_* hsync_o vsync_o vgaclk* ps2_* sd_* esp_* bus_rst_n_io bus_int_n_o flash_cs_n_o flash_d_io*}]
 # The SRAM: the arbiter (sram_arb.v) gives each access two 10.4 ns
 # steps, with WE and OE moved half a step from the address; its outputs come
 # straight from registers in the I/O blocks, and the data is taken two steps
@@ -66,6 +66,19 @@ set_property PACKAGE_PIN T11 [get_ports esp_cts_n_o]
 set_property IOSTANDARD LVCMOS33 [get_ports esp_cts_n_o]
 set_property PACKAGE_PIN V12 [get_ports esp_tx_o]
 set_property IOSTANDARD LVCMOS33 [get_ports esp_tx_o]
+set_property PACKAGE_PIN V14 [get_ports esp_rx_i]
+set_property IOSTANDARD LVCMOS33 [get_ports esp_rx_i]
+set_property PULLUP true [get_ports esp_rx_i]
+set_property PACKAGE_PIN U12 [get_ports esp_gpio0_io]
+set_property IOSTANDARD LVCMOS33 [get_ports esp_gpio0_io]
+set_property PULLUP true [get_ports esp_gpio0_io]
+set_property PACKAGE_PIN U13 [get_ports esp_gpio2_io]
+set_property IOSTANDARD LVCMOS33 [get_ports esp_gpio2_io]
+set_property PULLUP true [get_ports esp_gpio2_io]
+set_property PACKAGE_PIN U8 [get_ports bus_rst_n_io]
+set_property IOSTANDARD LVCMOS33 [get_ports bus_rst_n_io]
+set_property DRIVE 8 [get_ports bus_rst_n_io]
+set_property PULLUP true [get_ports bus_rst_n_io]
 set_property PACKAGE_PIN L13 [get_ports flash_cs_n_o]
 set_property IOSTANDARD LVCMOS33 [get_ports flash_cs_n_o]
 # the configuration flash's data pins (CSG324 bank 14 dual-purpose pins D00..D03)

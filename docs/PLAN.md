@@ -6,6 +6,25 @@ card, with the core's settings and log beside them: `VAULT` in fw/games.h.)
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## Internet play (v0.18)
+
+- `next/esp_uart.v`: the WiFi module's serial line (ESP8266, AT commands, 115200 baud), one register of
+  the game CPU at 0xC000003C, 2 KB each way. Reading it takes a byte out, also when only the flags
+  are wanted. It also drives the module's reset line, U8, which is the expansion bus's: that pin was
+  unused before, so the FPGA's own pull-down was on it. Pins from the official issue 5 core.
+- `game/net/`: Chocolate Doom 3.1.1's client (not its server), `net_esp.c` in place of its UDP
+  module, `net_wait.c` in place of its text-mode window. Only Doom is linked with it (`NET_PLAY`);
+  the other three have `game/nonet/`. GH_NET in the header's flags tells the menu.
+- BACKUPTICS must be 128 in a network game: the check value in each command is from that many tics
+  ago. The windows are NET_WINDOW, 32.
+- A packet to the module goes when the one before is out; what is made meanwhile goes with the next.
+- The menu's page passes `player=` and Chocolate Doom's own arguments, and `-level`, 1 to 36.
+- The control CPU has 56 KB now, 14 block RAMs.
+- `sim/ngemu.c` has an ESP8266 with real UDP behind it. Two of them played through the server for 200
+  seconds without a desync, also with 4% of the packets lost. Not tested: a real module, and a game
+  with a PC.
+- Server: `NEXTDOSVAULT\netserver`, on Fly.io.
+
 ## Vsync and brightness (v0.17)
 
 - `ng_show` always waits for the vertical blank when NG_SET_VSYNC is set; without it the games wait

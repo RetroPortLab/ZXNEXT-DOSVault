@@ -13,6 +13,7 @@ void port_save_settings(void);      // m_config.c: if they changed
 #define TICK_US 7143                // opl_next.c: its tick, 140 times a second
 void opl_tick(void);
 extern void (*port_tick)(void);     // also called then (i_gmmusic.c)
+extern void (*port_net_tick)(void); // and this (game/net/net_esp.c)
 
 // what differs between the games (game/<name>/*.c)
 int  port_in_menu(void);            // the game's own menu is up

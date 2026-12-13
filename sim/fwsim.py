@@ -62,7 +62,7 @@ class HW:
         self.rx = 0xFF; self.sel = 1; self.which = 0; self.burst = []; self.crc = 0
         self.kbd = []; self.joy = 0; self.memb = 0; self.btn = 0; self.ev = []; self.pads = []; self.rq = None
         self.osd = [bytearray(256) for _ in range(16)]; self.osd_on = 0; self.ob = None; self.fg = self.bg = bytes(16); self.writes = []
-        self.cpu = CPU(open(os.path.join(TOP, 'fw', 'build', 'fw.bin'), 'rb').read(), 53248, self.rd, self.wr)
+        self.cpu = CPU(open(os.path.join(TOP, 'fw', 'build', 'fw.bin'), 'rb').read(), 57344, self.rd, self.wr)
 
     def spi(self, b): return self.sds[self.which].byte(b) if not self.sel and self.sds[self.which] else 0xFF
 
@@ -194,7 +194,7 @@ if __name__ == '__main__':
 
     hw.ms(700)
     hw.show('1 main'); t = hw.text()
-    check(hw.osd_on and 'NEXTDOSVAULT 0.17' in t[0] and 'choose one' in t[1], 'the menu opens on a new card')
+    check(hw.osd_on and 'NEXTDOSVAULT 0.18' in t[0] and 'choose one' in t[1], 'the menu opens on a new card')
     check(hw.reg[0x1B] & 0x4000 and hw.reg[0x1B] & 8, 'a new install starts at 720p, 4:3')
     hw.key(ENTER); hw.ms(200); hw.show('2 games'); t = hw.text()
     check('Doom (shareware)' in t[1] and 'Doom II' in t[2] and 'Too new' in t[3] and 'Hardware test' in t[4], 'the games found, in order')
@@ -255,6 +255,25 @@ if __name__ == '__main__':
     check('light=8\n' in own and 'vsync=1\n' in cfg, 'brightness is the game\'s own, vsync is shared')
     check('game_data=doom2.wad' in cfg and 'addon' not in cfg and 'addon1=/nextdosvault/doom/mods/' in own and 'button Fire=C\nbutton Use, open=B\n' in own, 'the two settings files')
     hw.key(ESC); hw.ms(40); check(not hw.osd_on and hw.reg[0x1C] & 3 == 1, 'Esc goes back to the game')
+    # an internet game
+    hw.pad(1 << 10 | 1 << 6); hw.pad(0); hw.ms(60); hw.key(*[DOWN] * 8, ENTER); hw.ms(60); t = hw.text(); hw.show('10c internet')
+    check('not this one' in t[1] and '149.248.206.177' in t[2] and 'co-operative' in t[4], 'the internet page; this game cannot be played there')
+    hw.key(ESC); hw.ms(40); hw.key(ESC); hw.ms(60)
+    doomnet = prog('Doom', 'doom2.wad:Doom II', 5)
+    cardn = vault({'machines': {'nextdosvault': {'games': {'doom.bin': doomnet}}}, 'doom': {'doom2.wad': wad}})
+    was = hw; hw = HW(cardn); hw.ms(1200); hw.key(ENTER); hw.ms(300); hw.key(ENTER); hw.ms(1500)
+    check(b'connect' not in hw.sram[0x480:0x800], 'a game for one has no server')
+    hw.pad(1 << 10 | 1 << 6); hw.pad(0); hw.ms(60); check(hw.reg[0x1C] & 2, 'and is paused by the menu')
+    hw.key(*[DOWN] * 8, ENTER); hw.ms(60)
+    hw.key(DOWN, ENTER); hw.ms(40); hw.show('10d typing'); hw.key(*[0x66] * 15); hw.ms(60)
+    hw.key(0x23, 0x44, 0x44, 0x3A, 0x49, 0x24, 0x22, 0x4E, 0x16, 0x4C, 0x1E); hw.ms(60); check('doom.ex-1:2|' in hw.text()[2], 'typing an address'); hw.key(ENTER); hw.ms(60)
+    hw.key(DOWN, ENTER); hw.ms(30); hw.key(*[0x66] * 6); hw.key(0x2C); hw.pad(1 << 3); hw.ms(40); hw.pad(1); hw.ms(60); check('uu' in hw.text()[3], 'a name with the pad: ' + hw.text()[3]); hw.key(ENTER); hw.ms(40)
+    hw.key(DOWN, RIGHT, DOWN, RIGHT, DOWN); hw.key(*[RIGHT] * 11); hw.ms(60); t = hw.text(); hw.show('10e set'); check('deathmatch' in t[4] and '12 or E2M3' in t[6], 'what is played')
+    cfg = cardn.read('/nextdosvault/nextdosvault.cfg').decode(); check('server=doom.ex-1:2\nplayer=uu\n' in cfg and 'net_level=12\n' in cfg, 'it is kept')
+    hw.key(*[UP] * 5, ENTER); hw.ms(1500); a = bytes(hw.sram[0x480:0x800]).split(b'\0')[0].decode(); print(a)
+    check('player=uu\narg=-connect\narg=doom.ex-1:2\narg=-deathmatch\narg=-skill\narg=4\narg=-level\narg=12\n' in a and not hw.osd_on and hw.reg[0x1C] & 1, 'and the game is told')
+    hw.pad(1 << 10 | 1 << 6); hw.pad(0); hw.ms(60); check(hw.osd_on and not hw.reg[0x1C] & 2, 'the menu does not pause a game with others')
+    print('args: %d bytes of 896' % len(a)); hw = was
     # the game ends itself
     hw.sram[0x201100:0x201120] = b'out of memory'.ljust(32, b'\0')
     hw.ask(7, mem=0x201100); hw.ms(100)

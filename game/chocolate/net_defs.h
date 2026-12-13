@@ -42,7 +42,15 @@
 
 // Networking and tick handling related.
 
-#define BACKUPTICS 16      // NEXTDOSVAULT: was 128; one player never gets 9 ahead
+// NEXTDOSVAULT: one player never gets more than 9 ahead.  In a network game it has to
+// be 128, as everybody sends what was so that many tics ago (g_game.c's consistancy)
+#ifdef NET_PLAY
+#define BACKUPTICS 128
+#define NET_WINDOW 32       // (the rest of it needs no more than those 9)
+#else
+#define BACKUPTICS 16
+#define NET_WINDOW 16
+#endif
 
 typedef struct _net_module_s net_module_t;
 typedef struct _net_packet_s net_packet_t;

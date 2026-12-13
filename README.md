@@ -1,8 +1,12 @@
-# ZXNEXT-DOSVAULT v0.17
+# ZXNEXT-DOSVAULT v0.18
 
 A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny, Duke Nukem 3D and Theme Park.
 
 ## What's new
+
+**v0.18: Doom over the internet**
+- **Play Doom and Doom II with others over the internet**, up to four players, through the Next's WiFi: together against the monsters, or against each other. See "Playing over the internet" below. This is its first test version.
+- It is made to work with PCs that run Chocolate Doom 3.1, too.
 
 **v0.17: a darker picture, and vsync**
 - **Brightness goes both ways:** from -4 (darker) to +4 (brighter), with 0 as the game draws it. If you had changed it before, please set it again.
@@ -104,8 +108,32 @@ The instruments come from a General MIDI SoundFont, a `.sf2` file such as TimGM6
 
 If the file isn't there, the menu says so and the music stays AdLib. A few very large levels need all the memory for themselves: the AdLib plays the music in those.
 
-## The hardware test
+## Playing over the internet
 
+For Doom, Doom II, Final Doom, Freedoom and the others in the `doom` folder.
+
+**Once:** join your WiFi network in NextZXOS, with its WiFi setup. The Next's WiFi module remembers the network, and this core uses it. The core never asks for your WiFi password.
+
+**To play:**
+1. Every player needs the same game file, the same version of it, and the same add-ons.
+2. Choose the game in **Game**, then open the menu and go to **Internet game**.
+3. **Server** is the game server's address, filled in already. To use another one, press Enter on it, type the address, and press Enter. Give **Your name** the same way. With a pad, up and down change the last letter, left takes it out and right adds one.
+4. Choose **Join the game**. The screen shows who is there.
+5. The first player to join is player 1, and starts the game with Fire or Enter when everybody is there. Player 1's **Game** (co-operative, deathmatch, or deathmatch 2, where things you take come back), **Skill** and **Level** count for everybody.
+
+Esc, or Start on the pad, leaves the waiting screen. The core's menu doesn't pause an internet game, as the others play on.
+
+There is one game at a time on the server, and nobody can join once it has started. If you reset the Next or choose another game while playing, the server takes up to half a minute to notice: wait that long before you join again.
+
+**On a PC:** Chocolate Doom 3.1, started with `-connect 149.248.206.177` and the same game file.
+
+**If it doesn't work,** the menu's bottom line says why:
+- "The WiFi module doesn't answer": switch the Next off and on, and try again.
+- "No WiFi: set it up in NextZXOS": the module isn't on a network.
+- "Can't find the server" or "No response from server": check the address in **Server**.
+- "A game is on there: try later": others are playing, or your own last game hasn't ended there yet.
+
+## The hardware test
 1. Open **Game** in the menu and choose **Hardware test**.
 2. The SRAM and Files lines should be green and say "good".
 3. Press Fire on the pad, or any key: you should hear a note, and a falling sound that moves from left to right.
@@ -115,7 +143,7 @@ A photo of the screen is the best way to report what you see.
 
 ## Using it
 
-**Open the menu:** F12 on a PS/2 keyboard, EXTEND + ENTER on the Next's keyboard, Start + Z on a Mega Drive pad, or the Drive button. A running game pauses while the menu is open.
+**Open the menu:** F12 on a PS/2 keyboard, EXTEND + ENTER on the Next's keyboard, Start + Z on a Mega Drive pad, or the Drive button. A running game pauses while the menu is open, unless others are playing in it.
 
 **Main menu:**
 - **Game:** the games found on your SD card. Enter starts one.
@@ -125,6 +153,7 @@ A photo of the screen is the best way to report what you see.
 - **Controls:** Mega Drive pads on or off, which port is player 1, and **Buttons**, the pad's buttons for the chosen game. Mouse on or off, and its speed.
 - **Picture:** HDMI at 720p or 480p, 4:3 or square pixels, scanlines, brightness from -4 to +4, vsync (stops the picture tearing, and can slow busy scenes a little), the VGA connector (as the Next is set up, 31 kHz, or 15 kHz RGB), and the frame rate.
 - **Sound:** the music as AdLib or General MIDI, and its instruments, music and effects volume, then the sound's colour. **AdLib** is wide stereo, or as it was on one chip. **Reverb** and **Chorus** are off, light, medium or strong: set both to off for the dry sound of the old cards. **Bass** and **Treble** go from -8 to +8 dB. Below them are a low-pass filter for a softer sound, stereo or mono, and HDMI sound on or off.
+- **Internet game:** play Doom with others: see "Playing over the internet" above.
 - **At start:** the last game, or this menu.
 
 Brightness, the volumes, AdLib or General MIDI, add-ons, the mouse and everything in Game options and Buttons are kept separately for each game. The rest is shared by all of them.

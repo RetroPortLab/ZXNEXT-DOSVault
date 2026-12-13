@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Builds the control CPU's firmware (RV32IMC, PicoRV32) into fw/hex/fw_?.hex,
-the 13 block RAMs of 1K x 32 that Vivado reads.
+the 14 block RAMs of 1K x 32 that Vivado reads.
 
     python build.py [--uart | --sim]     (--uart: debug text on joystick pin 7;
         --sim: for sim/tb_core.v, into fw/build/simhex)
@@ -12,7 +12,7 @@ import os, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PRE = os.environ.get('RISCV_PREFIX', r'D:\AMDDesignTools\2026.2\gnu\riscv\nt\bin\riscv64-unknown-elf-')
-WORDS = 13312
+WORDS = 14336
 STACK = 1408                       # the least the stack must have left
 # (zmmul: the control CPU has no divider; lib.c divides)
 ARCH = ['-march=rv32ic_zmmul', '-mabi=ilp32']

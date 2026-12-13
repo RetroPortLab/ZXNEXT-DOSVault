@@ -13,7 +13,7 @@
 #include "games.h"
 #include "fatfs/ff.h"
 
-#define VERSION "NEXTDOSVAULT 0.17"
+#define VERSION "NEXTDOSVAULT 0.18"
 
 // Drives: 0: and 1: are the first FAT32 or exFAT partition of SD0 (the card the
 // Next boots from) and SD1; 2: and 3: are SD0's partitions 2 and 3
@@ -49,6 +49,11 @@ static uint8_t mouse = 1, mouse_speed = 5;
 static uint8_t autoload = 1;     // start the last game
 static uint8_t always_run = 1, low_detail, screen_size;   // 0: the game's own, else 3 .. 11
 
+// playing over the internet
+static char server[44] = "149.248.206.177", player[13] = "Player";
+static uint8_t net_on;           // the game was started to
+static int8_t editing;           // one of these two is being typed: it has the keys
+
 static int running;
 static char status_msg[34];
 static uint32_t cfg_shadow;
@@ -68,6 +73,7 @@ static const cfg_t cfg_num[] = {       // (the first ones are a game's own)
 	{ "adlib_stereo", &opl_wide, 1, 1 }, { "reverb", &reverb, 3, 2 }, { "chorus", &chorus, 3, 1 }, { "bass", &bass, 8, 5 }, { "treble", &treble, 8, 4 },
 	 { "hdmi_audio", &hdmi_audio, 1, 1 },
 	{ "megadrive_pads", &mdpad, 1, 1 }, { "swap_ports", &joyswap, 1, 0 }, { "autoload", &autoload, 1, 1 },
+	{ "net_game", &net_kind, 2, 0 }, { "net_skill", &net_skill, 5, 3 }, { "net_level", &net_level, 36, 1 },
 };
 #define CFG_NUMS (sizeof(cfg_num) / sizeof(cfg_num[0]))
 
@@ -101,7 +107,7 @@ static void cfg_write(int own)
 		for (int a = 0; a < acts_n; a++) ADD("button %s=%s\n", act_name(a), btn_text(act_btn[a]));
 		for (int i = 0; i < ADDONS; i++) ADD("addon%d=%s\n", i + 1, addon[i]);
 	}
-	else ADD("game=%s\ngame_data=%s\ninstruments=%s\n", last_bin, last_id, gm_name);
+	else ADD("game=%s\ngame_data=%s\ninstruments=%s\nserver=%s\nplayer=%s\n", last_bin, last_id, gm_name, server, player);
 	for (unsigned i = own ? 0 : CFG_OWN; i < (own ? CFG_OWN : CFG_NUMS); i++) ADD("%s=%u\n", cfg_num[i].key, *cfg_num[i].v);
 	f_write(&fl, line, strlen(line), &n);
 	f_close(&fl);
@@ -150,6 +156,8 @@ static __attribute__((noinline)) void cfg_load(const char *name)
 			if (!strcmp(l, "game")) strlcpy_(last_bin, v, sizeof(last_bin));
 			else if (!strcmp(l, "game_data")) strlcpy_(last_id, v, sizeof(last_id));
 			else if (!strcmp(l, "instruments")) strlcpy_(gm_name, v, sizeof(gm_name));
+			else if (!strcmp(l, "server")) strlcpy_(server, v, sizeof(server));
+			else if (!strcmp(l, "player")) strlcpy_(player, v, sizeof(player));
 			else if (!memcmp(l, "addon", 5)) { int i = l[5] - '1'; if (i >= 0 && i < ADDONS) strlcpy_(addon[i], v, PATH_LEN); }
 			else if (!memcmp(l, "button ", 7)) { for (int a = 0; a < acts_n; a++) if (!strcmp(l + 7, act_name(a))) act_btn[a] = btn_number(v); }
 			else for (unsigned i = 0; i < CFG_NUMS; i++) if (!strcmp(l, cfg_num[i].key)) { int x = atoi_(v); *cfg_num[i].v = x > cfg_num[i].max ? cfg_num[i].max : x; }
@@ -158,6 +166,8 @@ static __attribute__((noinline)) void cfg_load(const char *name)
 		l = e + 1;
 	}
 	if (!mouse_speed) mouse_speed = 1;
+	if (!net_skill) net_skill = 1;
+	if (!net_level) net_level = 1;
 	if (screen_size && screen_size < 3) screen_size = 3;
 }
 
@@ -181,7 +191,7 @@ static void apply(void)
 	VIDEO = (scanlines & 3) | (aspect43 ? 8u : 0) | ((uint32_t)hdmi720 << 14);
 	MISC  = (hdmi_audio ? 0 : MISC_DVI) | (vga_rgb() ? MISC_RGB15K : 0);
 	uint32_t c = (cfg_shadow & CC_RUN) | CC_LOWPASS(lowpass);
-	if (osd_visible()) c |= CC_PAUSE;
+	if (osd_visible() && !net_on) c |= CC_PAUSE;     // (the others play on)
 	if (mono)  c |= CC_MONO;
 	if (mdpad) c |= CC_MDPAD;
 	cfg_shadow = c;
@@ -229,12 +239,15 @@ static __attribute__((noinline)) void gm_find(int step)
 		}
 }
 
-static int game_start(void)
+static int game_start(int net)
 {
 	const char *why = "Choose a game first";
 	const char *a[ADDONS];
 	status_msg[0] = 0;
 	game_stop();
+	net_on = net;
+	net_server = net ? server : 0;
+	net_player = player;
 	for (int i = 0; i < ADDONS; i++) a[i] = cur >= 0 && game[cur].addons ? addon[i] : "";
 	if (gen_midi) gm_find(0);
 	gm_file = gen_midi && gm_path[0] ? gm_path : 0;
@@ -249,6 +262,7 @@ static int game_start(void)
 static void game_choose(int g)
 {
 	int other = g != cur;
+	net_on = 0;
 	if (other) game_stop();             // (the keys it holds are let go with its own actions)
 	cur = g;
 	strlcpy_(last_bin, bin_name[game[g].bin], sizeof(last_bin));
@@ -354,13 +368,13 @@ static void win_start(const char *name)
 }
 
 // ------------------------------------------------------------ the menu's pages
-enum { PG_MAIN, PG_GAME, PG_CTRL, PG_VIDEO, PG_SOUND, PG_GAMES, PG_FILES, PG_BTN };
+enum { PG_MAIN, PG_GAME, PG_CTRL, PG_VIDEO, PG_SOUND, PG_NET, PG_GAMES, PG_FILES, PG_BTN };
 static int page;
 
 // what an item is: a setting with names for its values, a number, another
 // page, or something to do
 enum { T_PICK, T_NUM, T_PAGE, T_DO };
-enum { DO_START, DO_ADDON, DO_EXIT, DO_BACK, DO_GM };
+enum { DO_START, DO_ADDON, DO_EXIT, DO_BACK, DO_GM, DO_JOIN, DO_TEXT };
 typedef struct {
 	uint8_t type, min, max, rule;       // T_PAGE, T_DO: max says which; T_DO: min is its number
 	const char *icon, *label;
@@ -383,6 +397,7 @@ static const char *const n_dvi[]    = { "off (DVI)", "on" };
 static const char *const n_port[]   = { "left port", "right port" };
 static const char *const n_start[]  = { "this menu", "the last game" };
 static const char *const n_detail[] = { "high", "low" };
+static const char *const n_kind[]   = { "co-operative", "deathmatch", "deathmatch 2" };
 
 #define PAGE(ic, l, p, r)            { T_PAGE, 0, p, r, ic, l, 0, 0 }
 #define DO(ic, l, d, n, r)           { T_DO, n, d, r, ic, l, 0, 0 }
@@ -397,6 +412,7 @@ static const item_t it_main[] = {
 	PAGE(IC_JOYSTICK, "Controls", PG_CTRL, 0),
 	PAGE(IC_VIDEO, "Picture", PG_VIDEO, 0),
 	PAGE(IC_AUDIO, "Sound", PG_SOUND, 0),
+	PAGE(IC_THUMB, "Internet game", PG_NET, 0),
 	PICK(IC_TRACK, "At start", autoload, n_start, 1),
 	DO(IC_EXIT, "Exit menu", DO_EXIT, 0, 0),
 };
@@ -439,9 +455,19 @@ static const item_t it_sound[] = {
 	PICK(IC_AUDIO, "HDMI audio", hdmi_audio, n_dvi, 1),
 	DO(IC_EXIT, "Back", DO_BACK, 0, 0),
 };
+static const item_t it_net[] = {
+	DO(IC_RESET, "Join the game", DO_JOIN, 0, 1),
+	DO(IC_FILE, "Server", DO_TEXT, 0, 0),
+	DO(IC_FILE, "Your name", DO_TEXT, 1, 1),
+	PICK(IC_MACHINE, "Game", net_kind, n_kind, 0),
+	NUM(IC_MACHINE, "Skill", net_skill, 1, 5, 0),
+	NUM(IC_MACHINE, "Level", net_level, 1, 36, 1),
+	DO(IC_EXIT, "Back", DO_BACK, 0, 0),
+};
 #define PG(title, items) { title, items, sizeof(items) / sizeof(items[0]) }
 static const struct { const char *title; const item_t *it; int n; } pages[] = {
 	PG(0, it_main), PG("Game options", it_game), PG("Controls", it_ctrl), PG("Picture", it_video), PG("Sound", it_sound),
+	PG("Internet game", it_net),
 };
 
 // an item that does nothing now: shown dim, and passed over
@@ -450,6 +476,7 @@ static int item_off(const item_t *i)
 	int rgb = vga_rgb();
 	if (i->type == T_DO && i->max == DO_ADDON) return cur < 0 || !game[cur].addons;
 	if (i->type == T_DO && i->max == DO_GM) return !gen_midi;
+	if (i->type == T_DO && i->max == DO_JOIN) return cur < 0 || !game[cur].net;
 	if (i->type == T_PAGE && i->max == PG_BTN) return cur < 0 || !acts_n;
 	if (i->v == &hdmi720) return rgb;
 	if (i->v == &scanlines) return rgb || !hdmi720;
@@ -472,12 +499,21 @@ static const char *scrolled(const char *s, int room)
 
 static const char *item_value(const item_t *i, int sel)
 {
-	static char v[12];
+	static char v[18];
+	if (i->type == T_PAGE && i->max == PG_NET) return 0;
 	if (i->type == T_PAGE && i->max == PG_BTN) return cur >= 0 ? scrolled(game[cur].title, sel ? 19 : 99) : "choose a game";
 	if (i->type == T_PAGE) return i->max != PG_GAMES ? 0 : cur >= 0 ? scrolled(game[cur].title, sel ? 22 : 99) : games_n ? "choose one" : "none found";
 	if (i->type == T_DO) {
 		if (i->max == DO_ADDON) { const char *a = addon[i->min]; return item_off(i) ? "" : a[0] ? scrolled(basename_(a), sel ? 18 : 99) : "none"; }
 		if (i->max == DO_GM) return !gen_midi ? "" : gm_path[0] ? scrolled(gm_name, sel ? 18 : 99) : "none found";
+		if (i->max == DO_JOIN) return cur < 0 ? "choose a game" : game[cur].net ? scrolled(game[cur].title, sel ? 16 : 99) : "not this one";
+		if (i->max == DO_TEXT) {
+			const char *t = i->min ? player : server;
+			int n = strlen(t);
+			if (!editing || !sel) return scrolled(t, sel ? 19 : 99);
+			snprintf_(v, sizeof(v), "%s|", t + (n > 16 ? n - 16 : 0));
+			return v;
+		}
 		return 0;
 	}
 	if (i->v == &vga_mode && vga_mode == 0) return vga_rgb() ? "as Next: RGB" : "as Next: 31 kHz";
@@ -486,6 +522,7 @@ static const char *item_value(const item_t *i, int sel)
 	if (i->v == &screen_size && screen_size < 3) return "set in the game";
 	if (i->type == T_PICK) return i->names[*i->v];
 	if (i->v == &bright && bright < 4) snprintf_(v, sizeof(v), "-%d", 4 - bright);
+	else if (i->v == &net_level) snprintf_(v, sizeof(v), "%d or E%dM%d", net_level, (net_level - 1) / 9 + 1, (net_level - 1) % 9 + 1);
 	else if (i->v == &bright) snprintf_(v, sizeof(v), bright > 4 ? "+%d" : "%d", bright - 4);
 	else snprintf_(v, sizeof(v), "%d", *i->v);
 	return v;
@@ -513,7 +550,7 @@ static void draw_menu(void)
 	char v[40];
 	osd_clear();
 	scroll_on = 0;
-	if (page <= PG_SOUND) {
+	if (page <= PG_NET) {
 		const item_t *it = pages[page].it, *s = &it[menu_sel];
 		draw_title(pages[page].title);
 		for (int i = 0; i < pages[page].n; i++) {
@@ -526,6 +563,8 @@ static void draw_menu(void)
 		}
 		if (page == PG_MAIN && !sd_mounted) draw_footer("No SD card (FAT32 or exFAT)", 1);
 		else if (status_msg[0]) draw_footer(status_msg, 1);
+		else if (editing) draw_footer("Type it, then Enter", 0);
+		else if (page == PG_NET && s->type <= T_NUM) draw_footer("\x1e \x1f change   Player 1's count", 0);
 		else if (s->type <= T_NUM) draw_footer(page == PG_MAIN ? "\x1e \x1f change   Esc close" : "\x1e \x1f change   Esc back", 0);
 		else if (page == PG_MAIN && running && log_line[0] && s->max == DO_EXIT) draw_footer(log_line, 0);
 		else draw_footer(page == PG_MAIN ? "Enter select   Esc close" : "Enter select   Esc back", 0);
@@ -610,7 +649,7 @@ static void menu_open(void)
 
 static void menu_close(void)
 {
-	learning = 0;
+	learning = editing = 0;
 	input_pad_learn(0);
 	osd_show(0);
 	apply();
@@ -629,10 +668,10 @@ static void open_files(int a)
 	win_start(path[0] ? basename_(path) : 0);
 }
 
-static void start_from_menu(void)
+static void start_from_menu(int net)
 {
 	draw_footer("Loading...", 0); osd_update();
-	if (game_start()) menu_close(); else { go_page(PG_MAIN, 0); draw_menu(); }
+	if (game_start(net)) menu_close(); else { go_page(PG_MAIN, 0); draw_menu(); }
 }
 
 static void gm_changed(int step)
@@ -677,7 +716,9 @@ static void item_key(int k)
 			else { if (i->max == PG_SOUND && gen_midi) gm_find(0); go_page(i->max, 0); }
 		}
 		else switch (i->max) {
-		case DO_START: if (enter) { start_from_menu(); return; } break;
+		case DO_START: if (enter) { start_from_menu(0); return; } break;
+		case DO_JOIN:  if (enter) { start_from_menu(1); return; } break;
+		case DO_TEXT:  editing = 1; break;
 		case DO_ADDON:
 			if (k == MK_LEFT) { addon[i->min][0] = 0; cfg_save(); }
 			else open_files(i->min);
@@ -688,6 +729,25 @@ static void item_key(int k)
 		}
 		break;
 	}
+	draw_menu();
+}
+
+// typing a text: on the pad, up and down change the last letter, left takes it
+// out and right adds one
+static void text_key(int k)
+{
+	static const char set[] = "abcdefghijklmnopqrstuvwxyz0123456789.-:";
+	int name = pages[page].it[menu_sel].min, n, max = name ? sizeof(player) - 1 : sizeof(server) - 1;
+	char *t = name ? player : server;
+	n = strlen(t);
+	if (k == MK_ENTER || k == MK_ESC) { editing = 0; if (n) cfg_write(0); else cfg_load(CFG_NAME); }
+	else if (k == MK_LEFT || k == MK_BACK) { if (n) t[n - 1] = 0; }
+	else if (n && (k == MK_UP || k == MK_DOWN)) {
+		const char *c = strchr(set, tolower(t[n - 1]));
+		int i = c ? c - set : 0, m = sizeof(set) - 1;
+		t[n - 1] = set[(i + (k == MK_UP ? 1 : m - 1)) % m];
+	}
+	else if (n < max) { t[n] = k < 0x100 ? k : n ? t[n - 1] : 'a'; t[n + 1] = 0; }
 	draw_menu();
 }
 
@@ -716,7 +776,7 @@ static void games_key(int k)
 	case MK_LEFT:  menu_sel = menu_sel > 13 ? menu_sel - 13 : 0; break;
 	case MK_RIGHT: if (games_n) menu_sel = menu_sel + 13 < games_n ? menu_sel + 13 : games_n - 1; break;
 	case MK_ESC: case MK_BACK: go_back(); break;
-	case MK_ENTER: if (games_n) { game_choose(menu_sel); start_from_menu(); return; } break;
+	case MK_ENTER: if (games_n) { game_choose(menu_sel); start_from_menu(0); return; } break;
 	default:       // a letter: the next game that starts with it
 		for (int i = 1; i <= games_n; i++) { int n = (menu_sel + i) % games_n; if (tolower(game[n].title[0]) == k) { menu_sel = n; break; } }
 	}
@@ -778,7 +838,8 @@ static __attribute__((noinline)) void menu_key(int k)
 		if (k == MK_ESC || k == MK_BACK) { learning = 0; input_pad_learn(0); }
 		draw_menu();
 	}
-	else if (page <= PG_SOUND) item_key(k);
+	else if (editing) text_key(k);
+	else if (page <= PG_NET) item_key(k);
 	else if (page == PG_BTN) btn_key(k);
 	else if (page == PG_GAMES) games_key(k);
 	else files_key(k);
@@ -867,7 +928,7 @@ int main(void)
 	if (sd_mounted) { next_cfg_load(); cfg_load(CFG_NAME); games_scan(); cur = game_find(last_bin, last_id); own_load(); }
 	apply();
 
-	if (!(sd_mounted && autoload && cur >= 0 && game_start())) menu_open();
+	if (!(sd_mounted && autoload && cur >= 0 && game_start(0))) menu_open();
 
 	for (;;) {
 		input_poll();
@@ -881,7 +942,7 @@ int main(void)
 			draw_menu();
 		}
 		if (input_take_menu_toggle()) { if (!osd_visible()) menu_open(); else if (running) menu_close(); }
-		if (input_take_reset() && cur >= 0) { if (game_start()) { if (osd_visible()) menu_close(); } else menu_open(); }
+		if (input_take_reset() && cur >= 0) { if (game_start(net_on)) { if (osd_visible()) menu_close(); } else menu_open(); }
 		if (osd_visible()) {
 			joy_menu_poll();
 			learn_poll();

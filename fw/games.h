@@ -9,7 +9,8 @@
 #define BINS_MAX  12
 typedef struct {
 	uint8_t bin;               // its program: bin_name[]
-	uint8_t addons;            // takes add-on files (PWADs)
+	uint8_t addons : 1;        // takes add-on files (PWADs)
+	uint8_t net : 1;           // can be played over the internet
 	char    title[26];         // shown in the list
 	char    id[14];            // its data file's name ("doom2.wad"), or "*": none needed
 } game_t;
@@ -22,6 +23,8 @@ int  games_with_data(void);                         // how many of them aren't j
 int  game_find(const char *bin, const char *id);    // its place in the list, or -1
 // the program into the SRAM with its arguments, ready to run; 0 and a reason if it can't be
 extern const char *gm_file;                         // the instruments for General MIDI music, or 0: the AdLib
+extern const char *net_server, *net_player;         // the game server to join (0: one player) and one's name there
+extern uint8_t net_kind, net_skill, net_level;      // what is played, if this is the first player there
 int  game_load(int g, const char *const *addon, int addons, const char **why);
 
 // ---- the chosen game's actions for a pad's buttons

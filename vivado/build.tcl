@@ -44,6 +44,7 @@ read_verilog [list \
 	$root/next/doomnext_top.v \
 	$root/next/doomnext_core.v \
 	$root/next/game_sys.v \
+	$root/next/esp_uart.v \
 	$root/next/sram_arb.v \
 	$root/next/sound_doom.v \
 	$root/next/resample.v \
@@ -57,7 +58,7 @@ read_verilog [list \
 	$root/next/osd.v ]
 read_verilog -sv [glob $root/next/hdmi/*.sv]
 
-# the firmware: 13 block RAMs of 1K words, fw_a.hex ... (fw/build.py)
+# the firmware: 14 block RAMs of 1K words, fw_a.hex ... (fw/build.py)
 set fwdir $root/fw/hex
 puts "firmware: $fwdir/fw_*.hex"
 set mems [list]
