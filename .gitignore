@@ -7,4 +7,6 @@ _to_delete/
 *.WAD
 *.dls
 *.DLS
+*.sf2
+*.SF2
 __pycache__/

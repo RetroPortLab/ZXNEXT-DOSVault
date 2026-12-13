@@ -1,11 +1,11 @@
 // NEXTDoom: General MIDI music, played with recordings of instruments from a
-// DLS file (level 1, such as Windows' own gm.dls) by the core's wavetable
-// synth (next/wavetable.v).  The menu's argument gm= names the file; without
-// it, or if it can't be used, i_sound.c goes on to the AdLib.
+// SoundFont (.sf2) by the core's wavetable synth (next/wavetable.v).  The
+// menu's argument gm= names the file; without it, or if it can't be used,
+// i_sound.c goes on to the AdLib.
 //
 // A song's instruments are read when it is registered, into memory taken once
 // at the start (ARENA): 16-bit recordings where they fit, the largest ones 8
-// bits (mu-law), and then at half their rate, where they don't.  The song
+// bits (mu-law), and then at 1/2 to 1/8 of their rate, where they don't.  The song
 // itself is read as it plays (midi_stream.c), timed by opl_next.c's callbacks,
 // and the envelopes are worked out 140 times a second.
 // GPL-2.0 or later
@@ -24,6 +24,10 @@
 
 extern void *Z_TopMalloc(int size);             // z_zone.c
 
+#ifndef MAX
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#endif
 #define ARENA    (256 * 1024)
 #define SCRATCH  (32 * 1024)        // ... of which, at its end, for an instrument while it is read
 #define VOICES   32
@@ -36,23 +40,26 @@ extern void *Z_TopMalloc(int size);             // z_zone.c
 #define LARGE    (1400 * 1024)     // a level that gets the arena
 #define MASTER   2600               // the whole's loudness, beside the AdLib's: halvings * 4096
 
-typedef struct                      // times in DLS's cents: 1200 a doubling, 0 = 1 s
+typedef struct                      // times in cents: 1200 a doubling, 0 = 1 s
 {
-    short attack, decay, release, sustain;
-    short vel_attack, key_decay;
+    short attack, hold, decay, release, sustain;
+    short key_decay;                // ... for each 128 keys
 } env_t;
+typedef struct { short freq, delay, pitch; } lfo_t;
 typedef struct
 {
     byte lo, hi, unity, group;
-    boolean again;                  // a note may sound twice at a time
+    byte vlo, vhi, scale;           // velocities; cents a key
     byte wave;
     short fine, pan;
     int att;                        // 1/4096 of a halving
     unsigned int loop, end;         // loop: ~0 none
     env_t eg1, eg2;
-    short eg2_pitch, lfo_freq, lfo_delay, lfo_pitch, wheel_pitch, lfo_att;
+    lfo_t lfo[2];                   // the vibrato, which the wheel makes deeper, and the other
+    short wheel_pitch, lfo_att, lfo_fc, eg2_pitch, eg2_fc;
+    short fc;                       // the low-pass filter, in cents above 8.2 Hz; 0: none
 } region_t;
-typedef struct { unsigned int at, n, bytes; int rate; int tune; byte form; } wave_t;     // form: 0 16 bits, 1 mu-law, 2 at half rate
+typedef struct { unsigned int at, n, bytes; int rate; int tune; byte form; } wave_t;     // form: 0 16 bits, 1 mu-law, then at 1/2, 1/4, 1/8 of its rate
 typedef struct { short key; short first, count; unsigned int notes[4]; } patch_t;        // key: the program, + 128 for a drum kit
 typedef struct
 {
@@ -78,16 +85,16 @@ typedef struct
     unsigned int began;
     int a, att, sus, da, dd, dr;    // the volume's envelope: up to 65536, then the attenuation
     int b, sus2, ba, bd, br;        // the pitch's: 0 .. 65536
-    unsigned int lfo, lfo_inc;
-    int lfo_wait;
+    unsigned int lfo[2], lfo_inc[2];
+    int lfo_wait[2], hold, hold2;
     int level;                      // as it was last worked out
 } voice_t;
 
 static int file = -1;
 static unsigned int inst[256];      // where in the file: 128 programs, 128 drum kits
 static unsigned int e2[257];        // 2^(i/256), 16.16
+static unsigned short filter_k[162];            // the filter's number for each 75 cents from 1500
 static unsigned short sq[128], panned[128];     // attenuations, 1/4096 of a halving
-static unsigned int pool, pool_table, pool_count;
 static byte *arena;
 static set_t *set;
 static boolean lent;                // the arena is in a level's hands
@@ -131,90 +138,182 @@ static unsigned int le32(const byte *p) { return p[0] | p[1] << 8 | p[2] << 16 |
 static unsigned int le16(const byte *p) { return p[0] | p[1] << 8; }
 static boolean is(const byte *p, const char *id) { return !memcmp(p, id, 4); }
 
-static boolean open_dls(const char *name)
+// ------------------------------------------------------------ a SoundFont
+enum { PHDR, PBAG, PMOD, PGEN, INST, IBAG, IMOD, IGEN, SHDR, SF_LISTS };
+static const byte sf_size[SF_LISTS] = { 38, 4, 10, 4, 22, 4, 10, 4, 46 };
+static struct { unsigned int at, n; } sf[SF_LISTS];
+static unsigned int smpl, smpl_n;
+
+// a record of a list, through a part of the list at a time (each list that is
+// read has its own 4 KB of the scratch memory)
+#define PART 4096
+static unsigned int part_from[SF_LISTS], part_have[SF_LISTS];
+static void parts_forget(void) { memset(part_have, 0, sizeof(part_have)); }
+static const byte *record(int list, unsigned int i)
 {
-    byte b[24];
-    unsigned int at = 12, size, n, lins = 0, lins_end = 0;
+    static const byte place[SF_LISTS] = { 0, 1, 0, 2, 3, 4, 0, 5, 6 };
+    static const byte none[46];
+    byte *b = arena + ARENA - SCRATCH + place[list] * PART;
+    unsigned int at = i * sf_size[list];
+    if (i >= sf[list].n) return none;
+    if (!part_have[list] || at < part_from[list] || at + sf_size[list] > part_from[list] + part_have[list])
+    {
+        unsigned int all = sf[list].n * sf_size[list] - at;
+        if (all > PART) all = PART;
+        part_have[list] = 0;
+        if (ng_read(file, sf[list].at + at, b, all) != (int) all) return none;
+        part_from[list] = at;
+        part_have[list] = all;
+    }
+    return b + at - part_from[list];
+}
+
+static boolean open_file(const char *name)
+{
+    static const char names[SF_LISTS][5] = { "phdr", "pbag", "pmod", "pgen", "inst", "ibag", "imod", "igen", "shdr" };
+    byte b[16];
+    unsigned int at = 12, n, size;
     file = ng_open(name, NG_RD);
     if (file < 0) return false;
     size = ng_size(file);
-    if (ng_read(file, 0, b, 12) != 12 || !is(b, "RIFF") || !is(b + 8, "DLS ")) return false;
-    pool = pool_table = 0;
-    for (; at + 12 <= size && ng_read(file, at, b, 16) == 16; at += 8 + n + (n & 1))
+    if (ng_read(file, 0, b, 12) != 12 || !is(b, "RIFF") || !is(b + 8, "sfbk")) return false;
+    memset(sf, 0, sizeof(sf));
+    smpl = 0;
+    parts_forget();
+    // (the lists sdta and pdta are gone into, the others passed over)
+    for (; at + 8 <= size && ng_read(file, at, b, 12) >= 8; at += 8 + n + (n & 1))
     {
         n = le32(b + 4);
+        if (is(b, "LIST") && (is(b + 8, "sdta") || is(b + 8, "pdta"))) { n = 4; continue; }
         if (n > size - at - 8) break;
-        if (is(b, "LIST") && is(b + 8, "lins")) { lins = at + 12; lins_end = at + 8 + n; }
-        if (is(b, "LIST") && is(b + 8, "wvpl")) pool = at + 12;
-        if (is(b, "ptbl")) { pool_table = at + 8 + le32(b + 8); pool_count = le32(b + 12); }
+        if (is(b, "smpl")) { smpl = at + 8; smpl_n = n / 2; }
+        for (int i = 0; i < SF_LISTS; i++) if (is(b, names[i])) { sf[i].at = at + 8; sf[i].n = n / sf_size[i]; }
     }
-    if (!lins || !pool || !pool_table) return false;
-    // where each instrument is, through a part of the list at a time
+    if (!smpl || !sf[PHDR].n || !sf[PBAG].n || !sf[PGEN].n || !sf[INST].n || !sf[IBAG].n || !sf[IGEN].n || !sf[SHDR].n) return false;
+    memset(inst, 0, sizeof(inst));
+    for (unsigned int i = 0; i + 1 < sf[PHDR].n; i++)
     {
-        byte *buf = arena + ARENA - SCRATCH;
-        unsigned int from = 0, have = 0;
-        memset(inst, 0, sizeof(inst));
-        for (at = lins; at + 36 <= lins_end; at += 8 + n + (n & 1))
-        {
-            const byte *p;
-            unsigned int bank, prog;
-            if (at < from || at + 36 > from + have)
-            {
-                from = at;
-                have = lins_end - at < 16384 ? lins_end - at : 16384;
-                if (ng_read(file, from, buf, have) != (int) have) return false;
-            }
-            p = buf + (at - from);
-            n = le32(p + 4);
-            if (!is(p, "LIST") || !is(p + 8, "ins ") || !is(p + 12, "insh")) continue;
-            bank = le32(p + 24);
-            prog = le32(p + 28) & 127;
-            if (bank == 0) inst[prog] = at;
-            else if (bank == 0x80000000u) inst[128 + prog] = at;
-        }
+        const byte *p = record(PHDR, i);
+        unsigned int prog = le16(p + 20) & 127, bank = le16(p + 22);
+        if (bank == 0) inst[prog] = i + 1;
+        else if (bank == 128) inst[128 + prog] = i + 1;
     }
     return inst[0] && inst[128];
 }
 
-static void no_env(env_t *e) { e->attack = e->decay = e->release = -32768; e->sustain = 1000; e->vel_attack = e->key_decay = 0; }
-
-// a list of articulations (lart)
-static void read_art(region_t *r, const byte *p, const byte *e)
+// what a zone says, over what is in g
+#define GENS 61
+enum { G_INST = 41, G_KEYS = 43, G_VELS = 44, G_SAMPLE = 53, G_MODES = 54, G_SCALE = 56, G_GROUP = 57, G_ROOT = 58 };
+static void zone(int bags, int gens, unsigned int z, short *g)
 {
-    no_env(&r->eg1);
-    no_env(&r->eg2);
-    r->pan = r->eg2_pitch = r->lfo_pitch = r->wheel_pitch = r->lfo_att = 0;
-    r->lfo_freq = -851;
-    r->lfo_delay = -32768;
-    for (; p + 8 <= e; p += 8 + le32(p + 4) + (le32(p + 4) & 1))
+    unsigned int i = le16(record(bags, z)), e = le16(record(bags, z + 1));
+    for (; i < e; i++)
     {
-        if (!is(p, "art1")) continue;
-        unsigned int n = le32(p + 12);
-        for (const byte *c = p + 8 + le32(p + 8); n-- && c + 12 <= e; c += 12)
+        const byte *p = record(gens, i);
+        if (le16(p) < GENS) g[le16(p)] = (short) le16(p + 2);
+    }
+}
+
+static int within(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+static int find_wave(unsigned int id);
+
+static void sf_region(patch_t *pt, const short *g, const short *pg)
+{
+    #define V(i) (g[i] + pg[i])
+    #define SHORT(v) ((short) within(v, -32000, 32000))
+    region_t *r = &set->region[set->regions];
+    const byte *s = record(SHDR, g[G_SAMPLE]);
+    unsigned int start = le32(s + 20), end = le32(s + 24);
+    boolean used = false;
+    int wave;
+    if (set->regions == REGIONS || (unsigned) g[G_SAMPLE] + 1 >= sf[SHDR].n || le16(s + 44) & 0x8000 || end <= start || end > smpl_n) return;
+    memset(r, 0, sizeof(*r));
+    r->lo = MAX(g[G_KEYS] & 255, pg[G_KEYS] & 255);
+    r->hi = MIN(g[G_KEYS] >> 8 & 127, pg[G_KEYS] >> 8 & 127);
+    r->vlo = MAX(g[G_VELS] & 255, pg[G_VELS] & 255);
+    r->vhi = MIN(g[G_VELS] >> 8 & 127, pg[G_VELS] >> 8 & 127);
+    for (int k = r->lo; k <= r->hi; k++) if (pt->notes[k >> 5] >> (k & 31) & 1) used = true;
+    if (!used || r->vlo > r->vhi || (wave = find_wave(g[G_SAMPLE])) < 0) return;
+    r->wave = wave;
+    r->unity = g[G_ROOT] >= 0 ? g[G_ROOT] : s[40] < 128 ? s[40] : 60;
+    r->scale = within(V(G_SCALE), 0, 255);
+    r->fine = SHORT(V(51) * 100 + V(52) + (signed char) s[41]);
+    r->group = g[G_GROUP];
+    r->att = within(V(48), 0, 1440) * 27;           // (0.1 dB, of which the EMU chips and FluidSynth take 0.4)
+    r->pan = SHORT(V(17));
+    r->loop = ~0u;
+    r->end = end - start + g[1] + g[12] * 32768;
+    if (g[G_MODES] & 1)
+    {
+        r->loop = le32(s + 28) - start + g[2] + g[45] * 32768;
+        r->end = le32(s + 32) - start + g[3] + g[50] * 32768;
+    }
+    if (r->end > end - start) r->end = end - start;
+    r->eg1.attack = SHORT(V(34));
+    r->eg1.hold = SHORT(V(35));
+    r->eg1.decay = SHORT(V(36) + 60 * V(40));       // (the keys count from 60)
+    r->eg1.key_decay = SHORT(V(40) * -128);
+    r->eg1.sustain = 1000 - within(V(37), 0, 960) * 1000 / 960;
+    r->eg1.release = SHORT(V(38));
+    r->eg2.attack = SHORT(V(26));
+    r->eg2.hold = SHORT(V(27));
+    r->eg2.decay = SHORT(V(28) + 60 * V(32));
+    r->eg2.key_decay = SHORT(V(32) * -128);
+    r->eg2.sustain = 1000 - within(V(29), 0, 1000);
+    r->eg2.release = SHORT(V(30));
+    r->eg2_pitch = SHORT(V(7));
+    r->eg2_fc = SHORT(V(11));
+    r->lfo[0].delay = SHORT(V(23));
+    r->lfo[0].freq = SHORT(V(24));
+    r->lfo[0].pitch = SHORT(V(6));
+    r->wheel_pitch = 50;
+    r->lfo[1].delay = SHORT(V(21));
+    r->lfo[1].freq = SHORT(V(22));
+    r->lfo[1].pitch = SHORT(V(5));
+    r->lfo_att = SHORT(V(13));
+    r->lfo_fc = SHORT(V(10));
+    r->fc = within(V(8), 1500, 13500);
+    if (r->fc == 13500 && r->eg2_fc >= 0 && !r->lfo_fc) r->fc = 0;
+    set->regions++;
+    pt->count++;
+}
+
+// the zones of a preset that the song's notes need.  A preset's own numbers are
+// added to its instruments'
+static void read_sf_patch(patch_t *pt)
+{
+    static const byte times[] = { 21, 23, 25, 26, 27, 28, 30, 33, 34, 35, 36, 38 };
+    static short pall[GENS], pg[GENS], iall[GENS], g[GENS];
+    unsigned int q = inst[pt->key], z, ze;
+    pt->first = set->regions;
+    pt->count = 0;
+    if (!q) q = inst[pt->key & 128];
+    z = le16(record(PHDR, q - 1) + 24);
+    ze = le16(record(PHDR, q) + 24);
+    memset(pall, 0, sizeof(pall));
+    pall[G_KEYS] = pall[G_VELS] = 0x7F00;
+    for (unsigned int i = z; i < ze; i++)
+    {
+        unsigned int y, ye;
+        memcpy(pg, pall, sizeof(pg));
+        pg[G_INST] = -1;
+        zone(PBAG, PGEN, i, pg);
+        if (pg[G_INST] < 0) { if (i == z) memcpy(pall, pg, sizeof(pg)); continue; }
+        y = le16(record(INST, pg[G_INST]) + 20);
+        ye = le16(record(INST, pg[G_INST] + 1) + 20);
+        memset(iall, 0, sizeof(iall));
+        for (unsigned int k = 0; k < sizeof(times); k++) iall[times[k]] = -12000;
+        iall[8] = 13500;
+        iall[G_KEYS] = iall[G_VELS] = 0x7F00;
+        iall[G_SCALE] = 100;
+        iall[G_ROOT] = -1;
+        for (unsigned int k = y; k < ye; k++)
         {
-            int v = (int) le32(c + 8) >> 16;
-            switch (le16(c) << 24 | le16(c + 2) << 16 | le16(c + 4))
-            {
-                case 0x0000206: r->eg1.attack = v; break;
-                case 0x0000207: r->eg1.decay = v; break;
-                case 0x0000209: r->eg1.release = v; break;
-                case 0x000020A: r->eg1.sustain = v; break;
-                case 0x000030A: r->eg2.attack = v; break;
-                case 0x000030B: r->eg2.decay = v; break;
-                case 0x000030D: r->eg2.release = v; break;
-                case 0x000030E: r->eg2.sustain = v; break;
-                case 0x2000206: r->eg1.vel_attack = v; break;
-                case 0x200030A: r->eg2.vel_attack = v; break;
-                case 0x3000207: r->eg1.key_decay = v; break;
-                case 0x300030B: r->eg2.key_decay = v; break;
-                case 0x5000003: r->eg2_pitch = v; break;
-                case 0x0000104: r->lfo_freq = v; break;
-                case 0x0000105: r->lfo_delay = v; break;
-                case 0x1000003: r->lfo_pitch = v; break;
-                case 0x1810003: r->wheel_pitch = v; break;
-                case 0x1000001: r->lfo_att = v; break;      // (1/10 dB)
-                case 0x0000004: r->pan = v; break;
-            }
+            memcpy(g, iall, sizeof(g));
+            g[G_SAMPLE] = -1;
+            zone(IBAG, IGEN, k, g);
+            if (g[G_SAMPLE] >= 0) sf_region(pt, g, pg);
+            else if (k == y) memcpy(iall, g, sizeof(g));
         }
     }
 }
@@ -228,106 +327,36 @@ static int find_wave(unsigned int id)
     return set->waves++;
 }
 
-// the regions of an instrument that the song's notes need
-static void read_patch(patch_t *pt)
+// (in line: where it landed against its loop in the cache cost 0.4 s a level)
+static inline __attribute__((always_inline)) byte mulaw(int s)
 {
-    byte *buf = arena + ARENA - SCRATCH;
-    unsigned int at = inst[pt->key], n;
-    const byte *p, *e;
-    region_t own;
-    pt->first = set->regions;
-    pt->count = 0;
-    if (!at) at = inst[pt->key & 128];
-    if (ng_read(file, at, buf, 8) != 8) return;
-    n = le32(buf + 4);
-    if (n > SCRATCH || ng_read(file, at + 8, buf, n) != (int) n) return;
-    e = buf + n;
-    read_art(&own, e, e);
-    for (p = buf + 4; p + 12 <= e; p += 8 + le32(p + 4) + (le32(p + 4) & 1))
-        if (is(p, "LIST") && is(p + 8, "lart")) read_art(&own, p + 12, p + 8 + le32(p + 4));
-    for (p = buf + 4; p + 12 <= e; p += 8 + le32(p + 4) + (le32(p + 4) & 1))
-    {
-        if (!is(p, "LIST") || !is(p + 8, "lrgn")) continue;
-        const byte *re = p + 8 + le32(p + 4);
-        for (const byte *q = p + 12; q + 12 <= re; q += 8 + le32(q + 4) + (le32(q + 4) & 1))
-        {
-            const byte *qe = q + 8 + le32(q + 4);
-            region_t *r = &set->region[set->regions];
-            boolean used = false;
-            int wave = -1;
-            if (!is(q, "LIST") || set->regions == REGIONS) continue;
-            *r = own;
-            r->lo = 1;
-            r->hi = 0;
-            r->unity = 60;
-            r->fine = 0;
-            r->att = 0;
-            r->loop = ~0u;
-            r->end = ~0u;
-            for (const byte *c = q + 12; c + 8 <= qe; c += 8 + le32(c + 4) + (le32(c + 4) & 1))
-            {
-                const byte *b = c + 8;
-                if (is(c, "rgnh")) { r->lo = le16(b); r->hi = le16(b + 2); r->again = le16(b + 8) & 1; r->group = le16(b + 10); }
-                if (is(c, "wlnk")) wave = le32(b + 8);
-                if (is(c, "wsmp"))
-                {
-                    r->unity = le16(b + 4);
-                    r->fine = (short) le16(b + 6);
-                    r->att = -((int) le32(b + 8) / 963);
-                    if (le32(b + 16))
-                    {
-                        const byte *l = b + le32(b);
-                        r->loop = le32(l + 8);
-                        r->end = r->loop + le32(l + 12);
-                    }
-                }
-                if (is(c, "LIST") && is(b, "lart")) read_art(r, b + 4, c + 8 + le32(c + 4));
-            }
-            for (int k = r->lo; k <= r->hi && k < 128; k++) if (pt->notes[k >> 5] >> (k & 31) & 1) used = true;
-            if (!used || wave < 0 || r->att > 16 * 4096 || (wave = find_wave(wave)) < 0) continue;
-            r->wave = wave;
-            set->regions++;
-            pt->count++;
-        }
-    }
-}
-
-static byte mulaw(int s)
-{
-    int sign = 0, e = 7;
+    int sign = 0, e;
     if (s < 0) { s = -s; sign = 0x80; }
     s = s > 32635 ? 32767 : s + 132;
-    while (e && !(s & 0x80 << e)) e--;
+    e = s >= 0x800 ? s >= 0x2000 ? s >= 0x4000 ? 7 : 6 : s >= 0x1000 ? 5 : 4 : s >= 0x200 ? s >= 0x400 ? 3 : 2 : s >= 0x100;
     return ~(sign | e << 4 | (s >> (e + 3) & 15));
 }
 
-static unsigned int wave_bytes(const wave_t *w) { return w->form == 0 ? w->n * 2 : w->form == 1 ? w->n : w->n >> 1; }
+static unsigned int wave_bytes(const wave_t *w) { return w->form == 0 ? w->n * 2 : w->n >> (w->form - 1); }
 
 // the recordings' places in the file, then how each fits, then the recordings
 static boolean read_waves(void)
 {
-    byte *buf = arena + ARENA - SCRATCH;
     unsigned int room = ARENA - ((sizeof(set_t) + 3) & ~3u), total = 0, where, whole = 0;
     static unsigned int data[WAVES];
     int eights = 0, halves = 0;
+    static byte most[WAVES];            // the form a short loop stays in tune to
     for (int i = 0; i < set->waves; i++)
     {
         wave_t *w = &set->wave[i];
-        unsigned int at, need = 0;
+        unsigned int need = 0;
+        const byte *s;
         w->form = 0;
         w->n = 0;
-        if (set->wave_id[i] >= pool_count || ng_read(file, pool_table + set->wave_id[i] * 4, buf, 4) != 4) continue;
-        at = pool + le32(buf);
-        if (ng_read(file, at, buf, 512) < 64 || !is(buf, "LIST")) continue;
-        for (const byte *p = buf + 12; p + 8 <= buf + 512; p += 8 + le32(p + 4) + (le32(p + 4) & 1))
-        {
-            if (is(p, "fmt "))
-            {
-                if (le16(p + 8) != 1 || le16(p + 10) != 1 || le16(p + 22) != 16) break;      // (PCM, mono, 16 bits)
-                w->rate = le32(p + 12);
-            }
-            if (is(p, "data")) { w->n = le32(p + 4) / 2; data[i] = at + (p + 8 - buf); break; }
-        }
+        s = record(SHDR, set->wave_id[i]);
+        w->rate = within(le32(s + 36), 400, 96000);
+        w->n = le32(s + 24) - le32(s + 20);
+        data[i] = smpl + le32(s + 20) * 2;
         // (nothing past a loop's end is ever heard)
         for (int j = 0; j < set->regions; j++) if (set->region[j].wave == i)
         {
@@ -337,18 +366,26 @@ static boolean read_waves(void)
             if (r->end > need) need = r->end;
         }
         w->n = need;
+        most[i] = 4;
+        for (int j = 0; j < set->regions; j++) if (set->region[j].wave == i && set->region[j].loop != ~0u)
+        {
+            unsigned int l = set->region[j].end - set->region[j].loop;
+            while (most[i] > 1 && (l & ((1 << (most[i] - 1)) - 1)) * 1000 > l) most[i]--;
+        }
         if (w->n) w->tune = (int) lrintf(4096 * log2f(w->rate / 48000.0f));
         total += (wave_bytes(w) + 3) & ~3u;
     }
     whole = total;
     while (total > room - 4096)                         // (4 KB to read through)
     {
+        // the largest to 8 bits; when all are, those that are large and have a high rate lose half of it
         int big = -1;
-        for (int i = 0; i < set->waves; i++)
+        uint64_t best = 0;
+        for (int any = 0; any < 2 && big < 0; any++) for (int i = 0; i < set->waves; i++)
         {
             const wave_t *w = &set->wave[i];
-            if (w->form < 2 && w->n && (big < 0 || w->form < set->wave[big].form ||
-                (w->form == set->wave[big].form && w->n > set->wave[big].n))) big = i;
+            uint64_t s = w->form == 0 ? (uint64_t) w->n << 32 : (uint64_t) (w->n >> (w->form - 1)) * (w->rate >> (w->form - 1));
+            if (w->form < (any ? 4 : most[i]) && s > best) { big = i; best = s; }
         }
         if (big < 0) return false;
         total -= (wave_bytes(&set->wave[big]) + 3) & ~3u;
@@ -368,26 +405,32 @@ static boolean read_waves(void)
             int n = w->n - at < 2048 ? w->n - at : 2048;
             if (ng_read(file, data[i] + at * 2, in, n * 2) != n * 2) return false;
             if (w->form == 1) for (int k = 0; k < n; k++) arena[to++] = mulaw(in[k]);
-            else for (int k = 0; k + 1 < n; k += 2) arena[to++] = mulaw((in[k ? k - 1 : 0] + 2 * in[k] + in[k + 1]) / 4);
+            else if (w->form == 2) for (int k = 0; k + 1 < n; k += 2) arena[to++] = mulaw((in[k ? k - 1 : 0] + 2 * in[k] + in[k + 1]) / 4);
+            else for (int k = 0, s = 1 << (w->form - 1); k + s <= n; k += s)
+            {
+                int sum = 0;
+                for (int j = 0; j < s; j++) sum += in[k + j];
+                arena[to++] = mulaw(sum / s);
+            }
         }
         if (w->form == 1) eights++;
-        if (w->form == 2)
+        if (w->form >= 2)
         {
             halves++;
-            w->tune -= 4096;
+            w->tune -= 4096 * (w->form - 1);
             for (int j = 0; j < set->regions; j++) if (set->region[j].wave == i)
             {
                 region_t *r = &set->region[j];
-                r->end >>= 1;
-                if (r->loop != ~0u) r->loop >>= 1;
+                r->end >>= w->form - 1;
+                if (r->loop != ~0u) r->loop >>= w->form - 1;
             }
         }
         where += (wave_bytes(w) + 3) & ~3u;
     }
     {
-        char s[80];
-        M_snprintf(s, sizeof(s), "gm: %d instruments, %d recordings, %u KB of %u (%d in 8 bits, %d halved)",
-                   set->patches, set->waves, total >> 10, whole >> 10, eights + halves, halves);
+        char s[96];
+        M_snprintf(s, sizeof(s), "gm: %d instruments, %d zones, %d recordings, %u KB of %u (%d in 8 bits, %d halved)",
+                   set->patches, set->regions, set->waves, total >> 10, whole >> 10, eights + halves, halves);
         ng_log(s);
     }
     return true;
@@ -402,16 +445,26 @@ static void voice_set(int v)        // its pitch and volumes to the synth
     voice_t *o = &voice[v];
     const region_t *r = o->r;
     const chan_t *c = &chan[o->ch];
-    int tri = 0, pitch, att, pan, depth;
+    int tri[2] = { 0, 0 }, pitch, att, pan, depth;
     unsigned int g;
-    if (!o->lfo_wait) { tri = (int) (o->lfo >> 7 & 511) - 256; tri = (tri < 0 ? -tri : tri) - 128; }
-    depth = r->lfo_pitch + r->wheel_pitch * c->wheel / 127;
-    pitch = (o->key - r->unity) * 100 + r->fine + c->bend * c->range * 100 / 8192;
-    pitch = cents(pitch) + (cents(depth) * tri >> 7) + (cents(r->eg2_pitch) * (o->b >> 8) >> 8);
+    for (int i = 0; i < 2; i++) if (!o->lfo_wait[i])
+    {
+        int t = (int) (o->lfo[i] >> 7 & 511) - 256;
+        tri[i] = (t < 0 ? -t : t) - 128;
+    }
+    depth = r->lfo[0].pitch + r->wheel_pitch * c->wheel / 127;
+    pitch = (o->key - r->unity) * r->scale + r->fine + c->bend * c->range * 100 / 8192;
+    pitch = cents(pitch) + ((cents(depth) * tri[0] + cents(r->lfo[1].pitch) * tri[1]) >> 7) + (cents(r->eg2_pitch) * (o->b >> 8) >> 8);
     g = ex2(pitch + set->wave[r->wave].tune);
     NG_WT(v, NG_WT_STEP) = g > 0x7FFFF ? 0x7FFFF : g;
+    if (r->fc)
+    {
+        int f = r->fc + (r->eg2_fc * (o->b >> 8) >> 8) + (r->lfo_fc * tri[1] >> 7);
+        f = within(f - 1500, 0, 12000) * 256 / 75;
+        NG_WT(v, NG_WT_FILTER) = filter_k[f >> 8] + ((filter_k[(f >> 8) + 1] - filter_k[f >> 8]) * (f & 255) >> 8);
+    }
     att = MASTER + r->att + sq[o->vel] + sq[c->volume] + sq[c->expression] + sq[music_volume]
-        + (o->att >> 4) - r->lfo_att * tri * 68 / 128;          // (1/10 dB is 68)
+        + (o->att >> 4) - r->lfo_att * tri[1] * 68 / 128;          // (1/10 dB is 68)
     o->level = att;
     pan = c->pan + r->pan * 127 / 1000;
     pan = pan < 0 ? 0 : pan > 127 ? 127 : pan;
@@ -452,26 +505,38 @@ static int voice_find(void)
     return best;
 }
 
+static int ticks(int tc) { return tc <= -20000 ? 0 : ex2(cents(tc)) / (65536 / TICKS); }
+
+static void region_on(const region_t *r, int ch, int key, int vel);
 static void note_on(int ch, int key, int vel)
 {
     int want = ch == 9 ? 128 + chan[ch].program : chan[ch].program, v;
     const patch_t *p = NULL;
-    const region_t *r = NULL;
-    const wave_t *w;
-    voice_t *o;
+    const region_t *r[8];
+    int n = 0;
     if (ch == 9 && !inst[want]) want = 128;
     for (int i = 0; i < set->patches; i++) if (set->patch[i].key == want) p = &set->patch[i];
     if (!p) return;
-    for (int i = 0; i < p->count; i++)
+    for (int i = 0; i < p->count && n < 8; i++)      // (a note may be several at once)
     {
         const region_t *q = &set->region[p->first + i];
-        if (key >= q->lo && key <= q->hi) { r = q; break; }
+        if (key >= q->lo && key <= q->hi && vel >= q->vlo && vel <= q->vhi && set->wave[q->wave].n) r[n++] = q;
     }
-    if (!r || !set->wave[r->wave].n) return;
-    for (v = 0; v < VOICES; v++)
-        if (voice[v].r && voice[v].ch == ch && !voice[v].quick &&
-            ((voice[v].key == key && !r->again) || (r->group && voice[v].r->group == r->group))) voice_release(v, true);
-    v = voice_find();
+    for (v = 0; n && v < VOICES; v++) if (voice[v].r && voice[v].ch == ch && !voice[v].quick)
+    {
+        boolean quick = false;
+        for (int i = 0; i < n; i++) if (r[i]->group && voice[v].r->group == r[i]->group) quick = true;
+        if (quick) voice_release(v, true);
+        else if (voice[v].key == key && voice[v].stage != 2) voice_release(v, false);
+    }
+    for (int i = 0; i < n; i++) region_on(r[i], ch, key, vel);
+}
+
+static void region_on(const region_t *r, int ch, int key, int vel)
+{
+    const wave_t *w;
+    voice_t *o;
+    int v = voice_find();
     o = &voice[v];
     w = &set->wave[r->wave];
     NG_WT(v, NG_WT_ON) = 0;
@@ -481,26 +546,32 @@ static void note_on(int ch, int key, int vel)
     o->key = key;
     o->vel = vel;
     o->began = age;
-    o->da = per_tick(65536, r->eg1.attack + r->eg1.vel_attack * vel / 128);
+    o->da = per_tick(65536, r->eg1.attack);
     o->dd = per_tick(SILENT, r->eg1.decay + r->eg1.key_decay * key / 128);
     o->dr = per_tick(SILENT, r->eg1.release);
     o->sus = (1000 - r->eg1.sustain) * (SILENT / 1000);
-    if (r->eg2_pitch)
+    o->hold = ticks(r->eg1.hold);
+    if (r->eg2_pitch || r->eg2_fc)
     {
-        o->ba = per_tick(65536, r->eg2.attack + r->eg2.vel_attack * vel / 128);
+        o->hold2 = ticks(r->eg2.hold);
+        o->ba = per_tick(65536, r->eg2.attack);
         o->bd = per_tick(65536, r->eg2.decay + r->eg2.key_decay * key / 128);
         o->br = per_tick(65536, r->eg2.release);
         o->sus2 = r->eg2.sustain * 65;
         if (o->ba >= 65536) { o->b = 65536; o->stage2 = 1; }
     }
-    o->lfo = 384 << 7;                                      // (its middle, rising)
-    o->lfo_inc = (uint64_t) 3827 * ex2(cents(r->lfo_freq)) >> 16;
-    o->lfo_wait = r->lfo_delay <= -20000 ? 0 : ex2(cents(r->lfo_delay)) / (65536 / TICKS);
+    for (int i = 0; i < 2; i++)
+    {
+        o->lfo[i] = 384 << 7;                               // (its middle, rising)
+        o->lfo_inc[i] = (uint64_t) 3827 * ex2(cents(r->lfo[i].freq)) >> 16;
+        o->lfo_wait[i] = ticks(r->lfo[i].delay);
+    }
     o->a = o->da >= 65536 ? 65536 : o->da;                  // (a short attack: at once)
     if (o->a >= 65536) o->stage = 1;
     NG_WT(v, NG_WT_BASE) = w->at | (w->form ? NG_WT_MULAW : 0);
     NG_WT(v, NG_WT_END) = r->end;
     NG_WT(v, NG_WT_LOOP) = r->loop == ~0u ? 0 : r->loop | NG_WT_LOOPED;
+    if (!r->fc) NG_WT(v, NG_WT_FILTER) = 0;
     voice_set(v);
     NG_WT(v, NG_WT_ON) = 3;
 }
@@ -530,17 +601,17 @@ static void gm_tick(void)
             switch (o->stage)
             {
                 case 0: if ((o->a += o->da) >= 65536) { o->a = 65536; o->stage = 1; } break;
-                case 1: if (o->att < o->sus && (o->att += o->dd) > o->sus) o->att = o->sus; break;
+                case 1: if (o->hold) o->hold--; else if (o->att < o->sus && (o->att += o->dd) > o->sus) o->att = o->sus; break;
                 case 2: o->att += o->dr; break;
             }
             if (o->att >= SILENT) { voice_off(v); continue; }
-            if (o->r->eg2_pitch) switch (o->stage2)
+            if (o->r->eg2_pitch || o->r->eg2_fc) switch (o->stage2)
             {
                 case 0: if ((o->b += o->ba) >= 65536) { o->b = 65536; o->stage2 = 1; } break;
-                case 1: if (o->b > o->sus2 && (o->b -= o->bd) < o->sus2) o->b = o->sus2; break;
+                case 1: if (o->hold2) o->hold2--; else if (o->b > o->sus2 && (o->b -= o->bd) < o->sus2) o->b = o->sus2; break;
                 case 2: if ((o->b -= o->br) < 0) o->b = 0; break;
             }
-            if (o->lfo_wait) o->lfo_wait--; else o->lfo += o->lfo_inc;
+            for (int i = 0; i < 2; i++) if (o->lfo_wait[i]) o->lfo_wait[i]--; else o->lfo[i] += o->lfo_inc[i];
         }
         voice_set(v);
     }
@@ -685,7 +756,8 @@ static void *GM_RegisterSong(void *data, int len)
     for (int t = 0; t < tracks; t++) track[t] = MIDI_IterateTrack(song, t);
     scan();
     set->regions = set->waves = 0;
-    for (int i = 0; i < set->patches; i++) read_patch(&set->patch[i]);
+    parts_forget();
+    for (int i = 0; i < set->patches; i++) read_sf_patch(&set->patch[i]);
     if (!read_waves()) { set->patches = 0; ng_log("gm: the instruments can't be read"); }
     return song;
 }
@@ -729,9 +801,9 @@ static boolean GM_InitMusic(void)
     if (!name) return false;
     if (!(arena = Z_TopMalloc(ARENA))) return false;
     set = (set_t *) arena;
-    if (!open_dls(name))
+    if (!open_file(name))
     {
-        ng_log("gm: not a file of instruments this can use; the AdLib instead");
+        ng_log("gm: not a SoundFont this can use; the AdLib instead");
         if (file >= 0) ng_close(file);
         Z_Free(arena);
         arena = NULL;
@@ -742,6 +814,13 @@ static boolean GM_InitMusic(void)
     for (int i = 1; i < 128; i++) sq[i] = (unsigned short) lrintf(-8192 * log2f(i / 127.0f));
     // (left for a place; right for 127 less it: as loud together anywhere)
     for (int i = 0; i < 128; i++) panned[i] = i == 127 ? 65535 : (unsigned short) lrintf(-4096 * log2f(cosf(i * 1.5707963f / 127)));
+    // two one-pole steps that are 3 dB down together at the frequency
+    for (int i = 0; i < 162; i++)
+    {
+        const float a = 0.41421356f;
+        float s = sinf(3.1415927f / 48000 * 8.1757989f * exp2f((1500 + (i > 160 ? 160 : i) * 75) / 1200.0f)), e = 2 * s * s;
+        filter_k[i] = (unsigned short) lrintf(65536 * (sqrtf(e * (2 * a + e)) - e) / a);
+    }
     all_off();
     port_irq_start();
     port_tick = gm_tick;

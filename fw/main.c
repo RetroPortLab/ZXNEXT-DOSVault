@@ -13,7 +13,7 @@
 #include "games.h"
 #include "fatfs/ff.h"
 
-#define VERSION "NEXTDoom 0.8"
+#define VERSION "NEXTDoom 0.9"
 
 // Drives: 0: and 1: are the first FAT32 or exFAT partition of SD0 (the card the
 // Next boots from) and SD1; 2: and 3: are SD0's partitions 2 and 3
@@ -38,8 +38,9 @@ static uint8_t vga_mode;         // VGA connector: 0 as the Next is set up, 1 31
 static int8_t  next_rgb = -1;    // the Next's config.ini: 1 scandoubler=0 (RGB), 0 VGA, -1 not found
 static uint8_t vol_music = 8, vol_sfx = 8;   // 0 .. 10; 8: as it comes
 static uint8_t mono, lowpass;
-static uint8_t gen_midi;         // the music: the AdLib, or General MIDI with the instruments of gm.dls
-static const char *gm_path;      // where that is, or 0
+static uint8_t gen_midi;         // the music: the AdLib, or General MIDI with the instruments of a SoundFont, a .sf2 file
+static char gm_name[48];         // the file chosen
+static char gm_path[80];         // where that is, or empty
 static uint8_t hdmi_audio = 1;
 static uint8_t mdpad = 1, joyswap;
 static const uint8_t btn_default[ACTS] = { 0, 1, 5, 3, 4, 2, 7, 6 };   // B C A Y X Z Mode Start
@@ -70,7 +71,7 @@ static void cfg_save(void)
 	f_mkdir("/doom");                     // (a card with other games only)
 	if (f_open(&fl, cfg_name(), FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) return;
 	#define ADD(...) do { int l = strlen(line); snprintf_(line + l, sizeof(scratch) - l, __VA_ARGS__); } while (0)
-	snprintf_(line, sizeof(scratch), "game=%s\ngame_data=%s\n", last_bin, last_id);
+	snprintf_(line, sizeof(scratch), "game=%s\ngame_data=%s\ninstruments=%s\n", last_bin, last_id, gm_name);
 	for (int i = 0; i < ADDONS; i++) ADD("addon%d=%s\n", i + 1, addon[i]);
 	ADD("pad_buttons=");
 	for (int i = 0; i < ACTS; i++) ADD("%d%s", act_btn[i] & 15, i < ACTS - 1 ? "," : "\n");
@@ -121,6 +122,7 @@ static __attribute__((noinline)) void cfg_load(void)
 			*v++ = 0;
 			if (!strcmp(l, "game")) strlcpy_(last_bin, v, sizeof(last_bin));
 			else if (!strcmp(l, "game_data")) strlcpy_(last_id, v, sizeof(last_id));
+			else if (!strcmp(l, "instruments")) strlcpy_(gm_name, v, sizeof(gm_name));
 			else if (!memcmp(l, "addon", 5)) { int i = l[5] - '1'; if (i >= 0 && i < ADDONS) strlcpy_(addon[i], v, PATH_LEN); }
 			else if (!strcmp(l, "pad_buttons")) {
 				for (int i = 0; i < ACTS && *v; i++) { int b = atoi_(v); act_btn[i] = b < 8 ? b : NO_BUTTON; while (*v && *v != ',') v++; if (*v) v++; }
@@ -166,12 +168,30 @@ static void game_stop(void)
 }
 
 // the instruments: beside the core, or with the WAD files
-static void gm_find(void)
+// step: 0 the file chosen, or the first there is; 1 the one after it by name
+// (round to the first); -1 the one before
+static __attribute__((noinline)) void gm_find(int step)
 {
-	static const char *const at[] = { "0:/machines/nextdoom/gm.dls", "1:/machines/nextdoom/gm.dls", "/doom/gm.dls" };
-	FILINFO fi;
-	gm_path = 0;
-	for (int i = 0; i < 3 && !gm_path; i++) if (f_stat(at[i], &fi) == FR_OK) gm_path = at[i];
+	static const char *const at[] = { "0:/machines/nextdoom", "1:/machines/nextdoom", "/doom" };
+	DIR d; FILINFO fi;
+	char was[48];
+	strlcpy_(was, gm_name, sizeof(was));
+	gm_path[0] = 0;
+	for (int round = 0; round < 2 && !gm_path[0]; round++)
+		for (int i = 0; i < 3; i++) {
+			if (f_opendir(&d, at[i]) != FR_OK) continue;
+			while (f_readdir(&d, &fi) == FR_OK && fi.fname[0]) {
+				const char *e = strrchr(fi.fname, '.');
+				if ((fi.fattrib & (AM_DIR | AM_HID | AM_SYS)) || !e || strcasecmp(e, ".sf2") || strlen(fi.fname) >= sizeof(gm_name)) continue;
+				// (the first round looks past the name, the second at them all)
+				int c = strcasecmp(fi.fname, was), b = gm_path[0] ? strcasecmp(fi.fname, gm_name) : 0;
+				if (!round && (step ? c * step <= 0 : c)) continue;
+				if (gm_path[0] && (step < 0 ? b <= 0 : b >= 0)) continue;
+				strlcpy_(gm_name, fi.fname, sizeof(gm_name));
+				snprintf_(gm_path, sizeof(gm_path), "%s/%s", at[i], gm_name);
+			}
+			f_closedir(&d);
+		}
 }
 
 static int game_start(void)
@@ -181,8 +201,8 @@ static int game_start(void)
 	status_msg[0] = 0;
 	game_stop();
 	for (int i = 0; i < ADDONS; i++) a[i] = cur >= 0 && game[cur].addons ? addon[i] : "";
-	if (gen_midi) gm_find();
-	gm_file = gen_midi ? gm_path : 0;
+	if (gen_midi) gm_find(0);
+	gm_file = gen_midi && gm_path[0] ? gm_path : 0;
 	if (cur < 0 || !game_load(cur, a, ADDONS, &why)) { strlcpy_(status_msg, why, sizeof(status_msg)); return 0; }
 	serve_start();
 	cfg_shadow |= CC_RUN;
@@ -304,7 +324,7 @@ static int page;
 // what an item is: a setting with names for its values, a number, another
 // page, or something to do
 enum { T_PICK, T_NUM, T_PAGE, T_DO };
-enum { DO_START, DO_ADDON, DO_EXIT, DO_BACK, DO_ACT, DO_BUTTONS };
+enum { DO_START, DO_ADDON, DO_EXIT, DO_BACK, DO_ACT, DO_BUTTONS, DO_GM };
 typedef struct {
 	uint8_t type, min, max, rule;       // T_PAGE, T_DO: max says which; T_DO: min is its number
 	const char *icon, *label;
@@ -374,7 +394,8 @@ static const item_t it_video[] = {
 	DO(IC_EXIT, "Back", DO_BACK, 0, 0),
 };
 static const item_t it_sound[] = {
-	PICK(IC_AUDIO, "Music", gen_midi, n_music, 1),
+	PICK(IC_AUDIO, "Music", gen_midi, n_music, 0),
+	DO(IC_FILE, "Instruments", DO_GM, 0, 1),
 	NUM(IC_AUDIO, "Music volume", vol_music, 0, 10, 0),
 	NUM(IC_AUDIO, "Effects volume", vol_sfx, 0, 10, 0),
 	PICK(IC_AUDIO, "Sound", mono, n_mono, 0),
@@ -392,6 +413,7 @@ static int item_off(const item_t *i)
 {
 	int rgb = vga_rgb();
 	if (i->type == T_DO && i->max == DO_ADDON) return cur < 0 || !game[cur].addons;
+	if (i->type == T_DO && i->max == DO_GM) return !gen_midi;
 	if (i->type == T_DO && i->max == DO_ACT) return !mdpad && act_btn[i->min] != NO_BUTTON && act_btn[i->min] > 1;
 	if (i->v == &hdmi720) return rgb;
 	if (i->v == &scanlines) return rgb || !hdmi720;
@@ -417,6 +439,7 @@ static const char *item_value(const item_t *i, int sel)
 	if (i->type == T_PAGE) return i->max != PG_GAMES ? 0 : cur >= 0 ? scrolled(game[cur].title, sel ? 22 : 99) : games_n ? "choose one" : "none found";
 	if (i->type == T_DO) {
 		if (i->max == DO_ADDON) { const char *a = addon[i->min]; return item_off(i) ? "" : a[0] ? scrolled(basename_(a), sel ? 18 : 99) : "none"; }
+		if (i->max == DO_GM) return !gen_midi ? "" : gm_path[0] ? scrolled(gm_name, sel ? 18 : 99) : "none found";
 		if (i->max == DO_ACT) return sel && learning ? "press a button" : act_btn[i->min] < 8 ? btn_names[act_btn[i->min]] : "none";
 		return 0;
 	}
@@ -552,6 +575,13 @@ static void start_from_menu(void)
 	if (game_start()) menu_close(); else { go_page(PG_MAIN, 0); draw_menu(); }
 }
 
+static void gm_changed(int step)
+{
+	if (gen_midi) gm_find(step);
+	if (gen_midi && !gm_path[0]) strlcpy_(status_msg, "Needs a .sf2 file: see README", sizeof(status_msg));
+	else if (running) strlcpy_(status_msg, "From the game's next start", sizeof(status_msg));
+}
+
 static void item_key(int k)
 {
 	const item_t *i = &pages[page].it[menu_sel];
@@ -572,11 +602,7 @@ static void item_key(int k)
 			if (i->v == &screen_size && x < 3) x = 0;
 			*i->v = x;
 			apply(); cfg_save();
-			if (i->v == &gen_midi) {
-				if (gen_midi) gm_find();
-				if (gen_midi && !gm_path) strlcpy_(status_msg, "Needs gm.dls: see the README", sizeof(status_msg));
-				else if (running) strlcpy_(status_msg, "From the game's next start", sizeof(status_msg));
-			}
+			if (i->v == &gen_midi) gm_changed(0);
 		}
 		else if (i->type == T_PAGE) {
 			if (k == MK_LEFT) break;
@@ -586,7 +612,7 @@ static void item_key(int k)
 				cur = game_find(last_bin, last_id);
 				go_page(PG_GAMES, cur > 0 ? cur : 0);
 			}
-			else go_page(i->max, 0);
+			else { if (i->max == PG_SOUND && gen_midi) gm_find(0); go_page(i->max, 0); }
 		}
 		else switch (i->max) {
 		case DO_START: if (enter) { start_from_menu(); return; } break;
@@ -596,6 +622,7 @@ static void item_key(int k)
 			break;
 		case DO_EXIT:  if (enter && running) { menu_close(); return; } break;
 		case DO_BACK:  if (enter) go_back(); break;
+		case DO_GM:    gm_changed(k == MK_LEFT ? -1 : 1); cfg_save(); break;
 		case DO_BUTTONS: if (enter) { memcpy(act_btn, btn_default, ACTS); apply(); cfg_save(); } break;
 		case DO_ACT:
 			if (enter) { learning = 1; input_pad_learn(1); }

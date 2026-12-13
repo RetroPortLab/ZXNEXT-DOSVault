@@ -3,6 +3,25 @@
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## SoundFonts (v0.9)
+
+Tyke asked to do away with gm.dls (13 Dec 2026): SoundFonts only, the DLS reader is gone.
+Tyke supplied TimGM6mb.sf2 (Tim Brechbill; Debian lists it as GPL-2, though a KDE bug report
+calls that uncertain). It is not in the repository or the zip.
+- `next/wavetable.v`: each voice has a low-pass filter, two one-pole steps (register 6). Nearly
+  every zone of that file uses one. All 32 voices with it: at most 792 of a sample's 1,000
+  clocks in simulation; the same as the Python model to the last bit.
+- `i_gmmusic.c`: presets, layers (up to 8 zones a note), velocity ranges, both envelopes with
+  their holds, both LFOs, the filter with its envelope. Attenuation counts 0.4, as on the EMU
+  chips and in FluidSynth. Not done: resonance, envelope delays, reverb and chorus,
+  modulators, 24-bit samples, sample start offsets, fixed keys.
+- Its recordings are larger than gm.dls's: Freedoom 2's songs need 136 to 1,080 KB as stored.
+  They are made to fit 256 KB: first 8 bits, then 1/2, 1/4 or 1/8 of the rate, the large ones
+  of a high rate first, and short loops only as far as they stay in tune.
+- Menu: Sound, Instruments goes through the .sf2 files in \machines\nextdoom (either
+  card) and \doom; settings file: instruments=.
+- Tested in sim/ngemu: Freedoom 2's 32 levels (MAP12 and MAP28 play the AdLib, as in v0.8).
+
 ## General MIDI (v0.8)
 
 - `next/wavetable.v`: 32 voices at 48 kHz, 16-bit or mu-law recordings in the SRAM, a 4-tap
@@ -23,7 +42,7 @@ skeleton. Where the two differ, "As built" is right.
   filter's file): all 32 levels of Freedoom 2, the four games. The synth against a model of it
   in Python: the same to the last bit; in sim/tb_game.v the real CPU drives it.
 - 3 to 5% fewer pictures a second than with the AdLib: less memory for the graphics.
-- Not done: reverb, chorus, SF2 files, bank select (GS variations).
+- Not done: reverb, chorus, bank select (GS variations).
 
 Found on the way: in v0.7, Doom ran out of memory when a very large level (Freedoom 2's MAP28)
 followed another, as the new song and a border picture lay in the middle of the zone. Now the

@@ -4,11 +4,13 @@ rem NEXTDoom (KS3): builds the core in a fresh Vivado, then copies the
 rem bitstream to any Next SD card it finds (TBBLUE.FW or \machines), into
 rem \machines\nextdoom (made if missing, with its core.cfg, core.nxi and the
 rem game programs), and makes \doom, \heretic, \hexen and \strife for the WAD files.
-rem This file is named for the version (build_all_0.8.bat now) and is renamed
+rem A SoundFont in sdcard\machines\nextdoom (.sf2, the instruments for General MIDI
+rem music) goes to the SD card too, but not into the release.
+rem This file is named for the version (build_all_0.9.bat now) and is renamed
 rem with every one.
 rem It also makes a release named after the version in fw\main.c:
-rem release\ZXNEXT-Doom v0.8\ (the files as they go on the SD card) and
-rem release\ZXNEXT-Doom v0.8.zip.
+rem release\ZXNEXT-Doom v0.9\ (the files as they go on the SD card) and
+rem release\ZXNEXT-Doom v0.9.zip.
 rem Vivado's output goes to vivado\build\vivado.log too.
 rem If the build fails, vivado\build\utilization_synth_hier.rpt says how
 rem big each part came out (it is written before placing).
@@ -28,11 +30,11 @@ if not defined VIV (
 )
 echo Vivado: !VIV!
 
-rem ---- the release name: VERSION in fw\main.c ("NEXTDoom 0.8" -> ZXNEXT-Doom v0.8)
+rem ---- the release name: VERSION in fw\main.c ("NEXTDoom 0.9" -> ZXNEXT-Doom v0.9)
 set REL=
 for /f tokens^=2^ delims^=^" %%V in ('findstr /c:"#define VERSION " "..\fw\main.c"') do set "REL=%%V"
 if not defined REL set "REL=NEXTDoom 0.0"
-rem ("NEXTDoom 0.8" -> ZXNEXT-Doom v0.8: every release zip is ZXNEXT-<Machine> v<version>.zip)
+rem ("NEXTDoom 0.9" -> ZXNEXT-Doom v0.9: every release zip is ZXNEXT-<Machine> v<version>.zip)
 for /f "tokens=2" %%A in ("!REL!") do set "VER=%%A"
 set "REL=ZXNEXT-Doom v!VER!"
 echo Release: !REL!
@@ -85,6 +87,7 @@ for %%L in (D E F G H I J K L M N O P Q R S T U V W X Y Z) do (
 		if not exist "%%L:\machines\nextdoom\games\" mkdir "%%L:\machines\nextdoom\games"
 		copy /y "..\game\bin\*.bin" "%%L:\machines\nextdoom\games\" >nul && echo   machines\nextdoom\games
 		if exist "..\sdcard\machines\nextdoom\core.nxi" if not exist "%%L:\machines\nextdoom\core.nxi" copy /y "..\sdcard\machines\nextdoom\core.nxi" "%%L:\machines\nextdoom\" >nul
+		for %%S in ("..\sdcard\machines\nextdoom\*.sf2") do if not exist "%%L:\machines\nextdoom\%%~nxS" copy /y "%%S" "%%L:\machines\nextdoom\" >nul && echo   machines\nextdoom\%%~nxS
 		if not exist "%%L:\doom\" mkdir "%%L:\doom"
 		if not exist "%%L:\heretic\" mkdir "%%L:\heretic"
 		if not exist "%%L:\hexen\" mkdir "%%L:\hexen"

@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 
 #define MEM (4u << 20)
 static uint8_t ram[MEM + 8], fb[65536];
@@ -42,7 +43,7 @@ static uint64_t underruns;
 
 // ------------------------------------------------------------ the synth (next/wavetable.v), into gm.raw
 static uint32_t wt_r[32][8]; static double wt_c[4][256]; static FILE *fwt; static uint64_t wt_clk; static int wt_most, wt_clip, wt_peak;
-static struct { int h[4], on, act, ended; uint32_t fr, idx, l, r; } wt_v[32];
+static struct { int h[4], on, act, ended, y1, y2; uint32_t fr, idx, l, r; } wt_v[32];
 static void wt_init(void)
 {
 	static int rom[1024]; char p[400]; const char *e = getenv("NG_WTHEX"); FILE *f = fopen(e ? e : "wavetable.hex", "r");
@@ -73,6 +74,11 @@ static void wt_run(void)
 			wt_v[v].fr &= 0xFFFF;
 			double x = 0; for (int k = 0; k < 4; k++) x += wt_c[k][wt_v[v].fr >> 8] * wt_v[v].h[k];
 			x /= 131072; x = x > 32767 ? 32767 : x < -32768 ? -32768 : x;
+			if (r[6] & 0xFFFF) {
+				wt_v[v].y1 += (int64_t)((int)floor(x + .5) * 64 - wt_v[v].y1) * (r[6] & 0xFFFF) >> 16;
+				wt_v[v].y2 += (int64_t)(wt_v[v].y1 - wt_v[v].y2) * (r[6] & 0xFFFF) >> 16;
+				x = wt_v[v].y2 >> 6;
+			}
 			L += (int)(x * (wt_v[v].l >> 6) / 65536); R += (int)(x * (wt_v[v].r >> 6) / 65536);
 			wt_v[v].l += (int)((r[4] >> 16) << 6) - (int)wt_v[v].l >> 6; wt_v[v].r += (int)((r[4] & 0xFFFF) << 6) - (int)wt_v[v].r >> 6;
 			if (wt_v[v].ended && !(wt_v[v].h[0] | wt_v[v].h[1] | wt_v[v].h[2] | wt_v[v].h[3])) wt_v[v].act = 0;
