@@ -6,6 +6,13 @@ card, with the core's settings and log beside them: `VAULT` in fw/games.h.)
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## Vsync and brightness (v0.17)
+
+- `ng_show` always waits for the vertical blank when NG_SET_VSYNC is set; without it the games wait
+  only while they keep up. Simulated: 0 to 5 pictures a second fewer, in the busiest scenes.
+- Brightness -4 .. 4 (NG_SET_BRIGHT): towards the square root or the square of each colour. The
+  settings file has it as `light`, 0 .. 8; `brightness` was the old one.
+
 ## The sound (v0.16)
 
 - `next/fx.v`: a small microprogrammed DSP, one multiplier; its program is `next/fx.hex`, made by

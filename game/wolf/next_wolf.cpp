@@ -106,7 +106,7 @@ void next_settings(void)
     if (!ready || !changed) return;
     before = now;
     if (changed & NG_SET_RUN) always_run = (now & NG_SET_RUN) != 0;
-    if (changed & 7) VL_SetPalette(curpal, false);      // (the brightness)
+    if (changed & 0x47) VL_SetPalette(curpal, false);      // (the brightness)
     if ((changed & 0xF00) && NG_SET_SIZE(now)) set_size(NG_SET_SIZE(now));
 }
 

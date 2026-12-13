@@ -1,8 +1,12 @@
-# ZXNEXT-DOSVAULT v0.16
+# ZXNEXT-DOSVAULT v0.17
 
 A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny, Duke Nukem 3D and Theme Park.
 
 ## What's new
+
+**v0.17: a darker picture, and vsync**
+- **Brightness goes both ways:** from -4 (darker) to +4 (brighter), with 0 as the game draws it. If you had changed it before, please set it again.
+- **Vsync**, in the Picture menu, for every game: no more tearing when the view moves. It can slow busy scenes a little, so it is off until you turn it on.
 
 **v0.16: a fuller, cleaner sound**
 - **AdLib music in stereo:** two AdLib chips play together, very slightly out of tune with each other, for a wide, full sound.
@@ -119,7 +123,7 @@ A photo of the screen is the best way to report what you see.
 - **Start the game**
 - **Game options:** always run, screen size and detail.
 - **Controls:** Mega Drive pads on or off, which port is player 1, and **Buttons**, the pad's buttons for the chosen game. Mouse on or off, and its speed.
-- **Picture:** HDMI at 720p or 480p, 4:3 or square pixels, scanlines, brightness, the VGA connector (as the Next is set up, 31 kHz, or 15 kHz RGB), and the frame rate.
+- **Picture:** HDMI at 720p or 480p, 4:3 or square pixels, scanlines, brightness from -4 to +4, vsync (stops the picture tearing, and can slow busy scenes a little), the VGA connector (as the Next is set up, 31 kHz, or 15 kHz RGB), and the frame rate.
 - **Sound:** the music as AdLib or General MIDI, and its instruments, music and effects volume, then the sound's colour. **AdLib** is wide stereo, or as it was on one chip. **Reverb** and **Chorus** are off, light, medium or strong: set both to off for the dry sound of the old cards. **Bass** and **Treble** go from -8 to +8 dB. Below them are a low-pass filter for a softer sound, stereo or mono, and HDMI sound on or off.
 - **At start:** the last game, or this menu.
 

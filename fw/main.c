@@ -13,7 +13,7 @@
 #include "games.h"
 #include "fatfs/ff.h"
 
-#define VERSION "NEXTDOSVAULT 0.16"
+#define VERSION "NEXTDOSVAULT 0.17"
 
 // Drives: 0: and 1: are the first FAT32 or exFAT partition of SD0 (the card the
 // Next boots from) and SD1; 2: and 3: are SD0's partitions 2 and 3
@@ -32,7 +32,8 @@ static int  cur = -1;                     // ... its place in the list
 static uint8_t hdmi720 = 1;      // a new install starts at 720p
 static uint8_t aspect43 = 1;     // 4:3, as a PC's monitor showed it, or square pixels
 static uint8_t scanlines;
-static uint8_t bright;
+static uint8_t bright = 4;       // 0 .. 8: -4 .. 4
+static uint8_t vsync;
 static uint8_t show_fps;
 static uint8_t vga_mode;         // VGA connector: 0 as the Next is set up, 1 31 kHz, 2 15 kHz RGB
 static int8_t  next_rgb = -1;    // the Next's config.ini: 1 scandoubler=0 (RGB), 0 VGA, -1 not found
@@ -58,12 +59,12 @@ static int atoi_(const char *v) { int n = 0; while (*v >= '0' && *v <= '9') n = 
 
 typedef struct { const char *key; uint8_t *v; uint8_t max, first; } cfg_t;
 static const cfg_t cfg_num[] = {       // (the first ones are a game's own)
-	{ "brightness", &bright, 4, 0 }, { "music_volume", &vol_music, 10, 8 }, { "effects_volume", &vol_sfx, 10, 8 }, { "general_midi", &gen_midi, 1, 0 },
+	{ "light", &bright, 8, 4 }, { "music_volume", &vol_music, 10, 8 }, { "effects_volume", &vol_sfx, 10, 8 }, { "general_midi", &gen_midi, 1, 0 },
 	{ "mouse", &mouse, 1, 1 }, { "mouse_speed", &mouse_speed, 9, 5 }, { "always_run", &always_run, 1, 1 }, { "low_detail", &low_detail, 1, 0 },
 	{ "screen_size", &screen_size, 11, 0 },
 #define CFG_OWN 9
 	{ "hdmi_720p", &hdmi720, 1, 1 }, { "aspect43", &aspect43, 1, 1 }, { "scanlines", &scanlines, 3, 0 },
-	{ "show_fps", &show_fps, 1, 0 }, { "vga", &vga_mode, 2, 0 }, { "mono", &mono, 1, 0 }, { "lowpass", &lowpass, 2, 0 },
+	{ "show_fps", &show_fps, 1, 0 }, { "vsync", &vsync, 1, 0 }, { "vga", &vga_mode, 2, 0 }, { "mono", &mono, 1, 0 }, { "lowpass", &lowpass, 2, 0 },
 	{ "adlib_stereo", &opl_wide, 1, 1 }, { "reverb", &reverb, 3, 2 }, { "chorus", &chorus, 3, 1 }, { "bass", &bass, 8, 5 }, { "treble", &treble, 8, 4 },
 	 { "hdmi_audio", &hdmi_audio, 1, 1 },
 	{ "megadrive_pads", &mdpad, 1, 1 }, { "swap_ports", &joyswap, 1, 0 }, { "autoload", &autoload, 1, 1 },
@@ -187,7 +188,7 @@ static void apply(void)
 	CORE_CFG  = c;
 	CORE_CFG2 = vol[vol_music] | ((uint32_t)vol[vol_sfx] << 8) | ((uint32_t)(opl_wide && !mono) << 16) | ((uint32_t)reverb << 17)
 		| ((uint32_t)chorus << 19) | ((uint32_t)bass << 21) | ((uint32_t)treble << 25);
-	GAME_SET  = bright | (show_fps ? 0x08 : 0) | (always_run ? 0x10 : 0) | (low_detail ? 0x20 : 0) | ((uint32_t)screen_size << 8);
+	GAME_SET  = (bright < 4 ? 0x44u - bright : bright - 4u) | (vsync ? 0x80 : 0) | (show_fps ? 0x08 : 0) | (always_run ? 0x10 : 0) | (low_detail ? 0x20 : 0) | ((uint32_t)screen_size << 8);
 	input_pad_setup(joyswap);
 	input_mouse_setup(mouse, mouse_speed);
 }
@@ -417,7 +418,8 @@ static const item_t it_video[] = {
 	PICK(IC_VIDEO, "HDMI video", hdmi720, n_hdmi, 0),
 	PICK(IC_VIDEO, "Shape", aspect43, n_shape, 0),
 	PICK(IC_VIDEO, "Scanlines", scanlines, n_scan, 0),
-	NUM(IC_VIDEO, "Brightness", bright, 0, 4, 0),
+	NUM(IC_VIDEO, "Brightness", bright, 0, 8, 0),
+	PICK(IC_VIDEO, "Vsync", vsync, n_onoff, 0),
 	PICK(IC_VIDEO, "VGA", vga_mode, n_vga, 1),
 	PICK(IC_TRACK, "Show frame rate", show_fps, n_onoff, 1),
 	DO(IC_EXIT, "Back", DO_BACK, 0, 0),
@@ -483,7 +485,9 @@ static const char *item_value(const item_t *i, int sel)
 	if (i->v == &scanlines && item_off(i)) return "(720p only)";
 	if (i->v == &screen_size && screen_size < 3) return "set in the game";
 	if (i->type == T_PICK) return i->names[*i->v];
-	snprintf_(v, sizeof(v), "%d", *i->v);
+	if (i->v == &bright && bright < 4) snprintf_(v, sizeof(v), "-%d", 4 - bright);
+	else if (i->v == &bright) snprintf_(v, sizeof(v), bright > 4 ? "+%d" : "%d", bright - 4);
+	else snprintf_(v, sizeof(v), "%d", *i->v);
 	return v;
 }
 

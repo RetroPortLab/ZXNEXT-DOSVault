@@ -44,7 +44,7 @@ enum { NG_WT_BASE, NG_WT_STEP, NG_WT_END, NG_WT_LOOP, NG_WT_VOL, NG_WT_ON, NG_WT
 
 // ------------------------------------------------------------ picture
 // a finished picture of 320 x 200 colour numbers (4-byte aligned) to the
-// screen; waits for the vertical blank first if wait is set.  Draws the
+// screen; waits for the vertical blank first if wait, or the menu's Vsync, is set.  Draws the
 // frame rate in a corner when the menu asks for it.
 void ng_show(const void *pixels, int wait);
 // 256 colours, 3 bytes each, 8 bits a gun; the menu's brightness is applied
@@ -76,7 +76,8 @@ typedef struct {
 int ng_event_get(ng_event *e);     // 0: none waits
 
 // ------------------------------------------------------------ the menu's settings
-#define NG_SET_BRIGHT(s)  ((s) & 7)            // 0 .. 4
+#define NG_SET_BRIGHT(s)  ((s) & 0x40 ? -(int)((s) & 7) : (int)((s) & 7))      // -4 .. 4
+#define NG_SET_VSYNC      0x80                 // ng_show always waits for the vertical blank
 #define NG_SET_FPS        0x08
 #define NG_SET_RUN        0x10                 // always run
 #define NG_SET_LOWDETAIL  0x20

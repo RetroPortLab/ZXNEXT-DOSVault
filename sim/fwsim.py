@@ -194,7 +194,7 @@ if __name__ == '__main__':
 
     hw.ms(700)
     hw.show('1 main'); t = hw.text()
-    check(hw.osd_on and 'NEXTDOSVAULT 0.16' in t[0] and 'choose one' in t[1], 'the menu opens on a new card')
+    check(hw.osd_on and 'NEXTDOSVAULT 0.17' in t[0] and 'choose one' in t[1], 'the menu opens on a new card')
     check(hw.reg[0x1B] & 0x4000 and hw.reg[0x1B] & 8, 'a new install starts at 720p, 4:3')
     hw.key(ENTER); hw.ms(200); hw.show('2 games'); t = hw.text()
     check('Doom (shareware)' in t[1] and 'Doom II' in t[2] and 'Too new' in t[3] and 'Hardware test' in t[4], 'the games found, in order')
@@ -240,12 +240,19 @@ if __name__ == '__main__':
             hw.key(DOWN, DOWN, ENTER); hw.ms(60); hw.show('8a buttons'); hw.key(ENTER); hw.ms(30); hw.pad(1 << 5); hw.ms(60); hw.show('8b button learnt')
             check('C' == hw.text()[1].split()[-1] and 'B' == hw.text()[2].split()[-1], 'Fire takes C, and Use the B it had')
             hw.key(ESC); hw.ms(40)
+        if name == '9 picture':
+            check(hw.reg[0x21] & 0xC7 == 0 and hw.text()[4].split()[-1] == '0', 'a new install: brightness 0, no vsync')
+            hw.key(DOWN, DOWN, DOWN); hw.key(LEFT, LEFT); hw.ms(40); hw.key(DOWN, ENTER); hw.ms(60); t = hw.text(); hw.show('9b darker, vsync')
+            check(t[4].split()[-1] == '-2' and 'on' in t[5] and hw.reg[0x21] & 0xC7 == 0xC2, 'brightness -2 and vsync reach the game: %x' % hw.reg[0x21])
+            hw.key(UP); hw.key(RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT); hw.ms(60)
+            check('+4' in hw.text()[4] and hw.reg[0x21] & 0xC7 == 0x84, 'brightness stops at +4')
         if name == '10 sound':
             hw.key(ENTER); hw.ms(60); t = hw.text(); hw.show('10b no instruments')
             check('General MIDI' in t[1] and '.sf2' in t[15], 'General MIDI without its file says what it needs')
         hw.key(ESC); hw.ms(40)
     cfg = (card.read('/nextdosvault/nextdosvault.cfg') or b'').decode(); print(cfg)
     own = (card.read('/nextdosvault/doom/doom2.cfg') or b'').decode(); print(own)
+    check('light=8\n' in own and 'vsync=1\n' in cfg, 'brightness is the game\'s own, vsync is shared')
     check('game_data=doom2.wad' in cfg and 'addon' not in cfg and 'addon1=/nextdosvault/doom/mods/' in own and 'button Fire=C\nbutton Use, open=B\n' in own, 'the two settings files')
     hw.key(ESC); hw.ms(40); check(not hw.osd_on and hw.reg[0x1C] & 3 == 1, 'Esc goes back to the game')
     # the game ends itself

@@ -64,13 +64,14 @@ const char *ng_arg(const char *key, int n)
 
 // ------------------------------------------------------------ picture
 static uint8_t pal_rgb[768];
-static int pal_bright = -1;
+static int pal_bright = 99;             // (none sent yet)
 
-// the menu's brightness, 0 .. 4: the colour's curve bent upwards, by thirds
-// towards its square root
+// the menu's brightness, -4 .. 4: the colour's curve bent upwards, by quarters
+// towards its square root, or downwards, towards its square
 static int bright(int c, int b)
 {
 	if (!b) return c;
+	if (b < 0) return c + (c - c * c / 255) * b / 4;
 	int r = 0;                            // sqrt(c * 255)
 	for (int bit = 128; bit; bit >>= 1) if ((r + bit) * (r + bit) <= c * 255) r += bit;
 	return c + (r - c) * b / 4;
@@ -105,9 +106,9 @@ void ng_show(const void *pixels, int wait)
 {
 	static uint32_t t0, count, fps;
 	uint32_t s = NG_SETTINGS;
-	if (pal_bright >= 0 && pal_bright != (int)NG_SET_BRIGHT(s)) pal_send();
 	// the copy (2 ms) stays ahead of the beam when it begins in the blank
-	if (wait) while (!(NG_VBLANK & 1)) ;
+	if (wait || (s & NG_SET_VSYNC)) { uint32_t t = NG_US; while (!(NG_VBLANK & 1) && NG_US - t < 25000) ; }
+	if (pal_bright != 99 && pal_bright != NG_SET_BRIGHT(s)) pal_send();
 	const uint32_t *p = pixels;
 	volatile uint32_t *q = (volatile uint32_t *)NG_FRAME;
 	for (int i = 0; i < NG_W * NG_H / 4; i += 8, p += 8, q += 8) {
