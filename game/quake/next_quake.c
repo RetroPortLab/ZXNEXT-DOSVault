@@ -10,7 +10,7 @@
 
 // ============================================================ memory
 unsigned next_hunk_bytes;
-int next_span;                            // the core has the span engine
+int next_span;                            // the core has the span engine (2: with its depth mode)
 cvar_t next_span_on = {"span", "1"};      // and the console lets it draw
 int next_paged;                           // the hunk is in the Pi's memory
 
@@ -188,7 +188,7 @@ void VID_Init(unsigned char *palette)
 	vid.rowbytes = vid.conrowbytes = NG_W;
 	d_pzbuffer = zbuffer;
 	D_InitCaches(surfcache, sizeof(surfcache));
-	next_span = ng_span_there() && !ng_arg("nospan", 0);   // the core's span engine (0.26) draws the walls' and floors' pixels
+	next_span = ng_span_there() && !ng_arg("nospan", 0) ? ((NG_SP(0) & NG_SP_HAS_DEPTH) ? 2 : 1) : 0;   // the core's span engine (0.26) draws the walls' and floors' pixels
 	Cvar_RegisterVariable(&next_span_on);   // console: span 0 / span 1
 	Con_Printf(next_span ? "Span engine: on (span 0 turns it off)\n" : "Span engine: none (core 0.26 or later)\n");
 	VID_SetPalette(palette);

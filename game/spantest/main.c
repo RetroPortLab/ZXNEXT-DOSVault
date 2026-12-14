@@ -86,6 +86,29 @@ int main(int argc, char **argv)
 		bad += b;
 	}
 
+	// 2b: the depth mode (0.29): 16-bit pixels, s >> 16
+	if (NG_SP(0) & NG_SP_HAS_DEPTH) {
+		uint16_t *za = (uint16_t *)pa, *zb = (uint16_t *)pb;
+		volatile uint32_t warm = sum(pa, sizeof(pa)); (void)warm;
+		uint32_t keep = seed;
+		for (int k = 0; k < 60; k++) {
+			int n = 1 + rnd() % 60, at = rnd() % (sizeof(pa) / 2 - n);
+			int32_t z0 = rnd(), st = (int32_t)rnd() >> 8;
+			NG_SP_DEST = (uint32_t)(za + at); NG_SP_S = z0; NG_SP_SSTEP = st; NG_SP_COUNT = n | NG_SP_DEPTH;
+		}
+		seed = keep;
+		for (int k = 0; k < 60; k++) {
+			int n = 1 + rnd() % 60, at = rnd() % (sizeof(pa) / 2 - n);
+			int32_t z0 = rnd(), st = (int32_t)rnd() >> 8;
+			for (int i = 0; i < n; i++) { zb[at + i] = (uint32_t)z0 >> 16; z0 += st; }
+		}
+		ng_span_finish();
+		int b = 0; for (int i = 0; i < (int)sizeof(pa); i++) b += pa[i] != pb[i];
+		printf("depth runs: %d bytes differ\n", b); fflush(stdout);
+		bad += b;
+	}
+	else { printf("no depth mode\n"); fflush(stdout); }
+
 	// 3: time: 20 lines of 320
 	{
 		uint32_t t0 = NG_US;

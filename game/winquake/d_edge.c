@@ -306,7 +306,15 @@ void D_DrawSurfaces (void)
 
 				(*d_drawspans) (s->spans);
 
+#ifdef NEXT
+				{
+					extern int next_zdone;
+					if (!next_zdone)	// (else the span engine has written them with the pixels)
+						D_DrawZSpans (s->spans);
+				}
+#else
 				D_DrawZSpans (s->spans);
+#endif
 
 				if (s->insubmodel)
 				{

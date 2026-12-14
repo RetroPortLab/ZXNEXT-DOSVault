@@ -503,6 +503,22 @@ void FloorDivMod (float numer, float denom, int *quotient,
 	int		q, r;
 	double	x;
 
+#ifdef NEXT
+	// (whole numbers only, as the check below says): the same in integers,
+	// as doubles are done in software here
+	{
+		int n = (int)numer, d = (int)denom;
+		if (d <= 0)
+			Sys_Error ("FloorDivMod: bad denominator %d\n", d);
+		q = n / d;
+		r = n % d;
+		if (r < 0) { q--; r += d; }
+		*quotient = q;
+		*rem = r;
+		return;
+	}
+#endif
+
 #ifndef PARANOID
 	if (denom <= 0.0)
 		Sys_Error ("FloorDivMod: bad denominator %d\n", denom);

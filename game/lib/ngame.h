@@ -80,6 +80,8 @@ static inline void ng_pager_off(void) { NG_PG(1) = 0; }
 #define NG_SP_TSTEP   NG_SP(6)
 #define NG_SP_COUNT   NG_SP(7)
 #define NG_SP_BUSY    0x100
+#define NG_SP_DEPTH   0x10000      // in COUNT (core 0.29): 16-bit pixels, s >> 16, no texture
+#define NG_SP_HAS_DEPTH 0x200      // in the status: the depth mode is there
 static inline int  ng_span_there(void) { return (NG_SP(0) >> 16) == 0x5350; }
 static inline void ng_span_wait(void) { while (NG_SP(0) & NG_SP_BUSY) ; }
 static inline void ng_span_finish(void) { ng_span_wait(); __asm__ volatile(".word 0x500F" ::: "memory"); }

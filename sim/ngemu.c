@@ -297,7 +297,7 @@ static int dhit(uint32_t a)
 	return 0;
 }
 static uint64_t imiss, dmiss, stores, loads;
-#define LINE_COST 38       // (measured: game/simtest on sim/tb_game.v)
+#define LINE_COST 41       // (measured: game/simtest, game/membench on sim/tb_game.v)
 
 // ------------------------------------------------------------ the WiFi module
 static uint8_t er[2048], eo[65536], es[2048]; static unsigned er_w, er_r, eo_w, eo_r, es_w, es_r;    // to the game; the module's words; from the game
@@ -419,12 +419,21 @@ static uint32_t frame_log[200000];
 static uint32_t sp_r[8];
 static uint64_t sp_done[16], sp_end; static unsigned sp_n;
 static uint64_t sp_runs, sp_pix, sp_full, sp_polls;
-static void sp_count(uint32_t n)
+#define SP_ZPIX 3
+static void sp_count(uint32_t v)
 {
-	n &= 511; if (!n) return;
+	uint32_t n = v & 511; if (!n) return;
 	if (sp_done[sp_n & 15] > clk) { sp_full += sp_done[sp_n & 15] - clk; clk = sp_done[sp_n & 15]; }     // the queue is full
 	uint32_t d = sp_r[0] & 0x3FFFFF, tx = sp_r[1] & 0x3FFFFF, w = sp_r[2] & 0xFFF;
 	int32_t s = sp_r[3], t = sp_r[4];
+	if (v & 0x10000) {         // the depth mode (0.29)
+		for (uint32_t i = 0; i < n; i++) { uint16_t z = (uint32_t)s >> 16; memcpy(ram + ((d + 2 * i) & (MEM - 2)), &z, 2); s += sp_r[5]; }
+		sp_end = (sp_end > clk ? sp_end : clk) + SP_RUN + SP_ZPIX * n;
+		sp_done[sp_n++ & 15] = sp_end;
+		sp_r[0] = (d + 2 * n) & 0x3FFFFF;
+		sp_runs++; sp_pix += n;
+		return;
+	}
 	for (uint32_t i = 0; i < n; i++) {
 		ram[(d + i) & (MEM - 1)] = ram[(tx + ((uint32_t)s >> 16) + ((uint32_t)t >> 16 & 0xFFF) * w) & (MEM - 1)];
 		s += sp_r[5]; t += sp_r[6];
@@ -435,14 +444,16 @@ static void sp_count(uint32_t n)
 	sp_runs++; sp_pix += n;
 }
 
+static uint64_t io_busy;
 static uint32_t io_rd(uint32_t a)
 {
+	if (io_busy > clk) clk = io_busy;
 	clk += 4;
 	if ((a >> 28) == 0xA) { uint32_t v; memcpy(&v, fb + (a & 0xFFFC), 4); return v; }
 	if ((a >> 28) == 0xF) {
 		unsigned q = 0; for (int i = 0; i < 16; i++) q += sp_done[i] > clk;
 		if (sp_end > clk) sp_polls++;
-		return 0x53500000u | (sp_end > clk) << 8 | (16 - q);
+		return 0x53500200u | (sp_end > clk) << 8 | (16 - q);
 	}
 	if ((a >> 28) == 0xE) switch (a >> 2 & 15) {
 		case 0: return pi_there; case 1: return pg_sets ? 0x80000000u | pg_sets : 0;
@@ -467,9 +478,11 @@ static uint32_t io_rd(uint32_t a)
 	}
 	return 0;
 }
+static uint64_t io_busy;     // (measured: a register write goes on in the background, 3 clocks)
 static void io_wr(uint32_t a, uint32_t v, int n)
 {
-	clk += 4;
+	if (io_busy > clk) clk = io_busy;
+	io_busy = clk + 3;
 	if ((a >> 28) == 0xA) { memcpy(fb + (a & 0xFFFF), &v, n); return; }
 	if ((a >> 28) == 0xB) { pal[a >> 2 & 255] = v & 0xFFFFFF; return; }
 	if ((a >> 28) == 0xD) { wt_wr(a, v); return; }
@@ -547,6 +560,15 @@ static float fround(float v, int rm)
 	switch (rm) { case 0: return nearbyintf(v); case 1: return truncf(v); case 2: return floorf(v); case 3: return ceilf(v); case 4: return roundf(v); }
 	return nearbyintf(v);
 }
+// The pipeline's times, measured on the real CPU (sim/tb_game.v, game/fpubench, 0.28):
+// each register is ready at a clock; an instruction waits for its sources.  A load's
+// result 3 clocks after it starts, a shift's 2, a multiply's 3; a dependent FPU result:
+// add 9, mul 10, fused 15, divide 21, square root 26, int to float 9, flw 7; FPU results
+// to the integer side: fcvt 5, compare and moves 3.  The FPU takes independent add and
+// mul every 1.5 clocks, fused ones every 3, divides every 17.
+static uint64_t xrdy[32], frdy[32], fstart;
+static unsigned fhalf;
+#define FHALF() do { if (++fhalf & 1) clk++; } while (0)
 static int fpu(uint32_t in, uint32_t *r, int *wr)
 {
 	uint32_t rd = in >> 7 & 31, r1 = in >> 15 & 31, r2 = in >> 20 & 31, r3 = in >> 27, rm = in >> 12 & 7, f7 = in >> 25;
@@ -562,7 +584,7 @@ static int fpu(uint32_t in, uint32_t *r, int *wr)
 		if (fm == 2) { double d = (double)a * b; m = (float)d; if (fabs((double)m) > fabs(d)) m = nextafterf(m, 0); }
 		if (fm == 0 || fm == 3) {
 			double p = (double)a * b, cc = (in & 127) == 0x47 || (in & 127) == 0x4F ? -c : c; if ((in & 127) >= 0x4B) p = -p;
-			fset(rd, fm == 0 ? fmaf((in & 127) >= 0x4B ? -a : a, b, cc) : (float)(p + cc)); clk += 3; return 1;
+			fset(rd, fm == 0 ? fmaf((in & 127) >= 0x4B ? -a : a, b, cc) : (float)(p + cc)); clk += 2; frdy[rd] = fstart + 15; return 1;
 		}
 		switch (in & 127) {
 		case 0x43: fset(rd, m + c); break;
@@ -570,36 +592,36 @@ static int fpu(uint32_t in, uint32_t *r, int *wr)
 		case 0x4B: fset(rd, -m + c); break;
 		case 0x4F: fset(rd, -m - c); break;
 		}
-		clk += 3;
+		clk += 2; frdy[rd] = fstart + 15;
 		return 1;
 	}
 	switch (f7) {
-	case 0x00: fset(rd, a + b); clk += 2; break;
-	case 0x04: fset(rd, a - b); clk += 2; break;
-	case 0x08: fset(rd, a * b); clk += 2; break;
-	case 0x0C: fset(rd, a / b); clk += 26; break;
-	case 0x2C: fset(rd, sqrtf(a)); clk += 26; break;
+	case 0x00: fset(rd, a + b); FHALF(); frdy[rd] = fstart + 9; break;
+	case 0x04: fset(rd, a - b); FHALF(); frdy[rd] = fstart + 9; break;
+	case 0x08: fset(rd, a * b); FHALF(); frdy[rd] = fstart + 10; break;
+	case 0x0C: fset(rd, a / b); clk += 16; frdy[rd] = fstart + 21; break;
+	case 0x2C: fset(rd, sqrtf(a)); clk += 25; frdy[rd] = fstart + 26; break;
 	case 0x10: {
 		uint32_t s = rm == 0 ? fr[r2] & 0x80000000 : rm == 1 ? ~fr[r2] & 0x80000000 : (fr[r1] ^ fr[r2]) & 0x80000000;
-		fr[rd] = (fr[r1] & 0x7FFFFFFF) | s;
+		fr[rd] = (fr[r1] & 0x7FFFFFFF) | s; frdy[rd] = fstart + 4;
 	} break;
-	case 0x14: fset(rd, rm == 0 ? fminf(a, b) : fmaxf(a, b)); clk += 1; break;
+	case 0x14: fset(rd, rm == 0 ? fminf(a, b) : fmaxf(a, b)); FHALF(); frdy[rd] = fstart + 9; break;
 	case 0x60: {
 		float t = fround(a, rm);
 		if (r2 == 0) *r = t != t || t >= 2147483648.0f ? 0x7FFFFFFF : t < -2147483648.0f ? 0x80000000 : (uint32_t)(int32_t)t;
 		else *r = t != t || t >= 4294967296.0f ? 0xFFFFFFFF : t <= 0 ? 0 : (uint32_t)t;
-		*wr = 1; clk += 2;
+		*wr = 1; FHALF(); xrdy[rd] = fstart + 5;
 	} break;
-	case 0x68: fset(rd, r2 == 0 ? (float)(int32_t)x[r1] : (float)x[r1]); clk += 2; break;
+	case 0x68: fset(rd, r2 == 0 ? (float)(int32_t)x[r1] : (float)x[r1]); FHALF(); frdy[rd] = fstart + 9; break;
 	case 0x70:
 		if (rm == 0) *r = fr[r1];
 		else if (rm == 1) {
 			uint32_t v = fr[r1], e = v >> 23 & 255, m = v & 0x7FFFFF, sg = v >> 31;
 			*r = e == 255 ? (m ? (m >> 22 ? 1u << 9 : 1u << 8) : sg ? 1 : 1u << 7) : e == 0 ? (m ? (sg ? 4 : 1u << 5) : (sg ? 8 : 16)) : (sg ? 2 : 1u << 6);
 		} else return 0;
-		*wr = 1; break;
-	case 0x78: fr[rd] = x[r1]; break;
-	case 0x50: *r = rm == 2 ? a == b : rm == 1 ? a < b : rm == 0 ? a <= b : 0; *wr = 1; break;
+		*wr = 1; xrdy[rd] = fstart + 3; break;
+	case 0x78: fr[rd] = x[r1]; frdy[rd] = fstart + 4; break;
+	case 0x50: *r = rm == 2 ? a == b : rm == 1 ? a < b : rm == 0 ? a <= b : 0; *wr = 1; xrdy[rd] = fstart + 3; break;
 	default: return 0;
 	}
 	return 1;
@@ -611,7 +633,6 @@ static uint32_t prof[MEM >> 4], prof_i[MEM >> 4]; static int profiling; static u
 static void run(void)
 {
 	uint64_t check = 0;
-	uint32_t ld = 0;
 	while (!stop) {
 		if (clk >= check) {
 			check = clk + 2000;
@@ -642,8 +663,21 @@ static void run(void)
 		uint32_t rd = in >> 7 & 31, f3 = in >> 12 & 7, a = x[in >> 15 & 31], b = x[in >> 20 & 31], npc = pc + 4, r = 0;
 		int32_t ii = (int32_t)in >> 20;
 		int wr = 1;
+		{	// wait for the sources
+			uint32_t op = in & 127, s1 = in >> 15 & 31, s2 = in >> 20 & 31, f7 = in >> 25;
+			uint64_t w = 0;
+			if (op == 0x33 || op == 0x23 || op == 0x63) { w = xrdy[s1]; if (xrdy[s2] > w) w = xrdy[s2]; }
+			else if (op == 0x13 || op == 0x03 || op == 0x67 || op == 0x07 || op == 0x73) w = xrdy[s1];
+			else if (op == 0x27) { w = xrdy[s1]; if (frdy[s2] > w) w = frdy[s2]; }
+			else if (op == 0x53) {
+				if (f7 == 0x68 || f7 == 0x78) w = xrdy[s1];
+				else { w = frdy[s1]; if (f7 != 0x2C && f7 != 0x60 && f7 != 0x70 && frdy[s2] > w) w = frdy[s2]; }
+			}
+			else if (op == 0x43 || op == 0x47 || op == 0x4B || op == 0x4F) { w = frdy[s1]; if (frdy[s2] > w) w = frdy[s2]; if (frdy[in >> 27] > w) w = frdy[in >> 27]; }
+			if (w > clk) clk = w;
+			fstart = clk;
+		}
 		clk++; icount++;
-		if (ld) { if ((in >> 15 & 31) == ld || (in >> 20 & 31) == ld) clk += 2; ld = 0; }    // (a load just before)
 		switch (in & 127) {
 		case 0x37: r = in & 0xFFFFF000; break;
 		case 0x17: r = pc + (in & 0xFFFFF000); break;
@@ -654,7 +688,7 @@ static void run(void)
 			switch (f3) { case 0: t = a == b; break; case 1: t = a != b; break; case 4: t = (int32_t)a < (int32_t)b; break; case 5: t = (int32_t)a >= (int32_t)b; break; case 6: t = a < b; break; case 7: t = a >= b; break; }
 			int back = in >> 31;
 			if (t) npc = pc + ((int32_t)(in & 0x80000000) >> 19 | (in << 4 & 0x800) | (in >> 20 & 0x7E0) | (in >> 7 & 0x1E));
-			if (t != back) clk += 6;
+			if (t != back) clk += 3; else if (t) clk += 1;    // (measured: a wrong guess 3, a jump back 1)
 		} break;
 		case 0x03: {
 			uint32_t ad = a + ii, v;
@@ -662,7 +696,7 @@ static void run(void)
 			if (ad >> 28 < 8 && !mem_ok(ad)) { trap(5, ad); continue; }
 			v = load(ad, 0);
 			r = f3 == 0 ? (uint32_t)(int8_t)v : f3 == 1 ? (uint32_t)(int16_t)v : f3 == 4 ? (uint8_t)v : f3 == 5 ? (uint16_t)v : v;
-			ld = rd;
+			xrdy[rd] = fstart + 3;
 		} break;
 		case 0x23: {
 			uint32_t ad = a + (((int32_t)in >> 25) << 5 | (in >> 7 & 31));
@@ -676,8 +710,8 @@ static void run(void)
 		} break;
 		case 0x33:
 			if (in >> 25 == 1) switch (f3) {
-				case 0: r = a * b; clk++; break; case 1: r = (uint64_t)((int64_t)(int32_t)a * (int32_t)b) >> 32; clk++; break;
-				case 2: r = (uint64_t)((int64_t)(int32_t)a * (int64_t)(uint64_t)b) >> 32; clk++; break; case 3: r = (uint64_t)a * b >> 32; clk++; break;
+				case 0: r = a * b; break; case 1: r = (uint64_t)((int64_t)(int32_t)a * (int32_t)b) >> 32; break;
+				case 2: r = (uint64_t)((int64_t)(int32_t)a * (int64_t)(uint64_t)b) >> 32; break; case 3: r = (uint64_t)a * b >> 32; break;
 				case 4: r = !b ? ~0u : a == 0x80000000 && b == ~0u ? a : (uint32_t)((int32_t)a / (int32_t)b); clk += 34; break;
 				case 5: r = b ? a / b : ~0u; clk += 34; break;
 				case 6: r = !b ? a : a == 0x80000000 && b == ~0u ? 0 : (uint32_t)((int32_t)a % (int32_t)b); clk += 34; break;
@@ -701,7 +735,7 @@ static void run(void)
 			if (f3 != 2 || !(mstatus & 0x6000)) { trap(2, in); continue; }
 			if (ad & 3) { trap((in & 127) == 7 ? 4 : 6, ad); continue; }
 			if (ad >> 28 < 8 && !mem_ok(ad)) { trap((in & 127) == 7 ? 5 : 7, ad); continue; }
-			if ((in & 127) == 7) { fr[rd] = load(ad, 4); clk += 1; }
+			if ((in & 127) == 7) { fr[rd] = load(ad, 4); frdy[rd] = fstart + 7; }
 			else store(ad, fr[in >> 20 & 31], 4);
 			wr = 0;
 		} break;
@@ -712,6 +746,8 @@ static void run(void)
 			break;
 		default: trap(2, in); continue;
 		}
+		if (((in & 127) == 0x13 || ((in & 127) == 0x33 && in >> 25 == 0)) && (f3 == 1 || f3 == 5)) xrdy[rd] = fstart + 2;
+		else if ((in & 127) == 0x33 && in >> 25 == 1 && f3 < 4) xrdy[rd] = fstart + 3;
 		if (wr && rd) x[rd] = r;
 		pc = npc;
 		if (profiling && clk >= prof_from) { prof[p0 >> 4] += clk - c0; prof_i[p0 >> 4]++; }

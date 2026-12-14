@@ -13,7 +13,10 @@
 //   0x04 TEX    byte address of the texture       0x14 SSTEP  16.16
 //   0x08 WIDTH  the texture's line, bytes         0x18 TSTEP  16.16
 //   0x0C S      16.16                             0x1C COUNT  pixels (1-511): queues the run
-// Read (any): [31:16] "SP", [8] busy (a run waits or is being drawn), [4:0]
+//
+// COUNT bit 16 (0.29) is the depth mode: 16-bit pixels, each S's whole part
+// (*dest16++ = s >> 16; s += sstep), with no texture read: Quake's z-buffer.
+// Read (any): [31:16] "SP", [9] the depth mode is there (0.29), [8] busy (a run waits or is being drawn), [4:0]
 // room in the queue.  A COUNT write with no room waits until there is.
 //
 // The pixels go out a 32-bit word at a time (one to four bytes of it), the
@@ -52,7 +55,7 @@ reg [21:0] r_dest = 0, r_tex = 0;
 reg [11:0] r_width = 0;
 reg [31:0] r_s = 0, r_t = 0, r_ss = 0, r_ts = 0;
 
-localparam QW = 22 + 22 + 12 + 32 * 4 + 9;
+localparam QW = 1 + 22 + 22 + 12 + 32 * 4 + 9;
 (* ram_style = "distributed" *) reg [QW-1:0] q [0:15];
 reg  [4:0] q_wp = 0, q_rp = 0;
 wire [4:0] q_n = q_wp - q_rp;
@@ -68,10 +71,10 @@ always @(posedge clk) begin
 		3'd4: r_t     <= wd;
 		3'd5: r_ss    <= wd;
 		3'd6: r_ts    <= wd;
-		3'd7: if (!full) r_dest <= r_dest + wd[8:0];
+		3'd7: if (!full) r_dest <= r_dest + (wd[16] ? {wd[8:0], 1'b0} : {1'b0, wd[8:0]});
 	endcase
 	if (push) begin
-		q[q_wp[3:0]] <= {r_dest, r_tex, r_width, r_s, r_t, r_ss, r_ts, wd[8:0]};
+		q[q_wp[3:0]] <= {wd[16], r_dest, r_tex, r_width, r_s, r_t, r_ss, r_ts, wd[8:0]};
 		q_wp <= q_wp + 1'd1;
 	end
 	if (rst) q_wp <= 0;
@@ -79,12 +82,13 @@ end
 wire [QW-1:0] q_out = q[q_rp[3:0]];
 
 // ---- drawing
-localparam S_IDLE = 3'd0, S_GROUP = 3'd1, S_ADDR = 3'd2, S_ISSUE = 3'd3, S_WAIT = 3'd4, S_WRITE = 3'd5;
+localparam S_IDLE = 3'd0, S_GROUP = 3'd1, S_ADDR = 3'd2, S_ISSUE = 3'd3, S_WAIT = 3'd4, S_WRITE = 3'd5, S_ZFILL = 3'd6;
 reg  [2:0] st = S_IDLE;
 reg [21:0] c_dest = 0, c_tex = 0;
 reg [11:0] c_width = 0;
 reg [31:0] c_s = 0, c_t = 0, c_ss = 0, c_ts = 0;
 reg  [8:0] c_n = 0;
+reg        c_z = 0;                   // the depth mode
 
 reg  [2:0] g_k = 0;                   // pixels in this word: 1 to 4
 reg  [1:0] g_lane = 0;                // the first one's byte in the word
@@ -95,10 +99,11 @@ reg  [3:0] g_be = 0;
 reg [21:0] row = 0;                   // (t >> 16) * width
 
 wire [2:0] room = 3'd4 - {1'b0, c_dest[1:0]};
+wire [31:0] zs1 = c_s + c_ss;
 wire [2:0] g_k_new = (c_n < {6'd0, room}) ? c_n[2:0] : room;
 
 assign busy   = (q_n != 0) || (st != S_IDLE);
-assign status = {16'h5350, 7'd0, busy, 3'd0, 5'd16 - q_n};
+assign status = {16'h5350, 6'd0, 1'b1, busy, 3'd0, 5'd16 - q_n};    // [9]: the depth mode is there (0.29)
 
 // the returning texels
 wire [1:0] ret_lane = g_lane + g_ret[1:0];
@@ -117,11 +122,15 @@ always @(posedge clk) begin
 
 	case (st)
 		S_IDLE: if (q_n != 0) begin
-			{c_dest, c_tex, c_width, c_s, c_t, c_ss, c_ts, c_n} <= q_out;
+			{c_z, c_dest, c_tex, c_width, c_s, c_t, c_ss, c_ts, c_n} <= q_out;
 			q_rp <= q_rp + 1'd1;
 			st   <= S_GROUP;
 		end
 		S_GROUP: if (c_n == 0) st <= S_IDLE;
+		else if (c_z) begin
+			g_k <= (!c_dest[1] && c_n != 9'd1) ? 3'd2 : 3'd1;
+			st  <= S_ZFILL;
+		end
 		else begin
 			g_k    <= g_k_new;
 			g_lane <= c_dest[1:0];
@@ -129,6 +138,23 @@ always @(posedge clk) begin
 			g_ret  <= 0;
 			g_be   <= 4'd0;
 			st     <= S_ADDR;
+		end
+		S_ZFILL: begin
+			// one or two 16-bit pixels: this word's
+			e_stb  <= 1;
+			e_we   <= 1;
+			e_addr <= c_dest;
+			if (g_k == 3'd2) begin
+				e_be  <= 4'b1111;
+				e_d   <= {zs1[31:16], c_s[31:16]};
+				c_s   <= zs1 + c_ss;
+			end
+			else begin
+				e_be  <= c_dest[1] ? 4'b1100 : 4'b0011;
+				e_d   <= {c_s[31:16], c_s[31:16]};
+				c_s   <= zs1;
+			end
+			st <= S_WRITE;
 		end
 		S_ADDR: begin
 			row <= c_t[27:16] * c_width;
@@ -160,7 +186,7 @@ always @(posedge clk) begin
 		end
 		S_WRITE: if (e_take) begin
 			e_stb  <= 0;
-			c_dest <= c_dest + g_k;
+			c_dest <= c_dest + (c_z ? {g_k, 1'b0} : {1'b0, g_k});
 			c_n    <= c_n - g_k;
 			st     <= S_GROUP;
 		end

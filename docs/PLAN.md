@@ -6,6 +6,21 @@ card, with the core's settings and log beside them: `VAULT` in fw/games.h.)
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## Faster Quake: depth mode, span setup, simulator timing (v0.29)
+
+- Hardware measured on v0.28 (timedemo demo1): 11.8 fps span 0, 13.1 fps span 1 (sim then said 13.8 / 16.2).
+- ngemu's timing redone against the RTL CPU (tb_game.v with game/membench and game/fpubench): register
+  scoreboards for int and FP, FPU latencies (add 9, mul 10, fma 15, fdiv 21 issuing 16, fsqrt 26), load +3,
+  shift +2, mul +3, branch mispredict +3, jalr +3, IO writes in the background, LINE_COST 41. Now within about
+  10% on each test; timedemo sim 15.3 / 13.5 against hardware 13.1 / 11.8 (sim still ~15% high, likely pager and
+  Linux pauses on the Pi).
+- span_engine.v depth mode: COUNT bit 16 writes 16-bit values s>>16 (no texture read), DEST moves 2 bytes a
+  pixel, two pixels a word where aligned. Status bit 9 says the engine has it. Quake: D_DrawZSpans queues its
+  runs; D_DrawSpansEngine queues the z run of each span with its texture runs (d_edge.c skips D_DrawZSpans then).
+- D_DrawSpansEngine reworked: globals into locals, both end divides issued together, the next run's divide
+  started before the current run is handed over. FloorDivMod (mathlib.c) in integers instead of doubles.
+- tb_game spantest: depth runs give the same bytes as the CPU. Simulated timedemo 15.19 -> 16.44 fps (+8%).
+
 ## The span engine (v0.26)
 
 - `next/span_engine.v` at 0xF000_0000 (game_sys), on sram_arb's fourth port (after host, data, code):
