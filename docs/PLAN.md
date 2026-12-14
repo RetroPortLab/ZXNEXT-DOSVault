@@ -16,7 +16,8 @@ skeleton. Where the two differ, "As built" is right.
 - The CPU's data cache does not see the engine's writes: ngame.h `ng_span_finish()` waits for idle and flushes
   (0x500F). Quake: D_DrawSpansEngine (d_scan.c) gives the engine runs of 32 pixels (the CPU still works out
   the perspective at each end); r_main.c R_EdgeDrawing finishes; d_surf.c waits before a surface cache block
-  is taken or redrawn (the engine may still read it). `nospan=1` (arg) draws with the CPU.
+  is taken or redrawn (the engine may still read it). `nospan=1` (arg) draws with the CPU. v0.27: console cvar `span` (0/1, not saved) switches it while playing; simulated
+  play at 15.3 fps with it, 13.8 without.
 - tb_game.v with game/spantest: random runs, queued runs and a line of following runs give the same bytes as
   the CPU, also where the cache held the old picture; 6400 pixels in 413 us (about 6 clocks a pixel), the CPU
   917 us. ngemu models it (SP_RUN 3 + SP_PIX 6 clocks, SP_SHARE on line fills).

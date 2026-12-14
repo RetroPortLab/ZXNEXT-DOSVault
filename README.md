@@ -1,8 +1,11 @@
-# ZXNEXT-DOSVAULT v0.26
+# ZXNEXT-DOSVAULT v0.27
 
 A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny, Duke Nukem 3D, Theme Park and Quake.
 
 ## What's new
+
+**v0.27: see the Quake helper at work**
+- In Quake's console (the ` key, left of 1), type `span 0` to draw without the v0.26 helper and `span 1` to use it again, to compare the speed. `timedemo demo1` in the console plays the first demo as fast as it can and shows the pictures a second at the end.
 
 **v0.26: Quake faster again**
 - The core now has a helper that draws Quake's walls and floors while the game processor gets on with the rest of the picture. Expect roughly another 10 to 15% more pictures a second than in v0.25.

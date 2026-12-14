@@ -373,7 +373,8 @@ void D_DrawSpans8 (espan_t *pspan)
 
 	{
 		extern int next_span;
-		if (next_span && (unsigned)pbase < 0x400000u)
+		extern cvar_t next_span_on;
+		if (next_span && next_span_on.value && (unsigned)pbase < 0x400000u)
 		{
 			D_DrawSpansEngine (pspan, pbase);
 			return;
