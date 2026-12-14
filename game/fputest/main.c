@@ -70,6 +70,20 @@ int main(int argc, char **argv)
 		h = h * 31 + bits((float)k) + bits((float)(uint32_t)k);
 	}
 	SHOW("convert", h);
+	// (0.30) fcvt.w.s with its own rounding mode (Quake's floor and ceil): wrong ones against the library's
+	h = 0;
+	for (int i = 0; i < 2000; i++) {
+		float a = i & 1 ? val() : (float)(int32_t)(rnd() % 4001 - 2000) * 0.25f;
+		int up, dn, tz;
+		if (!(fabsf(a) < 2e9f)) continue;
+		__asm__ volatile ("fcvt.w.s %0, %1, rup" : "=r"(up) : "f"(a));
+		__asm__ volatile ("fcvt.w.s %0, %1, rdn" : "=r"(dn) : "f"(a));
+		__asm__ volatile ("fcvt.w.s %0, %1, rtz" : "=r"(tz) : "f"(a));
+		h += (float)up != ceilf(a);
+		h += (float)dn != floorf(a);
+		h += (float)tz != truncf(a);
+	}
+	SHOW("rounding modes wrong", h);
 	h = 0;
 	for (int i = 0; i < 64; i++) vec[i] = val();
 	for (int n = 0; n < 200; n++) {           // dot products, as Quake's are: loads and stores of floats

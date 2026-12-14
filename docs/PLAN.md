@@ -6,6 +6,17 @@ card, with the core's settings and log beside them: `VAULT` in fw/games.h.)
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## Quake: status command, rounding, float timers (v0.30)
+
+- Console command `next` (next_quake.c): span engine state, Pi pager on/off, pages in/out, retries, and
+  the time the pager held the CPU (its 32-bit clock count wraps at 44 s, so it is added up every picture).
+- next_quake.h: floor/ceil as `fcvt.w.s` with rdn/rup (|x| < 2^23), not newlib's ceilf/floorf; fputest checks
+  rup/rdn/rtz against the library on tb_game.
+- cl_ftime (cl_main.c, client.h CL_FTIME): cl.time as a float for particle and dlight die times, which are
+  floats; the comparisons with the double took soft-float calls.
+- Simulated timedemo (12-60 s): 16.00 -> 17.02 fps. Not possible: a lit-surface mode in the span engine, as
+  the textures and colormap are in the hunk, in the Pi's paged memory, which the engine cannot reach.
+
 ## Faster Quake: depth mode, span setup, simulator timing (v0.29)
 
 - Hardware measured on v0.28 (timedemo demo1): 11.8 fps span 0, 13.1 fps span 1 (sim then said 13.8 / 16.2).

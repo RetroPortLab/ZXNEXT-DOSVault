@@ -338,7 +338,7 @@ dlight_t *CL_AllocDlight (int key)
 	dl = cl_dlights;
 	for (i=0 ; i<MAX_DLIGHTS ; i++, dl++)
 	{
-		if (dl->die < cl.time)
+		if (dl->die < CL_FTIME)
 		{
 			memset (dl, 0, sizeof(*dl));
 			dl->key = key;
@@ -370,7 +370,7 @@ void CL_DecayLights (void)
 	dl = cl_dlights;
 	for (i=0 ; i<MAX_DLIGHTS ; i++, dl++)
 	{
-		if (dl->die < cl.time || !dl->radius)
+		if (dl->die < CL_FTIME || !dl->radius)
 			continue;
 		
 		dl->radius -= time*dl->decay;
@@ -388,6 +388,20 @@ Determines the fraction between the last two messages that the objects
 should be put at.
 ===============
 */
+#ifdef NEXT
+// NEXTDOSVAULT: cl.time as a float, for the particles' and lights' times
+// (floats themselves), where comparing with the double took software maths
+float	cl_ftime;
+static float	CL_LerpPoint_ (void);
+float	CL_LerpPoint (void)
+{
+	float f = CL_LerpPoint_ ();
+	cl_ftime = cl.time;
+	return f;
+}
+#define CL_LerpPoint CL_LerpPoint_
+static
+#endif
 float	CL_LerpPoint (void)
 {
 	float	f, frac;
@@ -432,6 +446,9 @@ SetPal(2);
 		
 	return frac;
 }
+#ifdef NEXT
+#undef CL_LerpPoint
+#endif
 
 
 /*
@@ -475,7 +492,7 @@ void CL_RelinkEntities (void)
 		}
 	}
 	
-	bobjrotate = anglemod(100*cl.time);
+	bobjrotate = anglemod(100*CL_FTIME);
 	
 // start on the entity after the world
 	for (i=1,ent=cl_entities+1 ; i<cl.num_entities ; i++,ent++)
@@ -549,7 +566,7 @@ void CL_RelinkEntities (void)
 			VectorMA (dl->origin, 18, fv, dl->origin);
 			dl->radius = 200 + (rand()&31);
 			dl->minlight = 32;
-			dl->die = cl.time + 0.1;
+			dl->die = CL_FTIME + 0.1;
 		}
 		if (ent->effects & EF_BRIGHTLIGHT)
 		{			
@@ -557,14 +574,14 @@ void CL_RelinkEntities (void)
 			VectorCopy (ent->origin,  dl->origin);
 			dl->origin[2] += 16;
 			dl->radius = 400 + (rand()&31);
-			dl->die = cl.time + 0.001;
+			dl->die = CL_FTIME + 0.001;
 		}
 		if (ent->effects & EF_DIMLIGHT)
 		{			
 			dl = CL_AllocDlight (i);
 			VectorCopy (ent->origin,  dl->origin);
 			dl->radius = 200 + (rand()&31);
-			dl->die = cl.time + 0.001;
+			dl->die = CL_FTIME + 0.001;
 		}
 #ifdef QUAKE2
 		if (ent->effects & EF_DARKLIGHT)
@@ -572,7 +589,7 @@ void CL_RelinkEntities (void)
 			dl = CL_AllocDlight (i);
 			VectorCopy (ent->origin,  dl->origin);
 			dl->radius = 200.0 + (rand()&31);
-			dl->die = cl.time + 0.001;
+			dl->die = CL_FTIME + 0.001;
 			dl->dark = true;
 		}
 		if (ent->effects & EF_LIGHT)
@@ -580,7 +597,7 @@ void CL_RelinkEntities (void)
 			dl = CL_AllocDlight (i);
 			VectorCopy (ent->origin,  dl->origin);
 			dl->radius = 200;
-			dl->die = cl.time + 0.001;
+			dl->die = CL_FTIME + 0.001;
 		}
 #endif
 
@@ -598,7 +615,7 @@ void CL_RelinkEntities (void)
 			dl = CL_AllocDlight (i);
 			VectorCopy (ent->origin, dl->origin);
 			dl->radius = 200;
-			dl->die = cl.time + 0.01;
+			dl->die = CL_FTIME + 0.01;
 		}
 		else if (ent->model->flags & EF_GRENADE)
 			R_RocketTrail (oldorg, ent->origin, 1);
@@ -637,6 +654,9 @@ int CL_ReadFromServer (void)
 
 	cl.oldtime = cl.time;
 	cl.time += host_frametime;
+#ifdef NEXT
+	cl_ftime = cl.time;
+#endif
 	
 	do
 	{

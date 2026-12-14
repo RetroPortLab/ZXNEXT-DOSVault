@@ -273,6 +273,12 @@ extern	cvar_t	m_side;
 #define	MAX_STATIC_ENTITIES	128			// torches, etc
 
 extern	client_state_t	cl;
+#ifdef NEXT
+extern	float	cl_ftime;		// NEXTDOSVAULT: cl.time as a float (cl_main.c)
+#define CL_FTIME cl_ftime
+#else
+#define CL_FTIME cl.time
+#endif
 
 // FIXME, allocate dynamically
 extern	efrag_t			cl_efrags[MAX_EFRAGS];

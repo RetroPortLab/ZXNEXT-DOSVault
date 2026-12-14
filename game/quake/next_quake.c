@@ -176,6 +176,25 @@ static byte surfcache[SURFCACHE_SIZE_AT_320X200] __attribute__((aligned(32)));
 void VID_SetPalette(unsigned char *palette) { ng_palette(palette); }
 void VID_ShiftPalette(unsigned char *palette) { ng_palette(palette); }
 
+static unsigned long long next_held;      // clocks the pager held the CPU (its count wraps at 44 s: added up each picture)
+static uint32_t next_held_last;
+static void next_held_add(void) { if (next_paged) { uint32_t n = NG_PG(6); next_held += n - next_held_last; next_held_last = n; } }
+
+// console: next - what the core gives Quake (0.30)
+static void Next_Status_f(void)
+{
+	next_held_add();
+	Con_Printf("Span engine: %s\n", !next_span ? "none (core 0.26 or later)"
+	           : next_span_on.value ? (next_span >= 2 ? "on, with depth" : "on") : "off (span 1 turns it on)");
+	if (next_paged) {
+		uint32_t held = (uint32_t)(next_held / 9600000u);   // tenths of a second
+		Con_Printf("Pi memory: on, %d MB for Quake\n", (int)(next_hunk_bytes >> 20));
+		Con_Printf("  pages in %u, out %u, retries %u\n", (unsigned)NG_PG(3), (unsigned)NG_PG(4), (unsigned)NG_PG(5));
+		Con_Printf("  Quake waited %u.%u s for the Pi\n", held / 10, held % 10);
+	} else
+		Con_Printf("Pi memory: off (%s), 2 MB for Quake\n", ng_arg("nopager", 0) ? "nopager" : (NG_PG(0) & 1) ? "Pi failed" : "no Pi");
+}
+
 void VID_Init(unsigned char *palette)
 {
 	vid.maxwarpwidth = vid.width = vid.conwidth = NG_W;
@@ -190,12 +209,13 @@ void VID_Init(unsigned char *palette)
 	D_InitCaches(surfcache, sizeof(surfcache));
 	next_span = ng_span_there() && !ng_arg("nospan", 0) ? ((NG_SP(0) & NG_SP_HAS_DEPTH) ? 2 : 1) : 0;   // the core's span engine (0.26) draws the walls' and floors' pixels
 	Cvar_RegisterVariable(&next_span_on);   // console: span 0 / span 1
-	Con_Printf(next_span ? "Span engine: on (span 0 turns it off)\n" : "Span engine: none (core 0.26 or later)\n");
+	Cmd_AddCommand("next", Next_Status_f);  // console: next
+	Next_Status_f();
 	VID_SetPalette(palette);
 }
 
 void VID_Shutdown(void) {}
-void VID_Update(vrect_t *rects) { ng_show(vid_buffer, 0); }
+void VID_Update(vrect_t *rects) { ng_show(vid_buffer, 0); next_held_add(); }
 void VID_HandlePause(qboolean pause) {}
 
 // the disc while loading: straight onto the screen, and taken off again

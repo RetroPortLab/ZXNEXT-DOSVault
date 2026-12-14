@@ -11,8 +11,24 @@
 #include <string.h>
 #include "ngame.h"
 #define sqrt(x)     sqrtf(x)
-#define floor(x)    floorf(x)
-#define ceil(x)     ceilf(x)
+// (0.30) floor and ceil by one conversion with its rounding mode, where the
+// library's take some 40 clocks: past 2^23 a float is whole already
+static inline float next_ceil(float x)
+{
+	int i;
+	if (!(__builtin_fabsf(x) < 8388608.0f)) return x;
+	__asm__ ("fcvt.w.s %0, %1, rup" : "=r"(i) : "f"(x));
+	return (float)i;
+}
+static inline float next_floor(float x)
+{
+	int i;
+	if (!(__builtin_fabsf(x) < 8388608.0f)) return x;
+	__asm__ ("fcvt.w.s %0, %1, rdn" : "=r"(i) : "f"(x));
+	return (float)i;
+}
+#define floor(x)    next_floor(x)
+#define ceil(x)     next_ceil(x)
 #define sin(x)      sinf(x)
 #define cos(x)      cosf(x)
 #define atan(x)     atanf(x)
