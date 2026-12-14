@@ -45,6 +45,7 @@ read_verilog [list \
 	$root/next/doomnext_core.v \
 	$root/next/game_sys.v \
 	$root/next/esp_uart.v \
+	$root/next/pi_link.v \
 	$root/next/sram_arb.v \
 	$root/next/sound_doom.v \
 	$root/next/resample.v \
