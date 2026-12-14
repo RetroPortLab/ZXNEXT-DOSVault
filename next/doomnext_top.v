@@ -85,7 +85,10 @@ module doomnext_top
 
 	// the configuration flash: not used (deselected)
 	output        flash_cs_n_o,
-	inout   [3:0] flash_d_io        // D00 (MOSI), D01 (MISO), D02, D03
+	inout   [3:0] flash_d_io,       // D00 (MOSI), D01 (MISO), D02, D03
+
+	// the Raspberry Pi Zero's header: accel_io[n] is the Pi's GPIO n
+	inout  [27:0] accel_io
 );
 
 assign audioint_o   = 1'b0;
@@ -141,6 +144,11 @@ genvar di;
 generate for (di = 0; di < 16; di = di + 1) begin : dpin
 	assign ram_data_io[di] = sram_dout_en[di] ? sram_dout[di] : 1'bz;
 end endgenerate
+wire [27:0] pi_out, pi_oe;
+genvar pin;
+generate for (pin = 0; pin < 28; pin = pin + 1) begin : pipin
+	assign accel_io[pin] = pi_oe[pin] ? pi_out[pin] : 1'bz;
+end endgenerate
 genvar ri;
 generate for (ri = 0; ri < 8; ri = ri + 1) begin : krow
 	assign keyb_row_o[ri] = keyb_row_n[ri] ? 1'bz : 1'b0;
@@ -183,6 +191,9 @@ doomnext_core core
 	.esp_rx      (esp_rx_i),
 	.esp_cts_n   (esp_cts_n_o),
 	.esp_reset   (esp_reset),
+	.pi_in       (accel_io),
+	.pi_out      (pi_out),
+	.pi_oe       (pi_oe),
 	.fb_a        (fb_a),
 	.fb_we       (fb_we),
 	.fb_d        (fb_d),

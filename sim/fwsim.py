@@ -62,7 +62,8 @@ class HW:
         self.rx = 0xFF; self.sel = 1; self.which = 0; self.burst = []; self.crc = 0
         self.kbd = []; self.joy = 0; self.memb = 0; self.btn = 0; self.ev = []; self.pads = []; self.rq = None
         self.osd = [bytearray(256) for _ in range(16)]; self.osd_on = 0; self.ob = None; self.fg = self.bg = bytes(16); self.writes = []
-        self.cpu = CPU(open(os.path.join(TOP, 'fw', 'build', 'fw.bin'), 'rb').read(), 57344, self.rd, self.wr)
+        self.cpu = CPU(open(os.path.join(TOP, 'fw', 'build', 'fw.bin'), 'rb').read(), 61440, self.rd, self.wr)
+        self.pi = None                 # a Pi on the header: PiModel
 
     def spi(self, b): return self.sds[self.which].byte(b) if not self.sel and self.sds[self.which] else 0xFF
 
@@ -83,6 +84,7 @@ class HW:
         if r == 0x1F: return self.crc
         if r == 0x22: return 1 << 31 | self.rq if self.rq is not None else 0
         if r in (0x1C, 0x1D, 0x21): return self.reg[r]
+        if 0x28 <= r <= 0x2F: return self.pi.rd(r - 0x28) if self.pi else (0 if r != 0x28 else 0)
         return 0
 
     def cpu_part(self): self.t = getattr(self, 't', 0) + 1; return self.t // 60       # (time goes on in a polling loop)
@@ -109,6 +111,7 @@ class HW:
         elif r == 0x20: (self.pads if v >> 30 == 3 else self.ev).append(v)
         elif r == 0x22: self.rq = None
         elif r == 0x1C and not v & 1: self.rq = None
+        elif 0x28 <= r <= 0x2F and self.pi: self.pi.wr(r - 0x28, v)
 
     # ---- from outside
     def ms(self, n): self.cpu.run(n * PER_MS)
@@ -177,6 +180,47 @@ def vault(t):
     if v: t['nextdosvault'] = v
     return Card().build(t)
 
+class PiModel:
+    """the Pi on the header, as next/pi_link.v shows it: its console (an
+    AlpineNext that asks for a login) and the link's test runs"""
+    def __init__(self, login=True):
+        self.out = []; self.line = b''; self.heredoc = None; self.file = b''; self.armed = 0; self.res = [0] * 8
+        self.logged = not login; self.want_pw = False; self.started = 0
+        self.say(b'\r\nnextpi login: ' if login else b'# ')
+    def say(self, b): self.out += list(b)
+    def rd(self, r):
+        if r == 0: return 0x200
+        if r == 1: return 0x100 | self.out.pop(0) if self.out else 0
+        if r == 2: return 1 | self.armed << 1
+        return self.res[r]
+    def wr(self, r, v):
+        if r == 0: self.char(v & 255)
+        elif r == 2 and not v & 2: self.armed = 0
+        elif r == 3:
+            n = v >> 8; self.res[4] = n * 20 + 7; self.res[5] = n; self.res[6] = 480;  # 10 us self.res[7] = 0
+    def char(self, c):
+        if c == 3: self.armed = 0; self.line = b''; self.say(b'^C\r\n# ' if self.logged else b''); return
+        if c != 13: self.line += bytes([c]); return
+        l = self.line.decode(); self.line = b''
+        self.say(l.encode() + b'\r\n')                       # the echo
+        if self.heredoc is not None:
+            if l == 'DVPI': import base64; self.file = base64.b64decode(''.join(self.heredoc)); self.heredoc = None
+            else: self.heredoc.append(l)
+            return
+        if not self.logged:
+            if self.want_pw: self.want_pw = False; self.logged = l == 'nextpi'; self.say(b'# ' if self.logged else b'Login incorrect\r\nnextpi login: ')
+            elif l == 'root': self.want_pw = True; self.say(b'Password: ')
+            else: self.say(b'Password: '); self.want_pw = True
+            return
+        if "echo PI''RDY" in l: self.say(b'PIRDY\r\n')
+        if "echo D''OK" in l: self.say(b'DOK\r\n')
+        if "echo R''OK" in l: self.say(b'ROK\r\n')
+        if l.startswith('base64 -d >$D/dvpilink'): self.heredoc = []
+        if 'wc -c' in l and '= %d ]' % len(self.file) in l: self.say(b'SZOK\r\n')
+        if l.endswith('$D/dvpilink'): self.armed = 1; self.started += 1; self.say(b'PILINK ready\r\n')
+        self.say(b'# ')
+
+
 # ------------------------------------------------------------------ the test
 if __name__ == '__main__':
     UP, DOWN, LEFT, RIGHT, ENTER, ESC, F12 = 0x175, 0x172, 0x16B, 0x174, 0x5A, 0x76, 0x07
@@ -194,7 +238,7 @@ if __name__ == '__main__':
 
     hw.ms(700)
     hw.show('1 main'); t = hw.text()
-    check(hw.osd_on and 'NEXTDOSVAULT 0.21' in t[0] and 'choose one' in t[1], 'the menu opens on a new card')
+    check(hw.osd_on and 'NEXTDOSVAULT 0.22' in t[0] and 'choose one' in t[1], 'the menu opens on a new card')
     check(hw.reg[0x1B] & 0x4000 and hw.reg[0x1B] & 8, 'a new install starts at 720p, 4:3')
     hw.key(ENTER); hw.ms(200); hw.show('2 games'); t = hw.text()
     check('Doom (shareware)' in t[1] and 'Doom II' in t[2] and 'Too new' in t[3] and 'Hardware test' in t[4], 'the games found, in order')
@@ -379,5 +423,19 @@ if __name__ == '__main__':
     hw.pad(1 << 10 | 1 << 6); hw.ms(60); hw.key(ENTER); hw.ms(300); hw.key(UP, ENTER); hw.ms(1500)
     check(keys('Mode') == [(0x35, 1), (0x35, 0)], "back in Duke, Mode jumps")
     hw = HW(card5); hw.ms(1800); check(not hw.osd_on and keys('Mode') == [(0x35, 1), (0x35, 0)], 'and when switched on again')
+    # 0.22: the Pi link test
+    pib = os.urandom(3720)
+    cardp = vault({'machines': {'nextdosvault': {'pilink.bin': pib}}, 'doom': {}})
+    hw = HW(cardp); hw.ms(1200); hw.key(UP, UP, UP); hw.ms(40); check('Pi link test' in hw.text()[hw.text().index(next(l for l in hw.text() if 'Pi link' in l))], 'the Pi link test is on the main page')
+    hw.key(ENTER); hw.ms(800); t = hw.text(); hw.show('22 no pi')
+    check(any('No Pi found' in l for l in t), 'without a Pi it says so')
+    hw.key(ESC); hw.ms(60); check(hw.text()[0].strip().startswith('NEXTDOSVAULT 0.22'), 'Esc goes back to the menu')
+    hw = HW(cardp); hw.pi = PiModel(); hw.ms(1200); hw.key(UP, UP, UP, ENTER); hw.ms(20000); t = hw.text(); hw.show('23 pi link test')
+    print('\n'.join(t))
+    check(hw.pi.file == pib, 'the program reaches the Pi whole (%d of %d bytes)' % (len(hw.pi.file), len(pib)))
+    check(hw.pi.started == 1 and sum(l.endswith('10us') for l in t) == 8 and all(l.split()[-2] == '0' for l in t if l.endswith('10us')), 'logged in, started, eight runs shown')
+    check(all('  4.80     0      10us' in l for l in t if l.endswith('10us')), 'the speed worked out: words x 2 bytes x 48 MHz / clocks')
+    check(not hw.pi.armed, 'the Pi program is stopped afterwards (Ctrl-C) and the link let go')
+    hw.key(ESC); hw.ms(60); check(hw.text()[0].strip().startswith('NEXTDOSVAULT 0.22'), 'and back to the menu')
     print('\n%s' % ('ALL GOOD' if not bad else 'WRONG: ' + '; '.join(bad)))
     sys.exit(bool(bad))

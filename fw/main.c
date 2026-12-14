@@ -11,10 +11,11 @@
 #include "icons.h"
 #include "input.h"
 #include "games.h"
+#include "pi.h"
 #include "../game/lib/service.h"
 #include "fatfs/ff.h"
 
-#define VERSION "NEXTDOSVAULT 0.21"
+#define VERSION "NEXTDOSVAULT 0.22"
 
 // Drives: 0: and 1: are the first FAT32 or exFAT partition of SD0 (the card the
 // Next boots from) and SD1; 2: and 3: are SD0's partitions 2 and 3
@@ -375,7 +376,7 @@ static int page;
 // what an item is: a setting with names for its values, a number, another
 // page, or something to do
 enum { T_PICK, T_NUM, T_PAGE, T_DO };
-enum { DO_START, DO_ADDON, DO_EXIT, DO_BACK, DO_GM, DO_JOIN, DO_TEXT };
+enum { DO_START, DO_ADDON, DO_EXIT, DO_BACK, DO_GM, DO_JOIN, DO_TEXT, DO_PI };
 typedef struct {
 	uint8_t type, min, max, rule;       // T_PAGE, T_DO: max says which; T_DO: min is its number
 	const char *icon, *label;
@@ -415,6 +416,7 @@ static const item_t it_main[] = {
 	PAGE(IC_VIDEO, "Picture", PG_VIDEO, 0),
 	PAGE(IC_AUDIO, "Sound", PG_SOUND, 0),
 	PAGE(IC_THUMB, "Internet game", PG_NET, 0),
+	DO(IC_CPU, "Pi link test", DO_PI, 0, 0),
 	PICK(IC_TRACK, "At start", autoload, n_start, 1),
 	DO(IC_EXIT, "Exit menu", DO_EXIT, 0, 0),
 };
@@ -732,6 +734,7 @@ static void item_key(int k)
 			break;
 		case DO_EXIT:  if (enter && running) { menu_close(); return; } break;
 		case DO_BACK:  if (enter) go_back(); break;
+		case DO_PI:    if (enter) pi_test(); break;
 		case DO_GM:    gm_changed(k == MK_LEFT ? -1 : 1); cfg_save(); break;
 		}
 		break;

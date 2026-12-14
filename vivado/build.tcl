@@ -58,7 +58,7 @@ read_verilog [list \
 	$root/next/osd.v ]
 read_verilog -sv [glob $root/next/hdmi/*.sv]
 
-# the firmware: 14 block RAMs of 1K words, fw_a.hex ... (fw/build.py)
+# the firmware: 15 block RAMs of 1K words, fw_a.hex ... (fw/build.py)
 set fwdir $root/fw/hex
 puts "firmware: $fwdir/fw_*.hex"
 set mems [list]

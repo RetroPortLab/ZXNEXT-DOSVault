@@ -1,8 +1,11 @@
-# ZXNEXT-DOSVAULT v0.21
+# ZXNEXT-DOSVAULT v0.22
 
 A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny, Duke Nukem 3D and Theme Park.
 
 ## What's new
+
+**v0.22: a test of the link to the Pi**
+- **Pi link test**, in the main menu: if your Next has its Raspberry Pi Zero fitted, this measures how fast the core can pass data to and from the Pi. It is the first step towards using the Pi's memory to hold more of a game, which bigger games will need. It changes nothing in the games. Please run it once and send a photo of the results. It starts a small test program on the Pi by itself, which takes a few seconds; Esc stops it.
 
 **v0.21: rooms**
 - **Eight rooms for internet games**, so that eight groups can play at the same time. When you join, a list shows each room: empty, who is waiting and for which game, or playing. This is its first test version.
@@ -172,6 +175,7 @@ A photo of the screen is the best way to report what you see.
 - **Picture:** HDMI at 720p or 480p, 4:3 or square pixels, scanlines, brightness from -4 to +4, vsync (stops the picture tearing, and can slow busy scenes a little), the VGA connector (as the Next is set up, 31 kHz, or 15 kHz RGB), and the frame rate.
 - **Sound:** the music as AdLib or General MIDI, and its instruments, music and effects volume, then the sound's colour. **AdLib** is wide stereo, or as it was on one chip. **Reverb** and **Chorus** are off, light, medium or strong: set both to off for the dry sound of the old cards. **Bass** and **Treble** go from -8 to +8 dB. Below them are a low-pass filter for a softer sound, stereo or mono, and HDMI sound on or off.
 - **Internet game:** play Doom, Heretic, Hexen or Strife with others: see "Playing over the internet" above.
+- **Pi link test:** measures the link to the Next's Raspberry Pi Zero (see "What's new"). Each line is one kind of transfer: its speed in MB a second, how many words came across wrong (this should be 0), and the longest wait for a single word.
 - **At start:** the last game, or this menu.
 
 Brightness, the volumes, AdLib or General MIDI, add-ons, the mouse and everything in Game options and Buttons are kept separately for each game. The rest is shared by all of them.
@@ -224,6 +228,7 @@ Brightness, the volumes, AdLib or General MIDI, add-ons, the mouse and everythin
 - FatFs by ChaN
 - HDMI transmitter from hdl-util/hdmi by Sameer Puri
 - On-screen menu from the MiSTer project
+- Pi link: the Pi start-up and pin layout of NEXTAmiga (Retro Port Lab)
 - Cores-screen picture: drawn for this core, with the Retro Port Lab logo
 
 Licence: GPL v3. The Doom, Heretic, Hexen, Strife and Wolfenstein 3D programs: GPL v2 or later. The Duke Nukem 3D program: GPL v2 or later for the game, and Ken Silverman's licence (BUILDLIC.TXT) for its engine, which allows it to be given away over the internet only, free of charge. The Theme Park program: GPL v3.

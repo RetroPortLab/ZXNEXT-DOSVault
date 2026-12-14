@@ -442,3 +442,30 @@ LUTs and z386's at 19,303 to 21,964 (*measured*, Ideas folder).
   the notes list Build and Descent as non-commercial).
 - Real memory use per game (the notes' figures are not measured), and Doom's zone use
  on a PC build with the zone limited to 3 MB.
+
+## The Pi memory pager (from v0.22)
+
+Mike asked for it on 14 Dec 2026, before Duke 3D netplay: the Next's Pi Zero
+(512 MB) as a paged store behind the 4 MB SRAM, generic for every game, so
+that Hexen and Duke can keep everything loaded and bigger games (Quake first)
+become possible.
+
+**v0.22, the link test.** `next/pi_link.v` (host registers 0x28-0x2F) has the
+Pi's serial console (115200, to start the Pi's program as NEXTAmiga does) and
+a 16-bit link on the accelerator header with NEXTAmiga's pins: AD on GPIO 0-13
+and 26-27, MODE on 16-17, GAP on 18-20, REQ 23, ACK 24, READY 25. Three kinds
+of run: the core reads words one handshake at a time, the Pi pushes words
+with only a strobe (ACK toggles; the core takes AD as sampled before the
+edge), the core writes words one handshake at a time. `pi/pilink.c` is the
+Pi's side (Linux, real-time priority, `/dev/gpiomem`), on the card as
+`/machines/nextdosvault/pilink.bin`, typed in as base64 by `fw/pi.c` (the
+menu's **Pi link test**). Each run reports MB/s, wrong words and the longest
+wait for one word (Linux's pauses). `sim/tb_pilink.v` checks the three runs
+against a model of the Pi; `sim/fwsim.py` checks the login, the upload and the
+page. The firmware needed a 15th block RAM (47/50).
+
+Estimates before measuring: handshake 2-5 MB/s, push 8-15 MB/s.
+
+**Then the pager**, shaped by the figures: 4 KB pages in the SRAM, a page
+table in block RAM, LRU, the game CPU held on a miss while the page comes
+from the Pi (push) and a changed one goes back (core writes).

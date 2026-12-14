@@ -35,6 +35,17 @@
 #define GAME_RQ     REG(0x22)   // read: [31] a request waits, [21:0] its address; write: it is done
 #define GAME_SHOWN  REG(0x23)   // [15:0] pictures finished
 
+// the Pi on the accelerator header (next/pi_link.v)
+#define PI_CON      REG(0x28)   // write: a byte to the Pi's console; read: [8] still sending, [9] the Pi's serial line is high
+#define PI_RX       REG(0x29)   // read: [8] a byte came from the console, [7:0] it (pops)
+#define PI_CTRL     REG(0x2A)   // write: [0] the console, [1] the link may arm, [7:4] [11:8] [15:12] timing;
+                                // read: [0] serial line high, [1] armed, [2] a run is going, [3] the last run timed out
+#define PI_RUN      REG(0x2B)   // write: a test run: [1:0] mode, [4:2] gap, [31:8] words
+#define PI_CLK      REG(0x2C)   // its clocks (48 MHz)
+#define PI_DONE     REG(0x2D)   // its words
+#define PI_LONG     REG(0x2E)   // the longest wait for one word, clocks
+#define PI_ERR      REG(0x2F)   // [31:16] wrong words the Pi saw, [15:0] the core
+
 #define SRAM        0x20000000u // the 4 MB SRAM, in this CPU's memory (data only)
 #define SRAM_SIZE   0x400000u
 

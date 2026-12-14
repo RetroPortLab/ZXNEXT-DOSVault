@@ -1,5 +1,5 @@
-/* NEXTDOSVAULT control CPU: 56 KB block RAM at 0 */
-MEMORY { RAM (rwx) : ORIGIN = 0x00000000, LENGTH = 56K }
+/* NEXTDOSVAULT control CPU: 60 KB block RAM at 0 */
+MEMORY { RAM (rwx) : ORIGIN = 0x00000000, LENGTH = 60K }
 SECTIONS {
 	.text : { KEEP(*start.o(.text.start)) *(.text*) *(.rodata*) *(.srodata*) } > RAM
 	.data : { . = ALIGN(4); *(.data*) *(.sdata*) . = ALIGN(4); } > RAM

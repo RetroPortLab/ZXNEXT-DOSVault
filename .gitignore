@@ -13,3 +13,4 @@ _to_delete/
 *.SF2
 __pycache__/
 sim/*.exe
+pi/build/

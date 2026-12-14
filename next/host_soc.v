@@ -27,6 +27,8 @@
 //   0x22 R  [31] the game asks for something, [21:0] the request's address;
 //        W  it is done
 //   0x23 R  [15:0] pictures the game has finished
+// The Pi on the accelerator header (pi_link.v):
+//   0x28-0x2F  its registers (0x29 pops when read)
 //
 // GPL-3.0
 
@@ -90,7 +92,14 @@ module host_soc #(
 	input             rq_t,
 	input      [21:0] rq_addr,
 	output reg        rq_done_t = 0,
-	input      [15:0] shown
+	input      [15:0] shown,
+
+	// the Pi (pi_link.v): registers 0x28-0x2F
+	output reg        pi_wr = 0,
+	output reg        pi_rd = 0,
+	output      [2:0] pi_a,
+	output reg [31:0] pi_d = 0,
+	input      [31:0] pi_q
 );
 
 // ---------------------------------------------------------------- CPU
@@ -242,6 +251,7 @@ end
 
 // ---------------------------------------------------------------- bus
 wire [5:0] reg_a = mem_addr[7:2];
+assign pi_a = reg_a[2:0];
 reg        io_ack = 0;
 reg [31:0] mem_rdata_io = 0;
 
@@ -251,6 +261,8 @@ always @(posedge clk) begin
 	io_ack    <= 0;
 	io_strobe <= 0;
 	ev_wr     <= 0;
+	pi_wr     <= 0;
+	pi_rd     <= 0;
 
 	// PS/2 receive into FIFOs
 	for (ch = 0; ch < 2; ch = ch + 1)
@@ -338,6 +350,7 @@ always @(posedge clk) begin
 				6'h20: begin ev_d <= mem_wdata; ev_wr <= 1; end
 				6'h21: settings <= mem_wdata;
 				6'h22: rq_done_t <= rq_t;
+				6'h28, 6'h29, 6'h2A, 6'h2B, 6'h2C, 6'h2D, 6'h2E, 6'h2F: begin pi_d <= mem_wdata; pi_wr <= 1; end
 				default: ;
 			endcase
 			io_ack <= 1;
@@ -368,6 +381,7 @@ always @(posedge clk) begin
 				6'h21: mem_rdata_io <= settings;
 				6'h22: mem_rdata_io <= {rq_t ^ rq_done_t, 9'd0, rq_addr};
 				6'h23: mem_rdata_io <= {16'd0, shown};
+				6'h28, 6'h29, 6'h2A, 6'h2B, 6'h2C, 6'h2D, 6'h2E, 6'h2F: begin mem_rdata_io <= pi_q; pi_rd <= (reg_a == 6'h29); end
 				default: mem_rdata_io <= 32'd0;
 			endcase
 			io_ack <= 1;

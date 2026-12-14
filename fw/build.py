@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Builds the control CPU's firmware (RV32IMC, PicoRV32) into fw/hex/fw_?.hex,
-the 14 block RAMs of 1K x 32 that Vivado reads.
+the 15 block RAMs of 1K x 32 that Vivado reads.
 
     python build.py [--uart | --sim]     (--uart: debug text on joystick pin 7;
         --sim: for sim/tb_core.v, into fw/build/simhex)
@@ -12,13 +12,13 @@ import os, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PRE = os.environ.get('RISCV_PREFIX', r'D:\AMDDesignTools\2026.2\gnu\riscv\nt\bin\riscv64-unknown-elf-')
-WORDS = 14336
+WORDS = 15360
 STACK = 1408                       # the least the stack must have left
 # (zmmul: the control CPU has no divider; lib.c divides)
 ARCH = ['-march=rv32ic_zmmul', '-mabi=ilp32']
 CFLAGS = ['-Os', '-ffreestanding', '-fno-common', '-fno-strict-aliasing', '-ffunction-sections', '-fdata-sections', '-msave-restore',
           '-fno-tree-loop-distribute-patterns', '-Wall', '-Wno-unused-function', '-Wno-empty-body', '-Wno-override-init', '-Wno-format-truncation']
-SRCS = ['main.c', 'games.c', 'serve.c', 'lib.c', 'sd.c', 'osd.c', 'input.c', 'fatfs/ff.c', 'fatfs/ffunicode.c']
+SRCS = ['main.c', 'games.c', 'serve.c', 'pi.c', 'lib.c', 'sd.c', 'osd.c', 'input.c', 'fatfs/ff.c', 'fatfs/ffunicode.c']
 
 
 def tool(name, *a, out=False):

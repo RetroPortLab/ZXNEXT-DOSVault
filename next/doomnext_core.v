@@ -59,6 +59,11 @@ module doomnext_core
 	output        esp_cts_n,
 	output        esp_reset,
 
+	// the Pi Zero (accelerator header; pi_link.v)
+	input  [27:0] pi_in,
+	output [27:0] pi_out,
+	output [27:0] pi_oe,
+
 	// video (video_doom.v; clk_mem)
 	output [13:0] fb_a,
 	output  [3:0] fb_we,
@@ -104,7 +109,7 @@ wire soc_sd_cs_n, soc_sd_card, soc_flash;
 assign sd_cs_n  = soc_sd_cs_n |  soc_sd_card | soc_flash;
 assign sd_cs1_n = soc_sd_cs_n | ~soc_sd_card | soc_flash;
 
-localparam FW_WORDS = 14336;    // 56 KB, 14 block RAMs (fw_a.hex ... fw_n.hex)
+localparam FW_WORDS = 15360;    // 60 KB, 15 block RAMs (fw_a.hex ... fw_o.hex; 0.22: one more, for the Pi link test)
 host_soc #(
 	.RAM_WORDS(FW_WORDS),
 	.MS_DIV   (47999),          // 48 MHz: 48000 clocks a ms
@@ -152,7 +157,30 @@ host_soc #(
 	.rq_t         (rq_t),
 	.rq_addr      (rq_addr),
 	.rq_done_t    (rq_done_t),
-	.shown        (shown)
+	.shown        (shown),
+	.pi_wr        (pi_wr),
+	.pi_rd        (pi_rd),
+	.pi_a         (pi_a),
+	.pi_d         (pi_d),
+	.pi_q         (pi_q)
+);
+
+// ------------------------------------------------------------------ the Pi (0.22: the link test)
+wire        pi_wr, pi_rd;
+wire  [2:0] pi_a;
+wire [31:0] pi_d, pi_q;
+pi_link #(.UART_DIV(416)) pi
+(
+	.clk   (clk_sys),
+	.reset (reset),
+	.wr    (pi_wr),
+	.rd    (pi_rd),
+	.a     (pi_a),
+	.d     (pi_d),
+	.q     (pi_q),
+	.pi_in (pi_in),
+	.pi_out(pi_out),
+	.pi_oe (pi_oe)
 );
 
 next_keyb keyb (.clk(clk_sys), .row_n(keyb_row_n), .col_n(keyb_col_n), .matrix(keyb_matrix));
