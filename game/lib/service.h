@@ -9,6 +9,8 @@
 #define GH_MAGIC   0x4D41474Eu          // "NGAM"
 #define GH_SAVES_BY_EXT 2
 #define GH_NET 4
+#define GH_CLASS 8
+#define GH_DM 16
 typedef struct {
 	uint32_t jump;
 	uint32_t magic;
@@ -16,7 +18,8 @@ typedef struct {
 	uint32_t bytes;                 // the program file's size
 	uint32_t flags;                 // [0] takes add-on files (PWADs), [1] the saves' folder is named after
 	                                // the data file's extension, as its name is always the same,
-	                                // [2] can be played over the internet
+	                                // [2] can be played over the internet, [3] as one of Hexen's three
+	                                // classes, [4] only as a deathmatch
 	uint32_t spare[3];
 	char     title[32];             // shown in the menu
 	char     dir[32];               // its folder on the card: "/nextdosvault/doom"

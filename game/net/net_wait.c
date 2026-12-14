@@ -1,5 +1,6 @@
 // NEXTDOSVAULT: the screens before an internet game: how the connection goes, and
-// who is there.  In the game's own small letters, which the WAD always has.
+// who is there.  In the game's own small letters, which the WAD always has
+// (Doom's and Strife's are STCFN033 ..., Heretic's and Hexen's FONTA01 ...).
 // GPL-2.0 or later
 #include <ctype.h>
 #include <stdio.h>
@@ -24,6 +25,7 @@ static patch_t *letter(int c)
     c = toupper(c);
     if (c <= ' ' || c > '_') return NULL;
     snprintf(name, sizeof(name), "STCFN%03d", c);
+    if (W_CheckNumForName(name) < 0 && c <= 'Z') snprintf(name, sizeof(name), "FONTA%02d", c - ' ');
     return W_CheckNumForName(name) < 0 ? NULL : W_CacheLumpName(name, PU_CACHE);
 }
 
@@ -76,7 +78,7 @@ static void draw(boolean starting)
     {
         d->player_names[i][MAXPLAYERNAME - 1] = 0;
         snprintf(s, sizeof(s), "%d. %s%s", i + 1, d->player_names[i], i == d->consoleplayer ? "  (you)" : "");
-        text(90, 64 + i * 11, s);
+        text(90, d->max_players > 4 ? 57 + i * 9 : 64 + i * 11, s);
     }
     if (net_local_is_freedoom != (unsigned) d->is_freedoom || memcmp(net_local_wad_sha1sum, d->wad_sha1sum, sizeof(sha1_digest_t)))
         text(-1, 132, "Your WAD files differ from player 1's!");

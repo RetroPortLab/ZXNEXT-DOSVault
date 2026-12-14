@@ -1,8 +1,12 @@
-# ZXNEXT-DOSVAULT v0.19
+# ZXNEXT-DOSVAULT v0.20
 
 A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny, Duke Nukem 3D and Theme Park.
 
 ## What's new
+
+**v0.20: Heretic, Hexen and Strife over the internet**
+- **Heretic, Hexen and Strife can be played with others over the internet**, the same way as Doom: up to four players in Heretic, eight in Hexen and Strife. This is its first test version.
+- In Hexen, choose to be the fighter, the cleric or the mage in **Internet game**.
 
 **v0.19: the WiFi stays off until you need it**
 - The Next's WiFi module is off until you choose **Join the game**. Joining takes a few seconds longer, as the module has to start and find your network.
@@ -113,7 +117,7 @@ If the file isn't there, the menu says so and the music stays AdLib. A few very 
 
 ## Playing over the internet
 
-For Doom, Doom II, Final Doom, Freedoom and the others in the `doom` folder.
+For Doom, Doom II, Final Doom, Freedoom and the others in the `doom` folder, and for Heretic, Hexen and Strife. Doom and Heretic are for up to four players, Hexen and Strife for up to eight.
 
 **Once:** join your WiFi network in NextZXOS, with its WiFi setup. The Next's WiFi module remembers the network, and this core uses it. The core never asks for your WiFi password.
 
@@ -124,11 +128,17 @@ For Doom, Doom II, Final Doom, Freedoom and the others in the `doom` folder.
 4. Choose **Join the game**. The screen shows who is there.
 5. The first player to join is player 1, and starts the game with Fire or Enter when everybody is there. Player 1's **Game** (co-operative, deathmatch, or deathmatch 2, where things you take come back), **Skill** and **Level** count for everybody.
 
+**In Hexen,** each player also chooses a **Hexen class**. It needs version 1.1 of `hexen.wad`, as it does for one player.
+
+**Strife** is always a deathmatch with others, as it was on the PC.
+
+**Heretic and Hexen** have one kind of deathmatch, so deathmatch 2 is the same there.
+
 Esc, or Start on the pad, leaves the waiting screen. The core's menu doesn't pause an internet game, as the others play on.
 
 There is one game at a time on the server, and nobody can join once it has started. If you reset the Next or choose another game while playing, the server takes up to half a minute to notice: wait that long before you join again.
 
-**On a PC:** Chocolate Doom 3.1, started with `-connect 149.248.206.177` and the same game file.
+**On a PC:** Chocolate Doom 3.1, started with `-connect 149.248.206.177` and the same game file. Heretic, Hexen and Strife have their own programs in it: Chocolate Heretic, Chocolate Hexen and Chocolate Strife.
 
 **If it doesn't work,** the menu's bottom line says why:
 - "The WiFi module doesn't answer": switch the Next off and on, and try again.
@@ -156,7 +166,7 @@ A photo of the screen is the best way to report what you see.
 - **Controls:** Mega Drive pads on or off, which port is player 1, and **Buttons**, the pad's buttons for the chosen game. Mouse on or off, and its speed.
 - **Picture:** HDMI at 720p or 480p, 4:3 or square pixels, scanlines, brightness from -4 to +4, vsync (stops the picture tearing, and can slow busy scenes a little), the VGA connector (as the Next is set up, 31 kHz, or 15 kHz RGB), and the frame rate.
 - **Sound:** the music as AdLib or General MIDI, and its instruments, music and effects volume, then the sound's colour. **AdLib** is wide stereo, or as it was on one chip. **Reverb** and **Chorus** are off, light, medium or strong: set both to off for the dry sound of the old cards. **Bass** and **Treble** go from -8 to +8 dB. Below them are a low-pass filter for a softer sound, stereo or mono, and HDMI sound on or off.
-- **Internet game:** play Doom with others: see "Playing over the internet" above.
+- **Internet game:** play Doom, Heretic, Hexen or Strife with others: see "Playing over the internet" above.
 - **At start:** the last game, or this menu.
 
 Brightness, the volumes, AdLib or General MIDI, add-ons, the mouse and everything in Game options and Buttons are kept separately for each game. The rest is shared by all of them.

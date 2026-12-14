@@ -838,6 +838,21 @@ void D_DoomMain(void)
         autostart = true;
     }
 
+    // NEXTDOSVAULT: the menu's Internet game page gives the level as a number:
+    // E1M1 = 1, E2M1 = 10 ...
+
+    p = M_CheckParmWithArgs("-level", 1);
+    if (p)
+    {
+        int n = atoi(myargv[p + 1]) - 1;
+        int episodes = W_CheckNumForName("E2M1") < 0 ? 1 : W_CheckNumForName("E4M1") < 0 ? 3 : 5;
+
+        if (n < 0) n = 0;
+        startepisode = n / 9 < episodes ? n / 9 + 1 : episodes;
+        startmap = n % 9 + 1;
+        autostart = true;
+    }
+
 //
 // init subsystems
 //

@@ -2016,6 +2016,20 @@ void D_DoomMain (void)
         autostart = true;
     }
 
+    // NEXTDOSVAULT: the level from the menu's Internet game page
+    p = M_CheckParmWithArgs("-level", 1);
+
+    if (p)
+    {
+        char name[9];
+
+        startmap = atoi(myargv[p+1]);
+        M_snprintf(name, sizeof(name), "map%02d", startmap);
+        if (W_CheckNumForName(name) < 0)
+            startmap = 1;
+        autostart = true;
+    }
+
     if (testcontrols)
     {
         startepisode = 1;

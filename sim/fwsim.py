@@ -194,7 +194,7 @@ if __name__ == '__main__':
 
     hw.ms(700)
     hw.show('1 main'); t = hw.text()
-    check(hw.osd_on and 'NEXTDOSVAULT 0.19' in t[0] and 'choose one' in t[1], 'the menu opens on a new card')
+    check(hw.osd_on and 'NEXTDOSVAULT 0.20' in t[0] and 'choose one' in t[1], 'the menu opens on a new card')
     check(hw.reg[0x1B] & 0x4000 and hw.reg[0x1B] & 8, 'a new install starts at 720p, 4:3')
     hw.key(ENTER); hw.ms(200); hw.show('2 games'); t = hw.text()
     check('Doom (shareware)' in t[1] and 'Doom II' in t[2] and 'Too new' in t[3] and 'Hardware test' in t[4], 'the games found, in order')
@@ -271,9 +271,19 @@ if __name__ == '__main__':
     hw.key(DOWN, RIGHT, DOWN, RIGHT, DOWN); hw.key(*[RIGHT] * 11); hw.ms(60); t = hw.text(); hw.show('10e set'); check('deathmatch' in t[4] and '12 or E2M3' in t[6], 'what is played')
     cfg = cardn.read('/nextdosvault/nextdosvault.cfg').decode(); check('server=doom.ex-1:2\nplayer=uu\n' in cfg and 'net_level=12\n' in cfg, 'it is kept')
     hw.key(*[UP] * 5, ENTER); hw.ms(1500); a = bytes(hw.sram[0x480:0x800]).split(b'\0')[0].decode(); print(a)
-    check('player=uu\narg=-connect\narg=doom.ex-1:2\narg=-deathmatch\narg=-skill\narg=4\narg=-level\narg=12\n' in a and not hw.osd_on and hw.reg[0x1C] & 1, 'and the game is told')
+    check('player=uu\narg=-connect\narg=doom.ex-1:2\narg=-deathmatch\narg=-skill\narg=4\narg=-level\narg=12\narg=-class\narg=0\n' in a and not hw.osd_on and hw.reg[0x1C] & 1, 'and the game is told')
     hw.pad(1 << 10 | 1 << 6); hw.pad(0); hw.ms(60); check(hw.osd_on and not hw.reg[0x1C] & 2, 'the menu does not pause a game with others')
-    print('args: %d bytes of 896' % len(a)); hw = was
+    print('args: %d bytes of 896' % len(a))
+    # Hexen has classes, Strife only deathmatch
+    for title, data, flags in (('Hexen', 'hexen.wad', 13), ('Strife', 'strife1.wad', 21)):
+        cardn = vault({'machines': {'nextdosvault': {'games': {title.lower() + '.bin': prog(title, data + ':' + title, flags)}}}, 'doom': {data: wad}})
+        hw = HW(cardn); hw.ms(1200); hw.key(ENTER); hw.ms(300); hw.key(ENTER); hw.ms(1500)
+        hw.pad(1 << 10 | 1 << 6); hw.pad(0); hw.ms(60); hw.key(*[DOWN] * 8, ENTER); hw.ms(60); hw.key(*[DOWN] * 6, RIGHT, RIGHT); hw.ms(60); t = hw.text(); hw.show('10f ' + title)
+        if title == 'Hexen': check('co-operative' in t[4] and 'class' in t[7] and 'ma' in t[7].split('class')[1], 'Hexen: a class')
+        else: check('deathmatch' in t[4] and 'hter' in t[7], 'Strife: always deathmatch, and no class')
+        hw.key(*[UP] * 6, ENTER); hw.ms(1500); a = bytes(hw.sram[0x480:0x800]).split(b'\0')[0].decode()
+        check('arg=-class\narg=%d\n' % (2 if title == 'Hexen' else 0) in a, 'and the game is told: ' + title)
+    hw = was
     # the game ends itself
     hw.sram[0x201100:0x201120] = b'out of memory'.ljust(32, b'\0')
     hw.ask(7, mem=0x201100); hw.ms(100)

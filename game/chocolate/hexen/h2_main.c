@@ -308,6 +308,9 @@ void D_IdentifyVersion(void)
 	maxplayers = 4;
     }
 
+    // NEXTDOSVAULT: v1.0 (with -v10override) has the life gems of four players
+    if (W_CheckNumForName("CLUS1MSG") < 0) maxplayers = 4;
+
     // The v1.0 IWAD file is missing a bunch of lumps that can cause the game
     // to crash, so we exit with an error if the user tries to play with it.
     // But we provide an override command line flag if they really want to
@@ -862,6 +865,7 @@ static void WarpCheck(void)
     //
 
     p = M_CheckParm("-warp");
+    if (!p) p = M_CheckParm("-level");         // NEXTDOSVAULT: from the menu's Internet game page
     if (p && p < myargc - 1)
     {
         WarpMap = atoi(myargv[p + 1]);

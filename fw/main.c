@@ -11,9 +11,10 @@
 #include "icons.h"
 #include "input.h"
 #include "games.h"
+#include "../game/lib/service.h"
 #include "fatfs/ff.h"
 
-#define VERSION "NEXTDOSVAULT 0.19"
+#define VERSION "NEXTDOSVAULT 0.20"
 
 // Drives: 0: and 1: are the first FAT32 or exFAT partition of SD0 (the card the
 // Next boots from) and SD1; 2: and 3: are SD0's partitions 2 and 3
@@ -73,7 +74,7 @@ static const cfg_t cfg_num[] = {       // (the first ones are a game's own)
 	{ "adlib_stereo", &opl_wide, 1, 1 }, { "reverb", &reverb, 3, 2 }, { "chorus", &chorus, 3, 1 }, { "bass", &bass, 8, 5 }, { "treble", &treble, 8, 4 },
 	 { "hdmi_audio", &hdmi_audio, 1, 1 },
 	{ "megadrive_pads", &mdpad, 1, 1 }, { "swap_ports", &joyswap, 1, 0 }, { "autoload", &autoload, 1, 1 },
-	{ "net_game", &net_kind, 2, 0 }, { "net_skill", &net_skill, 5, 3 }, { "net_level", &net_level, 36, 1 },
+	{ "net_game", &net_kind, 2, 0 }, { "net_skill", &net_skill, 5, 3 }, { "net_level", &net_level, 45, 1 }, { "net_class", &net_class, 2, 0 },
 };
 #define CFG_NUMS (sizeof(cfg_num) / sizeof(cfg_num[0]))
 
@@ -398,6 +399,7 @@ static const char *const n_port[]   = { "left port", "right port" };
 static const char *const n_start[]  = { "this menu", "the last game" };
 static const char *const n_detail[] = { "high", "low" };
 static const char *const n_kind[]   = { "co-operative", "deathmatch", "deathmatch 2" };
+static const char *const n_class[]  = { "fighter", "cleric", "mage" };
 
 #define PAGE(ic, l, p, r)            { T_PAGE, 0, p, r, ic, l, 0, 0 }
 #define DO(ic, l, d, n, r)           { T_DO, n, d, r, ic, l, 0, 0 }
@@ -461,7 +463,8 @@ static const item_t it_net[] = {
 	DO(IC_FILE, "Your name", DO_TEXT, 1, 1),
 	PICK(IC_MACHINE, "Game", net_kind, n_kind, 0),
 	NUM(IC_MACHINE, "Skill", net_skill, 1, 5, 0),
-	NUM(IC_MACHINE, "Level", net_level, 1, 36, 1),
+	NUM(IC_MACHINE, "Level", net_level, 1, 45, 0),
+	PICK(IC_JOYSTICK, "Hexen class", net_class, n_class, 1),
 	DO(IC_EXIT, "Back", DO_BACK, 0, 0),
 };
 #define PG(title, items) { title, items, sizeof(items) / sizeof(items[0]) }
@@ -482,6 +485,7 @@ static int item_off(const item_t *i)
 	if (i->v == &scanlines) return rgb || !hdmi720;
 	if (i->v == &mouse_speed) return !mouse;
 	if (i->v == &opl_wide) return mono;
+	if (i->v == &net_class) return cur < 0 || !(game[cur].net & GH_CLASS);
 	return 0;
 }
 
@@ -520,6 +524,7 @@ static const char *item_value(const item_t *i, int sel)
 	if (i->v == &hdmi720 && vga_rgb()) return "480p (VGA is RGB)";
 	if (i->v == &scanlines && item_off(i)) return "(720p only)";
 	if (i->v == &screen_size && screen_size < 3) return "set in the game";
+	if (i->v == &net_kind && !net_kind && cur >= 0 && (game[cur].net & GH_DM)) return n_kind[1];      // (Strife)
 	if (i->type == T_PICK) return i->names[*i->v];
 	if (i->v == &bright && bright < 4) snprintf_(v, sizeof(v), "-%d", 4 - bright);
 	else if (i->v == &net_level) snprintf_(v, sizeof(v), "%d or E%dM%d", net_level, (net_level - 1) / 9 + 1, (net_level - 1) % 9 + 1);
@@ -564,7 +569,7 @@ static void draw_menu(void)
 		if (page == PG_MAIN && !sd_mounted) draw_footer("No SD card (FAT32 or exFAT)", 1);
 		else if (status_msg[0]) draw_footer(status_msg, 1);
 		else if (editing) draw_footer("Type it, then Enter", 0);
-		else if (page == PG_NET && s->type <= T_NUM) draw_footer("\x1e \x1f change   Player 1's count", 0);
+		else if (page == PG_NET && s->type <= T_NUM && s->v != &net_class) draw_footer("\x1e \x1f change   Player 1's count", 0);
 		else if (s->type <= T_NUM) draw_footer(page == PG_MAIN ? "\x1e \x1f change   Esc close" : "\x1e \x1f change   Esc back", 0);
 		else if (page == PG_MAIN && running && log_line[0] && s->max == DO_EXIT) draw_footer(log_line, 0);
 		else draw_footer(page == PG_MAIN ? "Enter select   Esc close" : "Enter select   Esc back", 0);

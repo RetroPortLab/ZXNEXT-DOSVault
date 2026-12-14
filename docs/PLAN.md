@@ -6,6 +6,20 @@ card, with the core's settings and log beside them: `VAULT` in fw/games.h.)
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## Internet play for Heretic, Hexen and Strife (v0.20)
+
+- All four Chocolate games are linked with `game/net/` now (`game/nonet/` is left, unused). The
+  server and the packets needed nothing: Chocolate Doom's server takes any of them.
+- `-level` in each game's main: Heretic as Doom (E1M1 = 1 ... E5M9 = 45), Hexen as its own -warp, Strife
+  the map's number. `-class` is Hexen's own. The menu always sends both.
+- Header flags: GH_CLASS (the menu's "Hexen class" counts), GH_DM (Strife: only deathmatch). Deathmatch 2
+  sends -deathmatch and -altdeath, as Heretic and Hexen don't know the second.
+- `net_wait.c`: STCFN letters, or FONTA ones; room for eight names.
+- Simulated through the live server with the real data: two players each in Heretic, Hexen and Strife
+  for about 95 seconds, and eight in Strife for a minute, without a desync. Hexen's was with a v1.0 file and
+  -v10override (which now means four players: v1.0 has the life gems of four). Not tried: Hexen v1.1
+  data online, more than two in Hexen and Heretic, real Nexts.
+
 ## The WiFi module held in reset (v0.19)
 
 - `esp_uart.v` holds the module's reset line (U8) low from power-on and whenever no game runs;

@@ -1,4 +1,4 @@
 chocolate/*.c
 chocolate/hexen/*.c
 port/*.c
-nonet/*.c
+net/*.c
