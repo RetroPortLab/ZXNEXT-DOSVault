@@ -502,14 +502,22 @@ static int fpu(uint32_t in, uint32_t *r, int *wr)
 	if (rm == 7) rm = fcsr >> 5 & 7;
 	if ((in & 127) != 0x53) {
 		if ((in >> 25 & 3) != 0) return 0;
-		float m = a * b;
-		switch (in & 127) {
-		case 0x43: fset(rd, fmaf(a, b, c)); break;
-		case 0x47: fset(rd, fmaf(a, b, -c)); break;
-		case 0x4B: fset(rd, fmaf(-a, b, c)); break;
-		case 0x4F: fset(rd, fmaf(-a, b, -c)); break;
+		// VexRiscv's FPU fuses them, but now and then the last bit differs from a true fused
+		// sum (7 times in 300, in game/fputest on tb_game.v).  NG_FMA: 0 fused, 1 the product
+		// rounded first, 2 cut short first, 3 by doubles
+		static int fm = -1; if (fm < 0) fm = getenv("NG_FMA") ? atoi(getenv("NG_FMA")) : 0;
+		volatile float m = a * b;
+		if (fm == 2) { double d = (double)a * b; m = (float)d; if (fabs((double)m) > fabs(d)) m = nextafterf(m, 0); }
+		if (fm == 0 || fm == 3) {
+			double p = (double)a * b, cc = (in & 127) == 0x47 || (in & 127) == 0x4F ? -c : c; if ((in & 127) >= 0x4B) p = -p;
+			fset(rd, fm == 0 ? fmaf((in & 127) >= 0x4B ? -a : a, b, cc) : (float)(p + cc)); clk += 3; return 1;
 		}
-		(void)m;
+		switch (in & 127) {
+		case 0x43: fset(rd, m + c); break;
+		case 0x47: fset(rd, m - c); break;
+		case 0x4B: fset(rd, -m + c); break;
+		case 0x4F: fset(rd, -m - c); break;
+		}
 		clk += 3;
 		return 1;
 	}

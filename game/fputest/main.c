@@ -44,16 +44,21 @@ int main(int argc, char **argv)
 	__asm__ volatile("csrw 0xBC0, %0" :: "r"(1));
 	ng_irq_on(1 << 11);
 
-	h = 0;
+	uint32_t hs[9] = { 0 };
 	for (int i = 0; i < 3000; i++) {
 		float a = val(), b = val(), c = val();
-		h = h * 31 + bits(a + b); h = h * 31 + bits(a - b); h = h * 31 + bits(a * b);
-		h = h * 31 + bits(b != 0 ? a / b : a);
-		h = h * 31 + bits(fmaf(a, b, c)); h = h * 31 + bits(-fmaf(a, b, -c));
-		h = h * 31 + bits(fminf(a, b)) + bits(fmaxf(a, c));
-		h = h * 31 + (a < b) + 2 * (a <= c) + 4 * (b == c) + 8 * (a == a);
-		h = h * 31 + bits(copysignf(a, b)) + bits(-a) + bits(fabsf(b));
+		hs[0] = hs[0] * 31 + bits(a + b) + bits(a - b);
+		hs[1] = hs[1] * 31 + bits(a * b);
+		hs[2] = hs[2] * 31 + bits(b != 0 ? a / b : a);
+		hs[3] = hs[3] * 31 + bits(fmaf(a, b, c));
+		hs[4] = hs[4] * 31 + bits(-fmaf(a, b, -c));
+		hs[5] = hs[5] * 31 + bits(fminf(a, b)) + bits(fmaxf(a, c));
+		hs[6] = hs[6] * 31 + (a < b) + 2 * (a <= c) + 4 * (b == c) + 8 * (a == a);
+		hs[7] = hs[7] * 31 + bits(copysignf(a, b)) + bits(-a) + bits(fabsf(b));
 	}
+	SHOW("add", hs[0]); SHOW("mul", hs[1]); SHOW("div", hs[2]); SHOW("fma", hs[3]); SHOW("fnma", hs[4]);
+	SHOW("minmax", hs[5]); SHOW("compare", hs[6]); SHOW("sign", hs[7]);
+	h = hs[0] ^ hs[1];
 	SHOW("arith", h);
 	h = 0;
 	for (int i = 0; i < 2000; i++) {

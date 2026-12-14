@@ -28,7 +28,10 @@ skeleton. Where the two differ, "As built" is right.
 - Files: `/nextdosvault/quake/id1/pak0.pak` (or pak0.pak in `quake`), saves and config.cfg in `saves/pak`.
 - sim/ngemu.c builds on Linux too, runs RV32F, and has the pager's window with the measured times (0.2 ms
   a page in, 1 ms more for a dirty one; NG_PI=1, NG_PGHIST=1, NG_PGFROM=ms). game/fputest: the FPU's sums,
-  for ngemu and tb_game.v.
+  for ngemu and tb_game.v. On tb_game.v with VexRiscv_FullFpu.v: add, sub, mul, div, sqrt, the
+  conversions, compares, min/max, sign moves and float loads and stores give the same sums as ngemu, with
+  the sample interrupt running and no pin faults. The fused multiply-adds (which gcc makes from a * b + c)
+  are fused, but 7 in 300 differ from a true fused result in the last bit.
 - Simulated, the full game's pak files: demo1 (E1M3) plays right, about 3 to 4 pictures a second at the
   full view, level loading about 8 s; the pager held the CPU 5% of the time in play. Profile: spans
   (D_DrawSpans8) 18%, surface building 19%, the rest spread. No music (CD audio).
