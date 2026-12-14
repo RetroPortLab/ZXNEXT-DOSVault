@@ -37,6 +37,9 @@
 #include "net_server.h"
 #include "net_sdl.h"
 #include "net_loop.h"
+#ifdef NET_PLAY
+#include "net_next.h"           // NEXTDOSVAULT
+#endif
 
 // The complete set of data for a particular tic.
 
@@ -436,6 +439,9 @@ boolean D_InitNetGame(net_connect_data_t *connect_data)
     I_AtExit(D_QuitNetGame, true);
 
     player_class = connect_data->player_class;
+#ifdef NET_PLAY
+    net_mission = connect_data->gamemission;            // NEXTDOSVAULT: for the list of rooms
+#endif
 
     //!
     // @category net

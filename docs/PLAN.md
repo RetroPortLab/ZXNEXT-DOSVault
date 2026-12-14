@@ -6,6 +6,18 @@ card, with the core's settings and log beside them: `VAULT` in fw/games.h.)
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## Rooms (v0.21)
+
+- The server (netserver v0.3) runs a chocolate-server for each of 8 rooms, on UDP 2342, 2344 ...
+  2356, behind one relay. VEC STRIKE's gateway on TCP 7777 is not touched.
+- `net_esp.c`: `net_ask` opens a link to a room, sends a query packet and waits for the answer.
+  `-room n` goes straight in; without it, or with 0, `net_wait.c`'s `net_choose_room` shows the
+  list. Two rooms in a row without an answer end the looking. If only the first answers, it is
+  a server with no rooms and the game joins it, as before.
+- Simulated: Doom in room 1, Heretic in room 2 and Strife in room 3 at the same time, two
+  players each, the Strife ones finding each other by the list. Servers: 2.3 MB of memory each
+  in the test build.
+
 ## Internet play for Heretic, Hexen and Strife (v0.20)
 
 - All four Chocolate games are linked with `game/net/` now (`game/nonet/` is left, unused). The

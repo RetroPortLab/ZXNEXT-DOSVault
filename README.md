@@ -1,8 +1,11 @@
-# ZXNEXT-DOSVAULT v0.20
+# ZXNEXT-DOSVAULT v0.21
 
 A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny, Duke Nukem 3D and Theme Park.
 
 ## What's new
+
+**v0.21: rooms**
+- **Eight rooms for internet games**, so that eight groups can play at the same time. When you join, a list shows each room: empty, who is waiting and for which game, or playing. This is its first test version.
 
 **v0.20: Heretic, Hexen and Strife over the internet**
 - **Heretic, Hexen and Strife can be played with others over the internet**, the same way as Doom: up to four players in Heretic, eight in Hexen and Strife. This is its first test version.
@@ -125,8 +128,10 @@ For Doom, Doom II, Final Doom, Freedoom and the others in the `doom` folder, and
 1. Every player needs the same game file, the same version of it, and the same add-ons.
 2. Choose the game in **Game**, then open the menu and go to **Internet game**.
 3. **Server** is the game server's address, filled in already. To use another one, press Enter on it, type the address, and press Enter. Give **Your name** the same way. With a pad, up and down change the last letter, left takes it out and right adds one.
-4. Choose **Join the game**. The screen shows who is there.
-5. The first player to join is player 1, and starts the game with Fire or Enter when everybody is there. Player 1's **Game** (co-operative, deathmatch, or deathmatch 2, where things you take come back), **Skill** and **Level** count for everybody.
+4. Choose **Join the game**. A list shows the server's rooms: go to one with up and down, and go in with Fire or Enter. Right looks again. It starts you on a room where others wait to play the same game, or else on an empty one. To play with friends, agree on a room's number first.
+   If you always use the same room, set **Room** to its number and the list is left out.
+   The next screen shows who is there.
+5. The first player in a room is player 1, and starts the game with Fire or Enter when everybody is there. Player 1's **Game** (co-operative, deathmatch, or deathmatch 2, where things you take come back), **Skill** and **Level** count for everybody.
 
 **In Hexen,** each player also chooses a **Hexen class**. It needs version 1.1 of `hexen.wad`, as it does for one player.
 
@@ -136,9 +141,9 @@ For Doom, Doom II, Final Doom, Freedoom and the others in the `doom` folder, and
 
 Esc, or Start on the pad, leaves the waiting screen. The core's menu doesn't pause an internet game, as the others play on.
 
-There is one game at a time on the server, and nobody can join once it has started. If you reset the Next or choose another game while playing, the server takes up to half a minute to notice: wait that long before you join again.
+Each room has one game at a time, and nobody can join once it has started. If you reset the Next or choose another game while playing, the server takes up to half a minute to notice: wait that long before you join again.
 
-**On a PC:** Chocolate Doom 3.1, started with `-connect 149.248.206.177` and the same game file. Heretic, Hexen and Strife have their own programs in it: Chocolate Heretic, Chocolate Hexen and Chocolate Strife.
+**On a PC:** Chocolate Doom 3.1, started with `-connect 149.248.206.177` and the same game file. That is room 1; room 2 is `149.248.206.177:2344`, room 3 is `:2346`, and so on up to room 8 at `:2356`. Heretic, Hexen and Strife have their own programs in it: Chocolate Heretic, Chocolate Hexen and Chocolate Strife.
 
 **If it doesn't work,** the menu's bottom line says why:
 - "The WiFi module doesn't answer": switch the Next off and on, and try again.

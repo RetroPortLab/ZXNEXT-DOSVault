@@ -18,6 +18,7 @@
 #include "doomtype.h"
 #include "i_system.h"
 #include "i_timer.h"
+#include "m_argv.h"
 #include "net_defs.h"
 #include "net_io.h"
 #include "net_packet.h"
@@ -284,22 +285,59 @@ static boolean esp_init(void)
 
 // ------------------------------------------------------------ the module for net_io.c
 static net_addr_t server;
+int net_room, net_mission;
+static char host[64];               // the server, and its first room's port
+static int port;
+
+static int open_link(int room, uint32_t ms)
+{
+    // (a port of our own: the server tells players behind one router apart by it)
+    snprintf(open_cmd, sizeof(open_cmd), "AT+CIPSTART=\"UDP\",\"%s\",%d,%d,0", host, port + 2 * (room - 1), 20000 + (int) (NG_US % 30000));
+    return command(open_cmd, ms);
+}
+
+// (before there is a link for the game: all of it is done here, not in the interrupt)
+int net_ask(int room, const byte *question, int n, byte *answer, int max)
+{
+    uint32_t t;
+    int len = 0;
+    errors = 0;
+    to_us.in = to_us.out = to_esp.in = to_esp.out = 0;
+    if (open_link(room, 5000) == R_OK)
+    {
+        strcat(open_cmd, "\r\n");
+        set_state(S_IDLE);
+        for (int tries = 0; tries < 2 && !len; tries++)
+        {
+            queue_put(&to_esp, question, n);
+            for (t = NG_MS; NG_MS - t < 600 && !(len = queue_next(&to_us)); ) pump();
+        }
+        if (len > max) len = max;
+        for (int i = 0; i < len; i++) answer[i] = AT(&to_us, to_us.out + 2 + i);
+        for (t = NG_MS; state != S_IDLE && NG_MS - t < 500; ) pump();
+    }
+    state = S_SHUT;
+    command("AT+CIPCLOSE", 500);
+    to_us.in = to_us.out = to_esp.in = to_esp.out = 0;
+    return len;
+}
 
 static net_addr_t *esp_resolve(const char *name)
 {
-    char host[64];
     const char *c = strchr(name, ':');
-    int port = c ? atoi(c + 1) : PORT, n = c ? c - name : (int) strlen(name), r;
+    int n = c ? c - name : (int) strlen(name), r;
+    port = c ? atoi(c + 1) : PORT;
     if (state != S_SHUT) return &server;
     if (n < 1 || n >= (int) sizeof(host)) I_Error("The server's address is wrong");
     memcpy(host, name, n);
     host[n] = 0;
     if (port < 1 || port > 65535 || strspn(host, "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-_") != (unsigned) n) I_Error("The server's address is wrong");
+    r = M_CheckParmWithArgs("-room", 1);
+    net_room = r ? atoi(myargv[r + 1]) : 0;
+    if (net_room < 1 || net_room > NET_ROOMS) net_room = net_choose_room();
     net_screen("Internet game", "Calling the server");
-    // (a port of our own: the server tells players behind one router apart by it)
-    snprintf(open_cmd, sizeof(open_cmd), "AT+CIPSTART=\"UDP\",\"%s\",%d,%d,0", host, port, 20000 + (int) (NG_US % 30000));
-    r = command(open_cmd, 10000);
-    if (r != R_OK) r = command(open_cmd, 10000);
+    r = open_link(net_room, 10000);
+    if (r != R_OK) r = open_link(net_room, 10000);
     if (r != R_OK) I_Error("Can't find the server");
     strcat(open_cmd, "\r\n");
     server.module = &net_sdl_module;
