@@ -1,11 +1,14 @@
-# ZXNEXT-DOSVAULT v0.27
+# ZXNEXT-DOSVAULT v0.28
 
 A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny, Duke Nukem 3D, Theme Park and Quake.
 
 ## What's new
 
+**v0.28: Quake's console from the Next's keyboard**
+- EXTEND + C on the Next's keyboard is the ` key, which opens and closes Quake's console.
+
 **v0.27: see the Quake helper at work**
-- In Quake's console (the ` key, left of 1), type `span 0` to draw without the v0.26 helper and `span 1` to use it again, to compare the speed. `timedemo demo1` in the console plays the first demo as fast as it can and shows the pictures a second at the end.
+- In Quake's console (the ` key, left of 1 on a PC keyboard; EXTEND + C on the Next's from v0.28), type `span 0` to draw without the v0.26 helper and `span 1` to use it again, to compare the speed. `timedemo demo1` in the console plays the first demo as fast as it can and shows the pictures a second at the end.
 
 **v0.26: Quake faster again**
 - The core now has a helper that draws Quake's walls and floors while the game processor gets on with the rest of the picture. Expect roughly another 10 to 15% more pictures a second than in v0.25.
@@ -223,9 +226,9 @@ Brightness, the volumes, AdLib or General MIDI, add-ons, the mouse and everythin
 
 **Theme Park:** a mouse is best, but a pad is enough. On the pad, the directions move the pointer (faster the longer you hold them), B is the left mouse button, C the right one, A cancels, Start is Enter, Z opens and closes the park, and Y and X make time go slower and faster. On the keyboard, the cursor keys move the view, the keypad's 0 and full stop are the mouse's buttons, O opens and closes the park, P pauses, + and - change the speed, and F5, F6 and F7 list the shops, rides and staff. Click at the very top of the screen for the game's own menu, which has ten places for saved games, or use Alt + S to save and Alt + L to load. At the fastest speed a full park is drawn less smoothly.
 
-**Quake:** the cursor keys move, Ctrl fires, Space jumps, Shift runs, Alt strafes, , and . step sideways, A and Z look up and down, D and C swim up and down, 1 to 8 choose a weapon, / and [ go to the next and the one before. The mouse looks around, fires with the left button and walks forward with the right one. - and = make the view smaller and bigger: smaller is quicker. Esc opens the game's own menu; F6 saves and F9 loads quickly. On the pad, B fires, C jumps, A runs, Y strafes, Z goes to the next weapon and X to the one before.
+**Quake:** the cursor keys move, Ctrl fires, Space jumps, Shift runs, Alt strafes, , and . step sideways, A and Z look up and down, D and C swim up and down, 1 to 8 choose a weapon, / and [ go to the next and the one before. The mouse looks around, fires with the left button and walks forward with the right one. - and = make the view smaller and bigger: smaller is quicker. Esc opens the game's own menu; F6 saves and F9 loads quickly; ` (EXTEND + C on the Next's keyboard) opens the console. On the pad, B fires, C jumps, A runs, Y strafes, Z goes to the next weapon and X to the one before.
 
-**The Next's keyboard:** CAPS SHIFT is Shift, SYMBOL SHIFT is Ctrl, GRAPH is Alt, CAPS LOCK is Tab, EDIT and BREAK are Esc. EXTEND with a number is F1 to F10.
+**The Next's keyboard:** CAPS SHIFT is Shift, SYMBOL SHIFT is Ctrl, GRAPH is Alt, CAPS LOCK is Tab, EDIT and BREAK are Esc. EXTEND with a number is F1 to F10. EXTEND with V, B, N and M gives / \ [ and ], and EXTEND with C gives ` (which opens Quake's console).
 
 **The Next's buttons:** Drive opens the menu, NMI is Esc, Reset starts the game again (hold it for two seconds to go back to the Next).
 

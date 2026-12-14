@@ -282,7 +282,7 @@ static const uint16_t memb_map[56] = {
 	[K(6,0)]=0x05A, [K(6,1)]=0x04B, [K(6,2)]=0x042, [K(6,3)]=0x03B, [K(6,4)]=0x033, [K(6,5)]=0x066, [K(6,6)]=0x174,
 	[K(7,0)]=0x029, [K(7,1)]=0x014, [K(7,2)]=0x03A, [K(7,3)]=0x031, [K(7,4)]=0x032, [K(7,5)]=0x16B, [K(7,6)]=0x172,
 };
-// EXTEND + a key: 1 .. 0 F1 .. F10; V /, B \, N [, M ]
+// EXTEND + a key: 1 .. 0 F1 .. F10; V /, B \, N [, M ], C ` (Quake's console)
 static uint16_t memb_ext(int i)
 {
 	static const uint8_t fkey[10] = { 0x05, 0x06, 0x04, 0x0C, 0x03, 0x0B, 0x83, 0x0A, 0x01, 0x09 };
@@ -293,6 +293,7 @@ static uint16_t memb_ext(int i)
 	case K(7,4): return 0x05D;   // B: backslash
 	case K(7,3): return 0x054;   // N: [
 	case K(7,2): return 0x05B;   // M: ]
+	case K(0,3): return 0x00E;   // C: ` (0.28: Quake's console)
 	}
 	return 0;
 }
