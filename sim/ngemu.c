@@ -274,7 +274,28 @@ static void request(uint32_t a)
 }
 
 // ------------------------------------------------------------ the caches (direct mapped, 4 KB, 32-byte lines)
-static uint32_t itag[128], dtag[128];
+static uint32_t itag[1024][2], dtag[1024][2];
+static uint8_t ilru[1024], dlru[1024];
+static uint32_t isets = 128, iways = 2;   // the code cache: NG_IC=bytes, NG_IW=ways (the core: 8192, 2 from 0.25; 4096, 1 before)
+static int ihit(uint32_t a)
+{
+	uint32_t l = a >> 5, i = l & (isets - 1);
+	if (itag[i][0] == l) { ilru[i] = 1; return 1; }
+	if (iways > 1 && itag[i][1] == l) { ilru[i] = 0; return 1; }
+	int w = iways > 1 ? ilru[i] : 0;
+	itag[i][w] = l; ilru[i] = !w;
+	return 0;
+}
+static uint32_t dsets = 128, dways = 2;   // the data cache: NG_DC=bytes, NG_DW=ways (the core: 8192, 2 from 0.25; 4096, 1 before)
+static int dhit(uint32_t a)
+{
+	uint32_t l = a >> 5, i = l & (dsets - 1);
+	if (dtag[i][0] == l) { dlru[i] = 1; return 1; }
+	if (dways > 1 && dtag[i][1] == l) { dlru[i] = 0; return 1; }
+	int w = dways > 1 ? dlru[i] : 0;
+	dtag[i][w] = l; dlru[i] = !w;
+	return 0;
+}
 static uint64_t imiss, dmiss, stores, loads;
 #define LINE_COST 38       // (measured: game/simtest on sim/tb_game.v)
 
@@ -449,8 +470,7 @@ static inline uint32_t load(uint32_t a, int n)
 	if (a >> 28 >= 9) return io_rd(a) >> (8 * (a & 3));
 	if (a >> 31) { clk += 12; if ((a & 0x7FFFFFFF) >= PG_BASE) pg_touch(a, 0); }
 	else {
-		uint32_t t = a >> 12, i = a >> 5 & 127;
-		if (dtag[i] != t) { dtag[i] = t; dmiss++; clk += LINE_COST; if (a >= PG_BASE) pg_touch(a, 0); }
+		if (!dhit(a)) { dmiss++; clk += LINE_COST; if (a >= PG_BASE) pg_touch(a, 0); }
 	}
 	uint32_t v; memcpy(&v, mp(a), 4);
 	return v;
@@ -585,7 +605,7 @@ static void run(void)
 		uint64_t c0 = clk;
 		uint32_t p0 = pc;
 		if (pc >= MEM || pc & 3) { trap(pc & 3 ? 0 : 1, pc); if (pc >= MEM) { snprintf(why, sizeof(why), "lost at %08X", p0); return; } continue; }
-		{ uint32_t t = pc >> 12, i = pc >> 5 & 127; if (itag[i] != t) { itag[i] = t; imiss++; clk += LINE_COST; } }
+		if (!ihit(pc)) { imiss++; clk += LINE_COST; }
 		uint32_t in; memcpy(&in, ram + pc, 4);
 		uint32_t rd = in >> 7 & 31, f3 = in >> 12 & 7, a = x[in >> 15 & 31], b = x[in >> 20 & 31], npc = pc + 4, r = 0;
 		int32_t ii = (int32_t)in >> 20;
@@ -706,6 +726,10 @@ int main(int argc, char **argv)
 	snprintf(p, sizeof(p), "%s/pcm.raw", outdir); fpcm = fopen(p, "wb");
 	wt_init();
 	esp_init();
+	if (getenv("NG_IW")) iways = atoi(getenv("NG_IW")) > 1 ? 2 : 1;
+	if (getenv("NG_IC")) { isets = atoi(getenv("NG_IC")) / 32 / iways; if (isets < 1) isets = 1; if (isets > 1024) isets = 1024; }
+	if (getenv("NG_DW")) dways = atoi(getenv("NG_DW")) > 1 ? 2 : 1;
+	if (getenv("NG_DC")) { dsets = atoi(getenv("NG_DC")) / 32 / dways; if (dsets < 1) dsets = 1; if (dsets > 1024) dsets = 1024; }
 	memset(itag, 0xFF, sizeof(itag)); memset(dtag, 0xFF, sizeof(dtag));
 	run();
 	shot("last");

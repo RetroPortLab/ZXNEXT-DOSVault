@@ -137,6 +137,9 @@ void InsertLinkAfter (link_t *l, link_t *after)
 
 void Q_memset (void *dest, int fill, int count)
 {
+#ifdef NEXT
+	memset (dest, fill, count); return;
+#endif
 	int             i;
 	
 	if ( (((long)dest | count) & 3) == 0)
@@ -153,6 +156,9 @@ void Q_memset (void *dest, int fill, int count)
 
 void Q_memcpy (void *dest, void *src, int count)
 {
+#ifdef NEXT
+	memcpy (dest, src, count); return;
+#endif
 	int             i;
 	
 	if (( ( (long)dest | (long)src | count) & 3) == 0 )
@@ -1396,7 +1402,9 @@ int COM_FindFile (char *filename, int *handle, FILE **file)
 			for (i=0 ; i<pak->numfiles ; i++)
 				if (!strcmp (pak->files[i].name, filename))
 				{       // found it!
+#ifndef NEXT
 					Sys_Printf ("PackFile: %s : %s\n",pak->filename, filename);
+#endif
 					if (handle)
 					{
 						*handle = pak->handle;
@@ -1448,7 +1456,9 @@ int COM_FindFile (char *filename, int *handle, FILE **file)
 				strcpy (netpath, cachepath);
 			}	
 
+#ifndef NEXT
 			Sys_Printf ("FindFile: %s\n",netpath);
+#endif
 			com_filesize = Sys_FileOpenRead (netpath, &i);
 			if (handle)
 				*handle = i;

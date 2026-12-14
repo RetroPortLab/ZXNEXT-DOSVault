@@ -1,4 +1,4 @@
-// NEXTDOSVAULT: the game's machine.  A VexRiscv (RV32IMF from 0.24: with a single-precision FPU; 4 KB + 4 KB caches) on
+// NEXTDOSVAULT: the game's machine.  A VexRiscv (RV32IMF from 0.24: with a single-precision FPU; 8 KB + 8 KB two-way caches from 0.25) on
 // clk_mem (96 MHz), the SRAM, and the registers a game sees.  This is the
 // contract between the core and every game program (game/lib/ngame.h is its C
 // side); CONTRACT goes up when it changes in a way old programs can't live

@@ -6,6 +6,22 @@ card, with the core's settings and log beside them: `VAULT` in fw/games.h.)
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## Faster Quake: bigger CPU caches (v0.25)
+
+- The game CPU's caches: 8 KB two-way for code and for data (were 4 KB, one way). `rtl/vexriscv/gen/README.md`
+  says how; `pack_rams.py` makes each data cache way one RAMB36 with byte writes (SpinalHDL's four byte
+  memories took four half-empty RAMB18) and puts the tags and the register file in LUT RAM, so the CPU takes
+  4 block RAM tiles, one fewer than in v0.24. Yosys: about 5,500 LUTs for the CPU (v0.24 about 4,800).
+- Simulated (ngemu, timedemo demo1, 60 s of play): v0.24 9.7 pictures a second; data cache 8 KB two-way 11.5;
+  both caches 8 KB two-way 14.0 (timedemo 14.4). 16 KB data cache: little more. The Next ran v0.24 at about
+  12, so about 17 is expected. ngemu models the caches (NG_IC/NG_IW, NG_DC/NG_DW; default now the v0.25 ones).
+- Quake's code: D_DrawSpans8 steps the perspective every 16 pixels (was 8) with the pixel loop unrolled;
+  -O3 for d_scan.c, r_surf.c, d_polyse.c; Q_memcpy/Q_memset are the C library's; no "PackFile:" log lines.
+  About 5%. A hot.txt (code order) gained nothing measurable but is kept.
+- Tried and dropped: a 1 MB surface cache, taking the pool down to 64 sets: the pager then held the CPU 4
+  times as long and the whole was slower (11.2 against 14.1).
+- tb_game.v with the new CPU: fputest gives the same sums as v0.24's CPU, no pin faults.
+
 ## Quake, and the game CPU's FPU (v0.24)
 
 - The game CPU is `rtl/vexriscv/VexRiscv_FullFpu.v`: the same LiteX "full" VexRiscv with VexRiscv's

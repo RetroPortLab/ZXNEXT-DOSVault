@@ -1,3 +1,4 @@
+// NEXT: -O3
 /*
 Copyright (C) 1996-1997 Id Software, Inc.
 
@@ -247,7 +248,119 @@ void Turbulent8 (espan_t *pspan)
 }
 
 
-#if	!id386
+#if	defined(NEXT)
+
+/*
+=============
+D_DrawSpans8 (NEXT: 16-pixel steps of perspective, the pixel loop unrolled)
+=============
+*/
+void D_DrawSpans8 (espan_t *pspan)
+{
+	int				count, spancount;
+	unsigned char	*pbase, *pdest;
+	fixed16_t		s, t, snext, tnext, sstep, tstep;
+	float			sdivz, tdivz, zi, z, du, dv, spancountminus1;
+	float			sdivz16stepu, tdivz16stepu, zi16stepu;
+	int				cw = cachewidth;
+
+	sstep = 0;
+	tstep = 0;
+
+	pbase = (unsigned char *)cacheblock;
+
+	sdivz16stepu = d_sdivzstepu * 16;
+	tdivz16stepu = d_tdivzstepu * 16;
+	zi16stepu = d_zistepu * 16;
+
+	do
+	{
+		pdest = (unsigned char *)((byte *)d_viewbuffer +
+				(screenwidth * pspan->v) + pspan->u);
+
+		count = pspan->count;
+
+		du = (float)pspan->u;
+		dv = (float)pspan->v;
+
+		sdivz = d_sdivzorigin + dv*d_sdivzstepv + du*d_sdivzstepu;
+		tdivz = d_tdivzorigin + dv*d_tdivzstepv + du*d_tdivzstepu;
+		zi = d_ziorigin + dv*d_zistepv + du*d_zistepu;
+		z = (float)0x10000 / zi;
+
+		s = (int)(sdivz * z) + sadjust;
+		if (s > bbextents) s = bbextents;
+		else if (s < 0) s = 0;
+
+		t = (int)(tdivz * z) + tadjust;
+		if (t > bbextentt) t = bbextentt;
+		else if (t < 0) t = 0;
+
+		do
+		{
+			spancount = count >= 16 ? 16 : count;
+			count -= spancount;
+
+			if (count)
+			{
+				sdivz += sdivz16stepu;
+				tdivz += tdivz16stepu;
+				zi += zi16stepu;
+				z = (float)0x10000 / zi;
+
+				snext = (int)(sdivz * z) + sadjust;
+				if (snext > bbextents) snext = bbextents;
+				else if (snext < 16) snext = 16;
+
+				tnext = (int)(tdivz * z) + tadjust;
+				if (tnext > bbextentt) tnext = bbextentt;
+				else if (tnext < 16) tnext = 16;
+
+				sstep = (snext - s) >> 4;
+				tstep = (tnext - t) >> 4;
+			}
+			else
+			{
+				spancountminus1 = (float)(spancount - 1);
+				sdivz += d_sdivzstepu * spancountminus1;
+				tdivz += d_tdivzstepu * spancountminus1;
+				zi += d_zistepu * spancountminus1;
+				z = (float)0x10000 / zi;
+				snext = (int)(sdivz * z) + sadjust;
+				if (snext > bbextents) snext = bbextents;
+				else if (snext < 16) snext = 16;
+
+				tnext = (int)(tdivz * z) + tadjust;
+				if (tnext > bbextentt) tnext = bbextentt;
+				else if (tnext < 16) tnext = 16;
+
+				if (spancount > 1)
+				{
+					static const int rcp[16] = { 0, 65536, 32768, 21845, 16384, 13107, 10922, 9362, 8192, 7281, 6553, 5957, 5461, 5041, 4681, 4369 };
+					int r = rcp[spancount - 1];	// (biased low, like the divide)
+					sstep = (int)(((long long)(snext - s) * r) >> 16);
+					tstep = (int)(((long long)(tnext - t) * r) >> 16);
+				}
+			}
+
+			pdest += spancount;
+			switch (spancount)
+			{
+#define P(n)		case n: pdest[-n] = pbase[(s >> 16) + (t >> 16) * cw]; s += sstep; t += tstep;
+			P(16) P(15) P(14) P(13) P(12) P(11) P(10) P(9)
+			P(8) P(7) P(6) P(5) P(4) P(3) P(2) P(1)
+#undef P
+			}
+
+			s = snext;
+			t = tnext;
+
+		} while (count > 0);
+
+	} while ((pspan = pspan->pnext) != NULL);
+}
+
+#elif	!id386
 
 /*
 =============

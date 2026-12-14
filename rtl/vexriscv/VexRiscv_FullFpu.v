@@ -1745,7 +1745,7 @@ module VexRiscv (
   reg [63:0] memory_to_writeBack_FPU_OPCODE_string;
   `endif
 
-  (* no_rw_check , ram_style = "block" *) reg [31:0] RegFilePlugin_regFile [0:31] /* verilator public */ ;
+  (* no_rw_check , ram_style = "distributed" *) reg [31:0] RegFilePlugin_regFile [0:31] /* verilator public */ ;
 
   assign _zz_when = (|{decodeExceptionPort_valid,IBusCachedPlugin_decodeExceptionPort_valid});
   assign _zz_memory_MUL_LOW = ($signed(_zz_memory_MUL_LOW_1) + $signed(_zz_memory_MUL_LOW_4));
@@ -14721,24 +14721,29 @@ module DataCache (
 
   reg        [21:0]   ways_0_tags_spinal_port0;
   reg        [31:0]   ways_0_data_spinal_port0;
+  reg        [21:0]   ways_1_tags_spinal_port0;
+  reg        [31:0]   ways_1_data_spinal_port0;
   wire       [21:0]   _zz_ways_0_tags_port;
+  wire       [21:0]   _zz_ways_1_tags_port;
   wire       [0:0]    _zz_when;
   wire       [2:0]    _zz_loader_counter_valueNext;
   wire       [0:0]    _zz_loader_counter_valueNext_1;
-  wire       [1:0]    _zz_loader_waysAllocator;
+  wire       [2:0]    _zz_loader_waysAllocator;
   reg                 _zz_1;
   reg                 _zz_2;
+  reg                 _zz_3;
+  reg                 _zz_4;
   wire                haltCpu;
   reg                 tagsReadCmd_valid;
   reg        [6:0]    tagsReadCmd_payload;
   reg                 tagsWriteCmd_valid;
-  reg        [0:0]    tagsWriteCmd_payload_way;
+  reg        [1:0]    tagsWriteCmd_payload_way;
   reg        [6:0]    tagsWriteCmd_payload_address;
   reg                 tagsWriteCmd_payload_data_valid;
   reg                 tagsWriteCmd_payload_data_error;
   reg        [19:0]   tagsWriteCmd_payload_data_address;
   reg                 tagsWriteLastCmd_valid;
-  reg        [0:0]    tagsWriteLastCmd_payload_way;
+  reg        [1:0]    tagsWriteLastCmd_payload_way;
   reg        [6:0]    tagsWriteLastCmd_payload_address;
   reg                 tagsWriteLastCmd_payload_data_valid;
   reg                 tagsWriteLastCmd_payload_data_error;
@@ -14746,7 +14751,7 @@ module DataCache (
   reg                 dataReadCmd_valid;
   reg        [9:0]    dataReadCmd_payload;
   reg                 dataWriteCmd_valid;
-  reg        [0:0]    dataWriteCmd_payload_way;
+  reg        [1:0]    dataWriteCmd_payload_way;
   reg        [9:0]    dataWriteCmd_payload_address;
   reg        [31:0]   dataWriteCmd_payload_data;
   reg        [3:0]    dataWriteCmd_payload_mask;
@@ -14760,6 +14765,16 @@ module DataCache (
   wire       [31:0]   ways_0_dataReadRsp;
   wire                when_DataCache_l646;
   wire                when_DataCache_l649;
+  wire                _zz_ways_1_tagsReadRsp_valid;
+  wire                ways_1_tagsReadRsp_valid;
+  wire                ways_1_tagsReadRsp_error;
+  wire       [19:0]   ways_1_tagsReadRsp_address;
+  wire       [21:0]   _zz_ways_1_tagsReadRsp_valid_1;
+  wire                _zz_ways_1_dataReadRspMem;
+  wire       [31:0]   ways_1_dataReadRspMem;
+  wire       [31:0]   ways_1_dataReadRsp;
+  wire                when_DataCache_l646_1;
+  wire                when_DataCache_l649_1;
   wire                when_DataCache_l668;
   wire                rspSync;
   wire                rspLast;
@@ -14768,8 +14783,10 @@ module DataCache (
   wire                when_DataCache_l690;
   reg        [3:0]    _zz_stage0_mask;
   wire       [3:0]    stage0_mask;
-  wire       [0:0]    stage0_dataColisions;
-  wire       [0:0]    stage0_wayInvalidate;
+  reg        [1:0]    stage0_dataColisions;
+  wire       [9:0]    _zz_stage0_dataColisions;
+  wire       [3:0]    _zz_stage0_dataColisions_1;
+  wire       [1:0]    stage0_wayInvalidate;
   wire                stage0_isAmo;
   wire                when_DataCache_l777;
   reg                 stageA_request_wr;
@@ -14779,13 +14796,15 @@ module DataCache (
   reg        [3:0]    stageA_mask;
   wire                stageA_isAmo;
   wire                stageA_isLrsc;
-  wire       [0:0]    stageA_wayHits;
+  wire       [1:0]    stageA_wayHits;
   wire                when_DataCache_l777_2;
-  reg        [0:0]    stageA_wayInvalidate;
+  reg        [1:0]    stageA_wayInvalidate;
   wire                when_DataCache_l777_3;
-  reg        [0:0]    stage0_dataColisions_regNextWhen;
-  wire       [0:0]    _zz_stageA_dataColisions;
-  wire       [0:0]    stageA_dataColisions;
+  reg        [1:0]    stage0_dataColisions_regNextWhen;
+  reg        [1:0]    _zz_stageA_dataColisions;
+  wire       [9:0]    _zz_stageA_dataColisions_1;
+  wire       [3:0]    _zz_stageA_dataColisions_2;
+  wire       [1:0]    stageA_dataColisions;
   wire                when_DataCache_l828;
   reg                 stageB_request_wr;
   reg        [1:0]    stageB_request_size;
@@ -14806,17 +14825,23 @@ module DataCache (
   reg                 stageB_tagsReadRsp_0_error;
   reg        [19:0]   stageB_tagsReadRsp_0_address;
   wire                when_DataCache_l827_1;
+  reg                 stageB_tagsReadRsp_1_valid;
+  reg                 stageB_tagsReadRsp_1_error;
+  reg        [19:0]   stageB_tagsReadRsp_1_address;
+  wire                when_DataCache_l827_2;
   reg        [31:0]   stageB_dataReadRsp_0;
+  wire                when_DataCache_l827_3;
+  reg        [31:0]   stageB_dataReadRsp_1;
   wire                when_DataCache_l826;
-  reg        [0:0]    stageB_wayInvalidate;
+  reg        [1:0]    stageB_wayInvalidate;
   wire                stageB_consistancyHazard;
   wire                when_DataCache_l826_1;
-  reg        [0:0]    stageB_dataColisions;
+  reg        [1:0]    stageB_dataColisions;
   wire                when_DataCache_l826_2;
   reg                 stageB_unaligned;
   wire                when_DataCache_l826_3;
-  reg        [0:0]    stageB_waysHitsBeforeInvalidate;
-  wire       [0:0]    stageB_waysHits;
+  reg        [1:0]    stageB_waysHitsBeforeInvalidate;
+  wire       [1:0]    stageB_waysHits;
   wire                stageB_waysHit;
   wire       [31:0]   stageB_dataMux;
   wire                when_DataCache_l826_4;
@@ -14856,7 +14881,7 @@ module DataCache (
   reg        [2:0]    loader_counter_value;
   wire                loader_counter_willOverflowIfInc;
   wire                loader_counter_willOverflow;
-  reg        [0:0]    loader_waysAllocator;
+  reg        [1:0]    loader_waysAllocator;
   reg                 loader_error;
   wire                loader_kill;
   reg                 loader_killReg;
@@ -14866,21 +14891,19 @@ module DataCache (
   reg                 loader_valid_regNext;
   wire                when_DataCache_l1130;
   wire                when_DataCache_l1133;
-  (* no_rw_check , ram_style = "block" *) reg [21:0] ways_0_tags [0:127];
-  (* no_rw_check , ram_style = "block" *) reg [7:0] ways_0_data_symbol0 [0:1023];
-  (* no_rw_check , ram_style = "block" *) reg [7:0] ways_0_data_symbol1 [0:1023];
-  (* no_rw_check , ram_style = "block" *) reg [7:0] ways_0_data_symbol2 [0:1023];
-  (* no_rw_check , ram_style = "block" *) reg [7:0] ways_0_data_symbol3 [0:1023];
-  reg [7:0] _zz_ways_0_datasymbol_read;
-  reg [7:0] _zz_ways_0_datasymbol_read_1;
-  reg [7:0] _zz_ways_0_datasymbol_read_2;
-  reg [7:0] _zz_ways_0_datasymbol_read_3;
+  (* no_rw_check , ram_style = "distributed" *) reg [21:0] ways_0_tags [0:127];
+  (* no_rw_check , ram_style = "block" *) reg [31:0] ways_0_data [0:1023];
+  reg [31:0] ways_0_data_word;
+  (* no_rw_check , ram_style = "distributed" *) reg [21:0] ways_1_tags [0:127];
+  (* no_rw_check , ram_style = "block" *) reg [31:0] ways_1_data [0:1023];
+  reg [31:0] ways_1_data_word;
 
   assign _zz_when = 1'b1;
   assign _zz_loader_counter_valueNext_1 = loader_counter_willIncrement;
   assign _zz_loader_counter_valueNext = {2'd0, _zz_loader_counter_valueNext_1};
-  assign _zz_loader_waysAllocator = {loader_waysAllocator,loader_waysAllocator[0]};
+  assign _zz_loader_waysAllocator = {loader_waysAllocator,loader_waysAllocator[1]};
   assign _zz_ways_0_tags_port = {tagsWriteCmd_payload_data_address,{tagsWriteCmd_payload_data_error,tagsWriteCmd_payload_data_valid}};
+  assign _zz_ways_1_tags_port = {tagsWriteCmd_payload_data_address,{tagsWriteCmd_payload_data_error,tagsWriteCmd_payload_data_valid}};
   always @(posedge clk) begin
     if(_zz_ways_0_tagsReadRsp_valid) begin
       ways_0_tags_spinal_port0 <= ways_0_tags[tagsReadCmd_payload];
@@ -14888,49 +14911,84 @@ module DataCache (
   end
 
   always @(posedge clk) begin
-    if(_zz_2) begin
+    if(_zz_4) begin
       ways_0_tags[tagsWriteCmd_payload_address] <= _zz_ways_0_tags_port;
     end
   end
 
   always @(*) begin
-    ways_0_data_spinal_port0 = {_zz_ways_0_datasymbol_read_3, _zz_ways_0_datasymbol_read_2, _zz_ways_0_datasymbol_read_1, _zz_ways_0_datasymbol_read};
+    ways_0_data_spinal_port0 = ways_0_data_word;
   end
   always @(posedge clk) begin
     if(_zz_ways_0_dataReadRspMem) begin
-      _zz_ways_0_datasymbol_read <= ways_0_data_symbol0[dataReadCmd_payload];
-      _zz_ways_0_datasymbol_read_1 <= ways_0_data_symbol1[dataReadCmd_payload];
-      _zz_ways_0_datasymbol_read_2 <= ways_0_data_symbol2[dataReadCmd_payload];
-      _zz_ways_0_datasymbol_read_3 <= ways_0_data_symbol3[dataReadCmd_payload];
+      ways_0_data_word <= ways_0_data[dataReadCmd_payload];
     end
   end
 
   always @(posedge clk) begin
-    if(dataWriteCmd_payload_mask[0] && _zz_1) begin
-      ways_0_data_symbol0[dataWriteCmd_payload_address] <= dataWriteCmd_payload_data[7 : 0];
+    if(_zz_3) begin
+      if(dataWriteCmd_payload_mask[0]) ways_0_data[dataWriteCmd_payload_address][7:0] <= dataWriteCmd_payload_data[7:0];
+      if(dataWriteCmd_payload_mask[1]) ways_0_data[dataWriteCmd_payload_address][15:8] <= dataWriteCmd_payload_data[15:8];
+      if(dataWriteCmd_payload_mask[2]) ways_0_data[dataWriteCmd_payload_address][23:16] <= dataWriteCmd_payload_data[23:16];
+      if(dataWriteCmd_payload_mask[3]) ways_0_data[dataWriteCmd_payload_address][31:24] <= dataWriteCmd_payload_data[31:24];
     end
-    if(dataWriteCmd_payload_mask[1] && _zz_1) begin
-      ways_0_data_symbol1[dataWriteCmd_payload_address] <= dataWriteCmd_payload_data[15 : 8];
+  end
+
+  always @(posedge clk) begin
+    if(_zz_ways_1_tagsReadRsp_valid) begin
+      ways_1_tags_spinal_port0 <= ways_1_tags[tagsReadCmd_payload];
     end
-    if(dataWriteCmd_payload_mask[2] && _zz_1) begin
-      ways_0_data_symbol2[dataWriteCmd_payload_address] <= dataWriteCmd_payload_data[23 : 16];
+  end
+
+  always @(posedge clk) begin
+    if(_zz_2) begin
+      ways_1_tags[tagsWriteCmd_payload_address] <= _zz_ways_1_tags_port;
     end
-    if(dataWriteCmd_payload_mask[3] && _zz_1) begin
-      ways_0_data_symbol3[dataWriteCmd_payload_address] <= dataWriteCmd_payload_data[31 : 24];
+  end
+
+  always @(*) begin
+    ways_1_data_spinal_port0 = ways_1_data_word;
+  end
+  always @(posedge clk) begin
+    if(_zz_ways_1_dataReadRspMem) begin
+      ways_1_data_word <= ways_1_data[dataReadCmd_payload];
+    end
+  end
+
+  always @(posedge clk) begin
+    if(_zz_1) begin
+      if(dataWriteCmd_payload_mask[0]) ways_1_data[dataWriteCmd_payload_address][7:0] <= dataWriteCmd_payload_data[7:0];
+      if(dataWriteCmd_payload_mask[1]) ways_1_data[dataWriteCmd_payload_address][15:8] <= dataWriteCmd_payload_data[15:8];
+      if(dataWriteCmd_payload_mask[2]) ways_1_data[dataWriteCmd_payload_address][23:16] <= dataWriteCmd_payload_data[23:16];
+      if(dataWriteCmd_payload_mask[3]) ways_1_data[dataWriteCmd_payload_address][31:24] <= dataWriteCmd_payload_data[31:24];
     end
   end
 
   always @(*) begin
     _zz_1 = 1'b0;
-    if(when_DataCache_l649) begin
+    if(when_DataCache_l649_1) begin
       _zz_1 = 1'b1;
     end
   end
 
   always @(*) begin
     _zz_2 = 1'b0;
-    if(when_DataCache_l646) begin
+    if(when_DataCache_l646_1) begin
       _zz_2 = 1'b1;
+    end
+  end
+
+  always @(*) begin
+    _zz_3 = 1'b0;
+    if(when_DataCache_l649) begin
+      _zz_3 = 1'b1;
+    end
+  end
+
+  always @(*) begin
+    _zz_4 = 1'b0;
+    if(when_DataCache_l646) begin
+      _zz_4 = 1'b1;
     end
   end
 
@@ -14945,6 +15003,16 @@ module DataCache (
   assign ways_0_dataReadRsp = ways_0_dataReadRspMem[31 : 0];
   assign when_DataCache_l646 = (tagsWriteCmd_valid && tagsWriteCmd_payload_way[0]);
   assign when_DataCache_l649 = (dataWriteCmd_valid && dataWriteCmd_payload_way[0]);
+  assign _zz_ways_1_tagsReadRsp_valid = (tagsReadCmd_valid && (! io_cpu_memory_isStuck));
+  assign _zz_ways_1_tagsReadRsp_valid_1 = ways_1_tags_spinal_port0;
+  assign ways_1_tagsReadRsp_valid = _zz_ways_1_tagsReadRsp_valid_1[0];
+  assign ways_1_tagsReadRsp_error = _zz_ways_1_tagsReadRsp_valid_1[1];
+  assign ways_1_tagsReadRsp_address = _zz_ways_1_tagsReadRsp_valid_1[21 : 2];
+  assign _zz_ways_1_dataReadRspMem = (dataReadCmd_valid && (! io_cpu_memory_isStuck));
+  assign ways_1_dataReadRspMem = ways_1_data_spinal_port0;
+  assign ways_1_dataReadRsp = ways_1_dataReadRspMem[31 : 0];
+  assign when_DataCache_l646_1 = (tagsWriteCmd_valid && tagsWriteCmd_payload_way[1]);
+  assign when_DataCache_l649_1 = (dataWriteCmd_valid && dataWriteCmd_payload_way[1]);
   always @(*) begin
     tagsReadCmd_valid = 1'b0;
     if(when_DataCache_l668) begin
@@ -14989,9 +15057,9 @@ module DataCache (
   end
 
   always @(*) begin
-    tagsWriteCmd_payload_way = 1'bx;
+    tagsWriteCmd_payload_way = 2'bxx;
     if(when_DataCache_l856) begin
-      tagsWriteCmd_payload_way = 1'b1;
+      tagsWriteCmd_payload_way = 2'b11;
     end
     if(loader_done) begin
       tagsWriteCmd_payload_way = loader_waysAllocator;
@@ -15050,7 +15118,7 @@ module DataCache (
   end
 
   always @(*) begin
-    dataWriteCmd_payload_way = 1'bx;
+    dataWriteCmd_payload_way = 2'bxx;
     if(stageB_cpuWriteToCache) begin
       dataWriteCmd_payload_way = stageB_waysHits;
     end
@@ -15122,18 +15190,30 @@ module DataCache (
   end
 
   assign stage0_mask = (_zz_stage0_mask <<< io_cpu_execute_address[1 : 0]);
-  assign stage0_dataColisions[0] = (((dataWriteCmd_valid && dataWriteCmd_payload_way[0]) && (dataWriteCmd_payload_address == io_cpu_execute_address[11 : 2])) && ((stage0_mask & dataWriteCmd_payload_mask[3 : 0]) != 4'b0000));
-  assign stage0_wayInvalidate = 1'b0;
+  assign _zz_stage0_dataColisions = io_cpu_execute_address[11 : 2];
+  assign _zz_stage0_dataColisions_1 = dataWriteCmd_payload_mask[3 : 0];
+  always @(*) begin
+    stage0_dataColisions[0] = (((dataWriteCmd_valid && dataWriteCmd_payload_way[0]) && (dataWriteCmd_payload_address == _zz_stage0_dataColisions)) && ((stage0_mask & _zz_stage0_dataColisions_1) != 4'b0000));
+    stage0_dataColisions[1] = (((dataWriteCmd_valid && dataWriteCmd_payload_way[1]) && (dataWriteCmd_payload_address == _zz_stage0_dataColisions)) && ((stage0_mask & _zz_stage0_dataColisions_1) != 4'b0000));
+  end
+
+  assign stage0_wayInvalidate = 2'b00;
   assign stage0_isAmo = 1'b0;
   assign when_DataCache_l777 = (! io_cpu_memory_isStuck);
   assign when_DataCache_l777_1 = (! io_cpu_memory_isStuck);
   assign io_cpu_memory_isWrite = stageA_request_wr;
   assign stageA_isAmo = 1'b0;
   assign stageA_isLrsc = 1'b0;
-  assign stageA_wayHits = ((io_cpu_memory_mmuRsp_physicalAddress[31 : 12] == ways_0_tagsReadRsp_address) && ways_0_tagsReadRsp_valid);
+  assign stageA_wayHits = {((io_cpu_memory_mmuRsp_physicalAddress[31 : 12] == ways_1_tagsReadRsp_address) && ways_1_tagsReadRsp_valid),((io_cpu_memory_mmuRsp_physicalAddress[31 : 12] == ways_0_tagsReadRsp_address) && ways_0_tagsReadRsp_valid)};
   assign when_DataCache_l777_2 = (! io_cpu_memory_isStuck);
   assign when_DataCache_l777_3 = (! io_cpu_memory_isStuck);
-  assign _zz_stageA_dataColisions[0] = (((dataWriteCmd_valid && dataWriteCmd_payload_way[0]) && (dataWriteCmd_payload_address == io_cpu_memory_address[11 : 2])) && ((stageA_mask & dataWriteCmd_payload_mask[3 : 0]) != 4'b0000));
+  assign _zz_stageA_dataColisions_1 = io_cpu_memory_address[11 : 2];
+  assign _zz_stageA_dataColisions_2 = dataWriteCmd_payload_mask[3 : 0];
+  always @(*) begin
+    _zz_stageA_dataColisions[0] = (((dataWriteCmd_valid && dataWriteCmd_payload_way[0]) && (dataWriteCmd_payload_address == _zz_stageA_dataColisions_1)) && ((stageA_mask & _zz_stageA_dataColisions_2) != 4'b0000));
+    _zz_stageA_dataColisions[1] = (((dataWriteCmd_valid && dataWriteCmd_payload_way[1]) && (dataWriteCmd_payload_address == _zz_stageA_dataColisions_1)) && ((stageA_mask & _zz_stageA_dataColisions_2) != 4'b0000));
+  end
+
   assign stageA_dataColisions = (stage0_dataColisions_regNextWhen | _zz_stageA_dataColisions);
   assign when_DataCache_l828 = (! io_cpu_writeBack_isStuck);
   always @(*) begin
@@ -15146,6 +15226,8 @@ module DataCache (
   assign when_DataCache_l830 = ((! io_cpu_writeBack_isStuck) && (! stageB_mmuRspFreeze));
   assign when_DataCache_l827 = (! io_cpu_writeBack_isStuck);
   assign when_DataCache_l827_1 = (! io_cpu_writeBack_isStuck);
+  assign when_DataCache_l827_2 = (! io_cpu_writeBack_isStuck);
+  assign when_DataCache_l827_3 = (! io_cpu_writeBack_isStuck);
   assign when_DataCache_l826 = (! io_cpu_writeBack_isStuck);
   assign stageB_consistancyHazard = 1'b0;
   assign when_DataCache_l826_1 = (! io_cpu_writeBack_isStuck);
@@ -15153,7 +15235,7 @@ module DataCache (
   assign when_DataCache_l826_3 = (! io_cpu_writeBack_isStuck);
   assign stageB_waysHits = (stageB_waysHitsBeforeInvalidate & (~ stageB_wayInvalidate));
   assign stageB_waysHit = (|stageB_waysHits);
-  assign stageB_dataMux = stageB_dataReadRsp_0;
+  assign stageB_dataMux = (stageB_waysHits[0] ? stageB_dataReadRsp_0 : stageB_dataReadRsp_1);
   assign when_DataCache_l826_4 = (! io_cpu_writeBack_isStuck);
   always @(*) begin
     stageB_loaderValid = 1'b0;
@@ -15255,7 +15337,7 @@ module DataCache (
     if(stageB_bypassCache) begin
       io_cpu_writeBack_accessError = ((((! stageB_request_wr) && 1'b1) && io_mem_rsp_valid) && io_mem_rsp_payload_error);
     end else begin
-      io_cpu_writeBack_accessError = (((stageB_waysHits & stageB_tagsReadRsp_0_error) != 1'b0) || (stageB_loadStoreFault && (! stageB_mmuRsp_isPaging)));
+      io_cpu_writeBack_accessError = (((stageB_waysHits & {stageB_tagsReadRsp_1_error,stageB_tagsReadRsp_0_error}) != 2'b00) || (stageB_loadStoreFault && (! stageB_mmuRsp_isPaging)));
     end
   end
 
@@ -15336,7 +15418,7 @@ module DataCache (
   assign when_DataCache_l1001 = ((! stageB_request_wr) ? (io_mem_rsp_valid && rspSync) : io_mem_cmd_ready);
   assign when_DataCache_l1010 = (stageB_waysHit || (stageB_request_wr && (! stageB_isAmoCached)));
   assign when_DataCache_l1015 = ((! stageB_request_wr) || io_mem_cmd_ready);
-  assign when_DataCache_l1026 = (((! stageB_request_wr) || stageB_isAmoCached) && ((stageB_dataColisions & stageB_waysHits) != 1'b0));
+  assign when_DataCache_l1026 = (((! stageB_request_wr) || stageB_isAmoCached) && ((stageB_dataColisions & stageB_waysHits) != 2'b00));
   assign when_DataCache_l1038 = (! memCmdSent);
   assign when_DataCache_l997 = (stageB_mmuRsp_isIoAccess || stageB_isExternalLsrc);
   always @(*) begin
@@ -15416,7 +15498,15 @@ module DataCache (
       stageB_tagsReadRsp_0_address <= ways_0_tagsReadRsp_address;
     end
     if(when_DataCache_l827_1) begin
+      stageB_tagsReadRsp_1_valid <= ways_1_tagsReadRsp_valid;
+      stageB_tagsReadRsp_1_error <= ways_1_tagsReadRsp_error;
+      stageB_tagsReadRsp_1_address <= ways_1_tagsReadRsp_address;
+    end
+    if(when_DataCache_l827_2) begin
       stageB_dataReadRsp_0 <= ways_0_dataReadRsp;
+    end
+    if(when_DataCache_l827_3) begin
+      stageB_dataReadRsp_1 <= ways_1_dataReadRsp;
     end
     if(when_DataCache_l826) begin
       stageB_wayInvalidate <= stageA_wayInvalidate;
@@ -15444,7 +15534,7 @@ module DataCache (
       stageB_flusher_start <= 1'b1;
       loader_valid <= 1'b0;
       loader_counter_value <= 3'b000;
-      loader_waysAllocator <= 1'b1;
+      loader_waysAllocator <= 2'b01;
       loader_error <= 1'b0;
       loader_killReg <= 1'b0;
     end else begin
@@ -15498,7 +15588,7 @@ module DataCache (
         loader_killReg <= 1'b0;
       end
       if(when_DataCache_l1126) begin
-        loader_waysAllocator <= _zz_loader_waysAllocator[0:0];
+        loader_waysAllocator <= _zz_loader_waysAllocator[1:0];
       end
     end
   end
@@ -15550,10 +15640,17 @@ module InstructionCache (
 );
 
   reg        [31:0]   banks_0_spinal_port1;
+  reg        [31:0]   banks_1_spinal_port1;
   reg        [21:0]   ways_0_tags_spinal_port1;
+  reg        [21:0]   ways_1_tags_spinal_port1;
   wire       [21:0]   _zz_ways_0_tags_port;
+  wire       [21:0]   _zz_ways_1_tags_port;
+  reg                 _zz_fetchStage_hit_error;
+  reg        [31:0]   _zz_fetchStage_hit_data;
   reg                 _zz_1;
   reg                 _zz_2;
+  reg                 _zz_3;
+  reg                 _zz_4;
   reg                 lineLoader_fire;
   reg                 lineLoader_valid;
   (* keep , syn_keep *) reg        [31:0]   lineLoader_address /* synthesis syn_keep = 1 */ ;
@@ -15569,6 +15666,8 @@ module InstructionCache (
   wire                when_Utils_l593;
   reg                 lineLoader_wayToAllocate_willIncrement;
   wire                lineLoader_wayToAllocate_willClear;
+  reg        [0:0]    lineLoader_wayToAllocate_valueNext;
+  reg        [0:0]    lineLoader_wayToAllocate_value;
   wire                lineLoader_wayToAllocate_willOverflowIfInc;
   wire                lineLoader_wayToAllocate_willOverflow;
   (* keep , syn_keep *) reg        [2:0]    lineLoader_wordIndex /* synthesis syn_keep = 1 */ ;
@@ -15577,22 +15676,42 @@ module InstructionCache (
   wire                lineLoader_write_tag_0_payload_data_valid;
   wire                lineLoader_write_tag_0_payload_data_error;
   wire       [19:0]   lineLoader_write_tag_0_payload_data_address;
+  wire                lineLoader_write_tag_1_valid;
+  wire       [6:0]    lineLoader_write_tag_1_payload_address;
+  wire                lineLoader_write_tag_1_payload_data_valid;
+  wire                lineLoader_write_tag_1_payload_data_error;
+  wire       [19:0]   lineLoader_write_tag_1_payload_data_address;
   wire                lineLoader_write_data_0_valid;
   wire       [9:0]    lineLoader_write_data_0_payload_address;
   wire       [31:0]   lineLoader_write_data_0_payload_data;
+  wire                lineLoader_write_data_1_valid;
+  wire       [9:0]    lineLoader_write_data_1_payload_address;
+  wire       [31:0]   lineLoader_write_data_1_payload_data;
   wire                when_InstructionCache_l402;
   wire       [9:0]    _zz_fetchStage_read_banksValue_0_dataMem;
   wire                _zz_fetchStage_read_banksValue_0_dataMem_1;
   wire       [31:0]   fetchStage_read_banksValue_0_dataMem;
   wire       [31:0]   fetchStage_read_banksValue_0_data;
+  wire       [9:0]    _zz_fetchStage_read_banksValue_1_dataMem;
+  wire                _zz_fetchStage_read_banksValue_1_dataMem_1;
+  wire       [31:0]   fetchStage_read_banksValue_1_dataMem;
+  wire       [31:0]   fetchStage_read_banksValue_1_data;
   wire       [6:0]    _zz_fetchStage_read_waysValues_0_tag_valid;
   wire                _zz_fetchStage_read_waysValues_0_tag_valid_1;
   wire                fetchStage_read_waysValues_0_tag_valid;
   wire                fetchStage_read_waysValues_0_tag_error;
   wire       [19:0]   fetchStage_read_waysValues_0_tag_address;
   wire       [21:0]   _zz_fetchStage_read_waysValues_0_tag_valid_2;
+  wire       [6:0]    _zz_fetchStage_read_waysValues_1_tag_valid;
+  wire                _zz_fetchStage_read_waysValues_1_tag_valid_1;
+  wire                fetchStage_read_waysValues_1_tag_valid;
+  wire                fetchStage_read_waysValues_1_tag_error;
+  wire       [19:0]   fetchStage_read_waysValues_1_tag_address;
+  wire       [21:0]   _zz_fetchStage_read_waysValues_1_tag_valid_2;
   wire                fetchStage_hit_hits_0;
+  wire                fetchStage_hit_hits_1;
   wire                fetchStage_hit_valid;
+  wire       [0:0]    fetchStage_hit_wayId;
   wire                fetchStage_hit_error;
   wire       [31:0]   fetchStage_hit_data;
   wire       [31:0]   fetchStage_hit_word;
@@ -15613,11 +15732,14 @@ module InstructionCache (
   wire                when_InstructionCache_l460_2;
   reg                 decodeStage_hit_error;
   (* no_rw_check , ram_style = "block" *) reg [31:0] banks_0 [0:1023];
-  (* no_rw_check , ram_style = "block" *) reg [21:0] ways_0_tags [0:127];
+  (* no_rw_check , ram_style = "block" *) reg [31:0] banks_1 [0:1023];
+  (* no_rw_check , ram_style = "distributed" *) reg [21:0] ways_0_tags [0:127];
+  (* no_rw_check , ram_style = "distributed" *) reg [21:0] ways_1_tags [0:127];
 
   assign _zz_ways_0_tags_port = {lineLoader_write_tag_0_payload_data_address,{lineLoader_write_tag_0_payload_data_error,lineLoader_write_tag_0_payload_data_valid}};
+  assign _zz_ways_1_tags_port = {lineLoader_write_tag_1_payload_data_address,{lineLoader_write_tag_1_payload_data_error,lineLoader_write_tag_1_payload_data_valid}};
   always @(posedge clk) begin
-    if(_zz_1) begin
+    if(_zz_2) begin
       banks_0[lineLoader_write_data_0_payload_address] <= lineLoader_write_data_0_payload_data;
     end
   end
@@ -15629,7 +15751,19 @@ module InstructionCache (
   end
 
   always @(posedge clk) begin
-    if(_zz_2) begin
+    if(_zz_1) begin
+      banks_1[lineLoader_write_data_1_payload_address] <= lineLoader_write_data_1_payload_data;
+    end
+  end
+
+  always @(posedge clk) begin
+    if(_zz_fetchStage_read_banksValue_1_dataMem_1) begin
+      banks_1_spinal_port1 <= banks_1[_zz_fetchStage_read_banksValue_1_dataMem];
+    end
+  end
+
+  always @(posedge clk) begin
+    if(_zz_4) begin
       ways_0_tags[lineLoader_write_tag_0_payload_address] <= _zz_ways_0_tags_port;
     end
   end
@@ -15640,17 +15774,56 @@ module InstructionCache (
     end
   end
 
+  always @(posedge clk) begin
+    if(_zz_3) begin
+      ways_1_tags[lineLoader_write_tag_1_payload_address] <= _zz_ways_1_tags_port;
+    end
+  end
+
+  always @(posedge clk) begin
+    if(_zz_fetchStage_read_waysValues_1_tag_valid_1) begin
+      ways_1_tags_spinal_port1 <= ways_1_tags[_zz_fetchStage_read_waysValues_1_tag_valid];
+    end
+  end
+
+  always @(*) begin
+    case(fetchStage_hit_wayId)
+      1'b0 : begin
+        _zz_fetchStage_hit_error = fetchStage_read_waysValues_0_tag_error;
+        _zz_fetchStage_hit_data = fetchStage_read_banksValue_0_data;
+      end
+      default : begin
+        _zz_fetchStage_hit_error = fetchStage_read_waysValues_1_tag_error;
+        _zz_fetchStage_hit_data = fetchStage_read_banksValue_1_data;
+      end
+    endcase
+  end
+
   always @(*) begin
     _zz_1 = 1'b0;
-    if(lineLoader_write_data_0_valid) begin
+    if(lineLoader_write_data_1_valid) begin
       _zz_1 = 1'b1;
     end
   end
 
   always @(*) begin
     _zz_2 = 1'b0;
-    if(lineLoader_write_tag_0_valid) begin
+    if(lineLoader_write_data_0_valid) begin
       _zz_2 = 1'b1;
+    end
+  end
+
+  always @(*) begin
+    _zz_3 = 1'b0;
+    if(lineLoader_write_tag_1_valid) begin
+      _zz_3 = 1'b1;
+    end
+  end
+
+  always @(*) begin
+    _zz_4 = 1'b0;
+    if(lineLoader_write_tag_0_valid) begin
+      _zz_4 = 1'b1;
     end
   end
 
@@ -15692,31 +15865,58 @@ module InstructionCache (
   end
 
   assign lineLoader_wayToAllocate_willClear = 1'b0;
-  assign lineLoader_wayToAllocate_willOverflowIfInc = 1'b1;
+  assign lineLoader_wayToAllocate_willOverflowIfInc = (lineLoader_wayToAllocate_value == 1'b1);
   assign lineLoader_wayToAllocate_willOverflow = (lineLoader_wayToAllocate_willOverflowIfInc && lineLoader_wayToAllocate_willIncrement);
-  assign lineLoader_write_tag_0_valid = ((1'b1 && lineLoader_fire) || (! lineLoader_flushCounter[7]));
+  always @(*) begin
+    lineLoader_wayToAllocate_valueNext = (lineLoader_wayToAllocate_value + lineLoader_wayToAllocate_willIncrement);
+    if(lineLoader_wayToAllocate_willClear) begin
+      lineLoader_wayToAllocate_valueNext = 1'b0;
+    end
+  end
+
+  assign lineLoader_write_tag_0_valid = (((lineLoader_wayToAllocate_value == 1'b0) && lineLoader_fire) || (! lineLoader_flushCounter[7]));
   assign lineLoader_write_tag_0_payload_address = (lineLoader_flushCounter[7] ? lineLoader_address[11 : 5] : lineLoader_flushCounter[6 : 0]);
   assign lineLoader_write_tag_0_payload_data_valid = lineLoader_flushCounter[7];
   assign lineLoader_write_tag_0_payload_data_error = (lineLoader_hadError || io_mem_rsp_payload_error);
   assign lineLoader_write_tag_0_payload_data_address = lineLoader_address[31 : 12];
-  assign lineLoader_write_data_0_valid = (io_mem_rsp_valid && 1'b1);
+  assign lineLoader_write_tag_1_valid = (((lineLoader_wayToAllocate_value == 1'b1) && lineLoader_fire) || (! lineLoader_flushCounter[7]));
+  assign lineLoader_write_tag_1_payload_address = (lineLoader_flushCounter[7] ? lineLoader_address[11 : 5] : lineLoader_flushCounter[6 : 0]);
+  assign lineLoader_write_tag_1_payload_data_valid = lineLoader_flushCounter[7];
+  assign lineLoader_write_tag_1_payload_data_error = (lineLoader_hadError || io_mem_rsp_payload_error);
+  assign lineLoader_write_tag_1_payload_data_address = lineLoader_address[31 : 12];
+  assign lineLoader_write_data_0_valid = (io_mem_rsp_valid && (lineLoader_wayToAllocate_value == 1'b0));
   assign lineLoader_write_data_0_payload_address = {lineLoader_address[11 : 5],lineLoader_wordIndex};
   assign lineLoader_write_data_0_payload_data = io_mem_rsp_payload_data;
+  assign lineLoader_write_data_1_valid = (io_mem_rsp_valid && (lineLoader_wayToAllocate_value == 1'b1));
+  assign lineLoader_write_data_1_payload_address = {lineLoader_address[11 : 5],lineLoader_wordIndex};
+  assign lineLoader_write_data_1_payload_data = io_mem_rsp_payload_data;
   assign when_InstructionCache_l402 = (lineLoader_wordIndex == 3'b111);
   assign _zz_fetchStage_read_banksValue_0_dataMem = io_cpu_prefetch_pc[11 : 2];
   assign _zz_fetchStage_read_banksValue_0_dataMem_1 = (! io_cpu_fetch_isStuck);
   assign fetchStage_read_banksValue_0_dataMem = banks_0_spinal_port1;
   assign fetchStage_read_banksValue_0_data = fetchStage_read_banksValue_0_dataMem[31 : 0];
+  assign _zz_fetchStage_read_banksValue_1_dataMem = io_cpu_prefetch_pc[11 : 2];
+  assign _zz_fetchStage_read_banksValue_1_dataMem_1 = (! io_cpu_fetch_isStuck);
+  assign fetchStage_read_banksValue_1_dataMem = banks_1_spinal_port1;
+  assign fetchStage_read_banksValue_1_data = fetchStage_read_banksValue_1_dataMem[31 : 0];
   assign _zz_fetchStage_read_waysValues_0_tag_valid = io_cpu_prefetch_pc[11 : 5];
   assign _zz_fetchStage_read_waysValues_0_tag_valid_1 = (! io_cpu_fetch_isStuck);
   assign _zz_fetchStage_read_waysValues_0_tag_valid_2 = ways_0_tags_spinal_port1;
   assign fetchStage_read_waysValues_0_tag_valid = _zz_fetchStage_read_waysValues_0_tag_valid_2[0];
   assign fetchStage_read_waysValues_0_tag_error = _zz_fetchStage_read_waysValues_0_tag_valid_2[1];
   assign fetchStage_read_waysValues_0_tag_address = _zz_fetchStage_read_waysValues_0_tag_valid_2[21 : 2];
+  assign _zz_fetchStage_read_waysValues_1_tag_valid = io_cpu_prefetch_pc[11 : 5];
+  assign _zz_fetchStage_read_waysValues_1_tag_valid_1 = (! io_cpu_fetch_isStuck);
+  assign _zz_fetchStage_read_waysValues_1_tag_valid_2 = ways_1_tags_spinal_port1;
+  assign fetchStage_read_waysValues_1_tag_valid = _zz_fetchStage_read_waysValues_1_tag_valid_2[0];
+  assign fetchStage_read_waysValues_1_tag_error = _zz_fetchStage_read_waysValues_1_tag_valid_2[1];
+  assign fetchStage_read_waysValues_1_tag_address = _zz_fetchStage_read_waysValues_1_tag_valid_2[21 : 2];
   assign fetchStage_hit_hits_0 = (fetchStage_read_waysValues_0_tag_valid && (fetchStage_read_waysValues_0_tag_address == io_cpu_fetch_mmuRsp_physicalAddress[31 : 12]));
-  assign fetchStage_hit_valid = (|fetchStage_hit_hits_0);
-  assign fetchStage_hit_error = fetchStage_read_waysValues_0_tag_error;
-  assign fetchStage_hit_data = fetchStage_read_banksValue_0_data;
+  assign fetchStage_hit_hits_1 = (fetchStage_read_waysValues_1_tag_valid && (fetchStage_read_waysValues_1_tag_address == io_cpu_fetch_mmuRsp_physicalAddress[31 : 12]));
+  assign fetchStage_hit_valid = (|{fetchStage_hit_hits_1,fetchStage_hit_hits_0});
+  assign fetchStage_hit_wayId = fetchStage_hit_hits_1;
+  assign fetchStage_hit_error = _zz_fetchStage_hit_error;
+  assign fetchStage_hit_data = _zz_fetchStage_hit_data;
   assign fetchStage_hit_word = fetchStage_hit_data;
   assign io_cpu_fetch_data = fetchStage_hit_word;
   assign when_InstructionCache_l436 = (! io_cpu_decode_isStuck);
@@ -15736,6 +15936,7 @@ module InstructionCache (
       lineLoader_hadError <= 1'b0;
       lineLoader_flushPending <= 1'b1;
       lineLoader_cmdSent <= 1'b0;
+      lineLoader_wayToAllocate_value <= 1'b0;
       lineLoader_wordIndex <= 3'b000;
     end else begin
       if(lineLoader_fire) begin
@@ -15759,6 +15960,7 @@ module InstructionCache (
       if(lineLoader_fire) begin
         lineLoader_cmdSent <= 1'b0;
       end
+      lineLoader_wayToAllocate_value <= lineLoader_wayToAllocate_valueNext;
       if(io_mem_rsp_valid) begin
         lineLoader_wordIndex <= (lineLoader_wordIndex + 3'b001);
         if(io_mem_rsp_payload_error) begin
