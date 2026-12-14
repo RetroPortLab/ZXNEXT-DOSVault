@@ -6,12 +6,30 @@ card, with the core's settings and log beside them: `VAULT` in fw/games.h.)
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## The span engine (v0.26)
+
+- `next/span_engine.v` at 0xF000_0000 (game_sys), on sram_arb's fourth port (after host, data, code):
+  `*dest++ = tex[(s>>16) + (t>>16)*width]; s += sstep; t += tstep` for COUNT pixels. Registers DEST TEX WIDTH
+  S T SSTEP TSTEP COUNT; COUNT queues a run (16 deep, LUT RAM; a COUNT write with the queue full waits) and moves
+  DEST on. Reads are one halfword (one SRAM access), writes one word with byte enables, posted. Status read:
+  "SP", busy, room. Yosys: about 500 LUTs, 1 DSP, no block RAM.
+- The CPU's data cache does not see the engine's writes: ngame.h `ng_span_finish()` waits for idle and flushes
+  (0x500F). Quake: D_DrawSpansEngine (d_scan.c) gives the engine runs of 32 pixels (the CPU still works out
+  the perspective at each end); r_main.c R_EdgeDrawing finishes; d_surf.c waits before a surface cache block
+  is taken or redrawn (the engine may still read it). `nospan=1` (arg) draws with the CPU.
+- tb_game.v with game/spantest: random runs, queued runs and a line of following runs give the same bytes as
+  the CPU, also where the cache held the old picture; 6400 pixels in 413 us (about 6 clocks a pixel), the CPU
+  917 us. ngemu models it (SP_RUN 3 + SP_PIX 6 clocks, SP_SHARE on line fills).
+- Simulated (timedemo demo1): v0.25 14.3 fps, engine with 16-pixel runs 15.8, with 32-pixel runs 16.2. The
+  engine was busy about 4% of the time and the CPU almost never waited for it: the CPU's own share (perspective
+  and the register writes) is now the limit. 32-pixel runs showed no visible warping in the demo's pictures.
+
 ## Faster Quake: bigger CPU caches (v0.25)
 
 - The game CPU's caches: 8 KB two-way for code and for data (were 4 KB, one way). `rtl/vexriscv/gen/README.md`
   says how; `pack_rams.py` makes each data cache way one RAMB36 with byte writes (SpinalHDL's four byte
   memories took four half-empty RAMB18) and puts the tags and the register file in LUT RAM, so the CPU takes
-  4 block RAM tiles, one fewer than in v0.24. Yosys: about 5,500 LUTs for the CPU (v0.24 about 4,800).
+  4 block RAM tiles, one fewer than in v0.24. Yosys: about 5,500 LUTs for the CPU (v0.24 about 4,800). Vivado (Mike's build): 15,156 LUTs, 47/50 block RAM, 96 MHz slack +1.285 ns.
 - Simulated (ngemu, timedemo demo1, 60 s of play): v0.24 9.7 pictures a second; data cache 8 KB two-way 11.5;
   both caches 8 KB two-way 14.0 (timedemo 14.4). 16 KB data cache: little more. The Next ran v0.24 at about
   12, so about 17 is expected. ngemu models the caches (NG_IC/NG_IW, NG_DC/NG_DW; default now the v0.25 ones).

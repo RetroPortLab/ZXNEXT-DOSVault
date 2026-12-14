@@ -409,10 +409,41 @@ static void real_time(void)
 static uint64_t frames_done, shown_at, slowest;
 static uint32_t every, next_shot;
 static uint32_t frame_log[200000];
+// ------------------------------------------------------------ the span engine (0.26, next/span_engine.v)
+// It draws at once; its time is kept: a run is done SP_RUN + SP_PIX a pixel
+// clocks after the one before it (measured on sim/tb_game.v, game/spantest),
+// 16 can wait, and the CPU's line fills wait SP_SHARE clocks more while it works.
+#define SP_RUN 3
+#define SP_PIX 6
+#define SP_SHARE 6
+static uint32_t sp_r[8];
+static uint64_t sp_done[16], sp_end; static unsigned sp_n;
+static uint64_t sp_runs, sp_pix, sp_full, sp_polls;
+static void sp_count(uint32_t n)
+{
+	n &= 511; if (!n) return;
+	if (sp_done[sp_n & 15] > clk) { sp_full += sp_done[sp_n & 15] - clk; clk = sp_done[sp_n & 15]; }     // the queue is full
+	uint32_t d = sp_r[0] & 0x3FFFFF, tx = sp_r[1] & 0x3FFFFF, w = sp_r[2] & 0xFFF;
+	int32_t s = sp_r[3], t = sp_r[4];
+	for (uint32_t i = 0; i < n; i++) {
+		ram[(d + i) & (MEM - 1)] = ram[(tx + ((uint32_t)s >> 16) + ((uint32_t)t >> 16 & 0xFFF) * w) & (MEM - 1)];
+		s += sp_r[5]; t += sp_r[6];
+	}
+	sp_end = (sp_end > clk ? sp_end : clk) + SP_RUN + SP_PIX * n;
+	sp_done[sp_n++ & 15] = sp_end;
+	sp_r[0] = (d + n) & 0x3FFFFF;
+	sp_runs++; sp_pix += n;
+}
+
 static uint32_t io_rd(uint32_t a)
 {
 	clk += 4;
 	if ((a >> 28) == 0xA) { uint32_t v; memcpy(&v, fb + (a & 0xFFFC), 4); return v; }
+	if ((a >> 28) == 0xF) {
+		unsigned q = 0; for (int i = 0; i < 16; i++) q += sp_done[i] > clk;
+		if (sp_end > clk) sp_polls++;
+		return 0x53500000u | (sp_end > clk) << 8 | (16 - q);
+	}
 	if ((a >> 28) == 0xE) switch (a >> 2 & 15) {
 		case 0: return pi_there; case 1: return pg_sets ? 0x80000000u | pg_sets : 0;
 		case 3: return pg_in; case 4: return pg_out; case 5: return 0; case 6: return (uint32_t)pg_held;
@@ -442,6 +473,7 @@ static void io_wr(uint32_t a, uint32_t v, int n)
 	if ((a >> 28) == 0xA) { memcpy(fb + (a & 0xFFFF), &v, n); return; }
 	if ((a >> 28) == 0xB) { pal[a >> 2 & 255] = v & 0xFFFFFF; return; }
 	if ((a >> 28) == 0xD) { wt_wr(a, v); return; }
+	if ((a >> 28) == 0xF) { if ((a >> 2 & 7) == 7) sp_count(v); else sp_r[a >> 2 & 7] = v; return; }
 	if ((a >> 28) == 0xE) {
 		if ((a >> 2 & 15) == 1) { pg_sets = v >> 31 && pi_there ? v & 511 : 0; memset(pg_tag, 0, sizeof(pg_tag)); memset(pg_dirty, 0, sizeof(pg_dirty)); if (pg_sets > 256) pg_sets = 256; }
 		return;
@@ -470,7 +502,7 @@ static inline uint32_t load(uint32_t a, int n)
 	if (a >> 28 >= 9) return io_rd(a) >> (8 * (a & 3));
 	if (a >> 31) { clk += 12; if ((a & 0x7FFFFFFF) >= PG_BASE) pg_touch(a, 0); }
 	else {
-		if (!dhit(a)) { dmiss++; clk += LINE_COST; if (a >= PG_BASE) pg_touch(a, 0); }
+		if (!dhit(a)) { dmiss++; clk += LINE_COST + (sp_end > clk ? SP_SHARE : 0); if (a >= PG_BASE) pg_touch(a, 0); }
 	}
 	uint32_t v; memcpy(&v, mp(a), 4);
 	return v;
@@ -605,7 +637,7 @@ static void run(void)
 		uint64_t c0 = clk;
 		uint32_t p0 = pc;
 		if (pc >= MEM || pc & 3) { trap(pc & 3 ? 0 : 1, pc); if (pc >= MEM) { snprintf(why, sizeof(why), "lost at %08X", p0); return; } continue; }
-		if (!ihit(pc)) { imiss++; clk += LINE_COST; }
+		if (!ihit(pc)) { imiss++; clk += LINE_COST + (sp_end > clk ? SP_SHARE : 0); }
 		uint32_t in; memcpy(&in, ram + pc, 4);
 		uint32_t rd = in >> 7 & 31, f3 = in >> 12 & 7, a = x[in >> 15 & 31], b = x[in >> 20 & 31], npc = pc + 4, r = 0;
 		int32_t ii = (int32_t)in >> 20;
@@ -744,6 +776,7 @@ int main(int argc, char **argv)
 		(unsigned long long)(icount / 1000000), (double)clk / icount, imiss * 1e3 / icount, dmiss * 1e3 / icount, stores * 100.0 / icount, loads * 100.0 / icount);
 	if (pg_hist) for (int i = 0; i < 256; i++) if (pg_hist[i] || pg_inh[i]) printf("  window +%3u KB: %u in, %u written back\n", i * 256, pg_inh[i], pg_hist[i]);
 	if (pg_in) printf("pager: %u pages in, %u out, %.1f s held\n", pg_in, pg_out, pg_held / (MHZ * 1e6));
+	if (sp_runs) printf("span engine: %llu runs, %llu pixels; the CPU waited %.2f s for room, %llu polls busy\n", (unsigned long long)sp_runs, (unsigned long long)sp_pix, sp_full / (MHZ * 1e6), (unsigned long long)sp_polls);
 	printf("%llu pictures, %llu reads, %llu KB read, %llu samples missing\n", (unsigned long long)frames_done, (unsigned long long)rd_reqs, (unsigned long long)(rd_bytes >> 10), (unsigned long long)underruns);
 	// pictures a second, for each two seconds
 	if (frames_done) { printf("rate:"); uint32_t i = 0; for (uint32_t t = 0; t <= us_now() / 2000000; t++) { int c = 0; while (i < frames_done && i < 200000 && frame_log[i] / 2000000 == t) { c++; i++; } printf(" %.0f", c / 2.0); } printf("\n"); }

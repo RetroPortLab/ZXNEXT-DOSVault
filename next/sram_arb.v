@@ -12,7 +12,8 @@
 // Requests are whole transactions: a cache line (8 words of 32 bits) or one
 // 32-bit word.  A 32-bit word is two accesses, the low half first (little
 // endian); a write skips a half with no byte enabled.
-// Order: the host (rare), the data side, the instruction side.
+// Order: the host (rare), the data side, the instruction side, the span
+// engine (0.26: span_engine.v; its reads are one halfword, its writes posted).
 //
 // The two game CPU ports follow VexRiscv's Wishbone bridge: a registered
 // acknowledge a word; a burst's address is taken once, at its start.
@@ -50,6 +51,17 @@ module sram_arb
 	input      [31:0] h_d,
 	output reg [31:0] h_q = 0,
 
+	// the span engine: a read is one halfword (e_addr a byte address), a
+	// write one 32-bit word with byte enables, posted
+	input             e_stb,
+	input             e_we,
+	input      [21:0] e_addr,
+	input       [3:0] e_be,
+	input      [31:0] e_d,
+	output reg        e_take = 0,
+	output reg        e_rv = 0,
+	output reg [15:0] e_q = 0,
+
 	// SRAM pins
 	output reg [20:0] sram_a = 0,
 	output reg [15:0] sram_dout = 0,
@@ -65,7 +77,7 @@ module sram_arb
 
 assign sram_ce_n = 1'b0;
 
-localparam K_I = 2'd0, K_D = 2'd1, K_H = 2'd2;
+localparam K_I = 2'd0, K_D = 2'd1, K_H = 2'd2, K_E = 2'd3;
 
 // ---- the transaction being sent
 reg        tv = 0;
@@ -104,11 +116,13 @@ function [5:0] wr_plan(input [3:0] be);     // {first access is the high half, c
 endfunction
 wire [5:0] h_plan = wr_plan(h_be);
 wire [5:0] d_plan = wr_plan(d_be);
+wire [5:0] e_plan = wr_plan(e_be);
 
 always @(posedge clk) begin
 	din_r  <= sram_din;
 	i_ack  <= 0; i_last <= 0;
 	d_ack  <= 0; d_last <= 0;
+	e_take <= 0; e_rv <= 0;
 
 	// ---- taking a request
 	if (!tv) begin
@@ -149,6 +163,16 @@ always @(posedge clk) begin
 			t_addr <= {i_addr[19:3], 4'd0};
 			t_n    <= 5'd16;
 		end
+		else if (e_stb && !e_take && !reset) begin
+			e_take <= 1;
+			tv     <= e_we ? |e_be : 1'b1;
+			t_kind <= K_E;
+			t_we   <= e_we;
+			t_d    <= e_d;
+			t_be   <= e_be;
+			t_addr <= e_we ? {e_addr[21:2], e_plan[5]} : e_addr[21:1];
+			t_n    <= e_we ? e_plan[4:0] : 5'd1;
+		end
 	end
 
 	// ---- the pins
@@ -184,7 +208,8 @@ always @(posedge clk) begin
 	p1_v <= p0_v; p1_hi <= p0_hi; p1_end <= p0_end; p1_kind <= p0_kind;
 	p2_v <= p1_v; p2_hi <= p1_hi; p2_end <= p1_end; p2_kind <= p1_kind;
 	if (p2_v) begin
-		if (!p2_hi) lo <= din_r;
+		if (p2_kind == K_E) begin e_q <= din_r; e_rv <= ~reset; end
+		else if (!p2_hi) lo <= din_r;
 		else case (p2_kind)
 			K_I: begin i_q <= {din_r, lo}; i_ack <= ~reset; i_last <= p2_end; end
 			K_D: begin d_q <= {din_r, lo}; d_ack <= ~reset; d_last <= p2_end; end

@@ -940,6 +940,12 @@ void R_EdgeDrawing (void)
 	
 	if (!(r_drawpolys | r_drawculledpolys))
 		R_ScanEdges ();
+#ifdef NEXT
+	{
+		extern int next_span;
+		if (next_span) ng_span_finish ();	// the span engine's pixels all in, and the CPU's cache forgets the old ones
+	}
+#endif
 }
 
 

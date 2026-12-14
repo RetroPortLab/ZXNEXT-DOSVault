@@ -129,6 +129,12 @@ D_SCAlloc
 */
 surfcache_t     *D_SCAlloc (int width, int size)
 {
+#ifdef NEXT
+	{
+		extern int next_span;
+		if (next_span) ng_span_wait ();	// (the span engine may still read a surface this one takes the place of)
+	}
+#endif
 	surfcache_t             *new;
 	qboolean                wrapped_this_time;
 
@@ -327,6 +333,12 @@ surfcache_t *D_CacheSurface (msurface_t *surface, int miplevel)
 	r_drawsurf.surf = surface;
 
 	c_surf++;
+#ifdef NEXT
+	{
+		extern int next_span;
+		if (next_span) ng_span_wait ();	// (the span engine may still read this surface as it was)
+	}
+#endif
 	R_DrawSurface ();
 
 	return surface->cachespots[miplevel];

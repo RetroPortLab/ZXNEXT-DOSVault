@@ -10,6 +10,7 @@
 
 // ============================================================ memory
 unsigned next_hunk_bytes;
+int next_span;                            // the span engine draws
 int next_paged;                           // the hunk is in the Pi's memory
 
 // The program, its stack, the C library's heap, the picture's buffers and the
@@ -186,6 +187,7 @@ void VID_Init(unsigned char *palette)
 	vid.rowbytes = vid.conrowbytes = NG_W;
 	d_pzbuffer = zbuffer;
 	D_InitCaches(surfcache, sizeof(surfcache));
+	next_span = ng_span_there() && !ng_arg("nospan", 0);   // the core's span engine (0.26) draws the walls' and floors' pixels
 	VID_SetPalette(palette);
 }
 

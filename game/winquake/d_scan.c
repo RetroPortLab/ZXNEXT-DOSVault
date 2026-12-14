@@ -252,6 +252,104 @@ void Turbulent8 (espan_t *pspan)
 
 /*
 =============
+D_DrawSpansEngine (NEXT): the same spans, drawn by the core's span engine
+(0.26): the CPU works out s and t every 16 pixels, the engine draws the
+pixels between, while the CPU goes on to the next
+=============
+*/
+#ifndef SPN_SHIFT
+#define SPN_SHIFT 5
+#endif
+#define SPN (1 << SPN_SHIFT)
+static void D_DrawSpansEngine (espan_t *pspan, unsigned char *pbase)
+{
+	int				count, spancount;
+	fixed16_t		s, t, snext, tnext, sstep, tstep;
+	float			sdivz, tdivz, zi, z, du, dv, spancountminus1;
+	float			sdivz16stepu = d_sdivzstepu * SPN, tdivz16stepu = d_tdivzstepu * SPN, zi16stepu = d_zistepu * SPN;
+
+	NG_SP_TEX = (uint32_t)pbase;
+	NG_SP_WIDTH = cachewidth;
+	sstep = tstep = 0;
+
+	do
+	{
+		NG_SP_DEST = (uint32_t)((byte *)d_viewbuffer + (screenwidth * pspan->v) + pspan->u);
+		count = pspan->count;
+
+		du = (float)pspan->u;
+		dv = (float)pspan->v;
+		sdivz = d_sdivzorigin + dv*d_sdivzstepv + du*d_sdivzstepu;
+		tdivz = d_tdivzorigin + dv*d_tdivzstepv + du*d_tdivzstepu;
+		zi = d_ziorigin + dv*d_zistepv + du*d_zistepu;
+		z = (float)0x10000 / zi;
+
+		s = (int)(sdivz * z) + sadjust;
+		if (s > bbextents) s = bbextents;
+		else if (s < 0) s = 0;
+		t = (int)(tdivz * z) + tadjust;
+		if (t > bbextentt) t = bbextentt;
+		else if (t < 0) t = 0;
+
+		do
+		{
+			spancount = count >= SPN ? SPN : count;
+			count -= spancount;
+
+			if (count)
+			{
+				sdivz += sdivz16stepu;
+				tdivz += tdivz16stepu;
+				zi += zi16stepu;
+				z = (float)0x10000 / zi;
+				snext = (int)(sdivz * z) + sadjust;
+				if (snext > bbextents) snext = bbextents;
+				else if (snext < SPN) snext = SPN;
+				tnext = (int)(tdivz * z) + tadjust;
+				if (tnext > bbextentt) tnext = bbextentt;
+				else if (tnext < SPN) tnext = SPN;
+				sstep = (snext - s) >> SPN_SHIFT;
+				tstep = (tnext - t) >> SPN_SHIFT;
+			}
+			else
+			{
+				spancountminus1 = (float)(spancount - 1);
+				sdivz += d_sdivzstepu * spancountminus1;
+				tdivz += d_tdivzstepu * spancountminus1;
+				zi += d_zistepu * spancountminus1;
+				z = (float)0x10000 / zi;
+				snext = (int)(sdivz * z) + sadjust;
+				if (snext > bbextents) snext = bbextents;
+				else if (snext < SPN) snext = SPN;
+				tnext = (int)(tdivz * z) + tadjust;
+				if (tnext > bbextentt) tnext = bbextentt;
+				else if (tnext < SPN) tnext = SPN;
+				if (spancount > 1)
+				{
+					static const int rcp[32] = { 0, 65536, 32768, 21845, 16384, 13107, 10922, 9362, 8192, 7281, 6553, 5957, 5461, 5041, 4681, 4369,
+						4096, 3855, 3640, 3449, 3276, 3120, 2978, 2849, 2730, 2621, 2520, 2427, 2340, 2259, 2184, 2114 };
+					int r = rcp[spancount - 1];
+					sstep = (int)(((long long)(snext - s) * r) >> 16);
+					tstep = (int)(((long long)(tnext - t) * r) >> 16);
+				}
+			}
+
+			NG_SP_S = s;
+			NG_SP_T = t;
+			NG_SP_SSTEP = sstep;
+			NG_SP_TSTEP = tstep;
+			NG_SP_COUNT = spancount;
+
+			s = snext;
+			t = tnext;
+
+		} while (count > 0);
+
+	} while ((pspan = pspan->pnext) != NULL);
+}
+
+/*
+=============
 D_DrawSpans8 (NEXT: 16-pixel steps of perspective, the pixel loop unrolled)
 =============
 */
@@ -272,6 +370,15 @@ void D_DrawSpans8 (espan_t *pspan)
 	sdivz16stepu = d_sdivzstepu * 16;
 	tdivz16stepu = d_tdivzstepu * 16;
 	zi16stepu = d_zistepu * 16;
+
+	{
+		extern int next_span;
+		if (next_span && (unsigned)pbase < 0x400000u)
+		{
+			D_DrawSpansEngine (pspan, pbase);
+			return;
+		}
+	}
 
 	do
 	{

@@ -9,6 +9,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include "ngame.h"
 #define sqrt(x)     sqrtf(x)
 #define floor(x)    floorf(x)
 #define ceil(x)     ceilf(x)

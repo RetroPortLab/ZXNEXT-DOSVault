@@ -64,6 +64,26 @@ static inline int ng_pager_on(void *pool, int sets)
 }
 static inline void ng_pager_off(void) { NG_PG(1) = 0; }
 
+// The span engine (core 0.26, next/span_engine.v): draws texture-mapped runs
+// into the SRAM while the CPU goes on: for each pixel
+//   *dest++ = tex[(s >> 16) + (t >> 16) * width]; s += sstep; t += tstep;
+// Writing NG_SP_COUNT queues a run (it waits if 16 are queued) and moves DEST
+// on by COUNT.  The CPU's data cache does not see what the engine writes:
+// ng_span_finish() waits until it is idle and flushes the cache.
+#define NG_SP(n)      (*(volatile uint32_t *)(0xF0000000u + (n) * 4))
+#define NG_SP_DEST    NG_SP(0)
+#define NG_SP_TEX     NG_SP(1)
+#define NG_SP_WIDTH   NG_SP(2)
+#define NG_SP_S       NG_SP(3)
+#define NG_SP_T       NG_SP(4)
+#define NG_SP_SSTEP   NG_SP(5)
+#define NG_SP_TSTEP   NG_SP(6)
+#define NG_SP_COUNT   NG_SP(7)
+#define NG_SP_BUSY    0x100
+static inline int  ng_span_there(void) { return (NG_SP(0) >> 16) == 0x5350; }
+static inline void ng_span_wait(void) { while (NG_SP(0) & NG_SP_BUSY) ; }
+static inline void ng_span_finish(void) { ng_span_wait(); __asm__ volatile(".word 0x500F" ::: "memory"); }
+
 // ------------------------------------------------------------ picture
 // a finished picture of 320 x 200 colour numbers (4-byte aligned) to the
 // screen; waits for the vertical blank first if wait, or the menu's Vsync, is set.  Draws the

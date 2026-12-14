@@ -34,6 +34,7 @@
 //   0x0100_0000  (0.23) 64 MB more, kept on the Pi (pi_pager.v), once the game
 //                turns the pager on; 0x8100_0000 the same, not cached
 //   0xE000_0000  (0.23) the pager's registers (pi_pager.v)
+//   0xF000_0000  (0.26) the span engine's registers (span_engine.v)
 //   0xD000_0000  the wavetable synth's registers: voice * 32 + field * 4 (write
 //                only; next/wavetable.v lists them)
 // Interrupts: the timer is the RISC-V timer interrupt; external interrupt 0
@@ -175,6 +176,11 @@ VexRiscv cpu
 );
 
 // the data side goes through the pager (below) to the SRAM
+wire        e_stb, e_we, e_take, e_rv;
+wire [21:0] e_addr;
+wire  [3:0] e_be;
+wire [31:0] e_d;
+wire [15:0] e_q;
 wire        a_stb, a_burst, a_we, a_ack;
 wire [19:0] a_addr;
 wire  [3:0] a_be;
@@ -203,6 +209,14 @@ sram_arb arb
 	.h_be        (h_be),
 	.h_d         (h_d),
 	.h_q         (h_q),
+	.e_stb       (e_stb),
+	.e_we        (e_we),
+	.e_addr      (e_addr),
+	.e_be        (e_be),
+	.e_d         (e_d),
+	.e_take      (e_take),
+	.e_rv        (e_rv),
+	.e_q         (e_q),
 	.sram_a      (sram_a),
 	.sram_dout   (sram_dout),
 	.sram_dout_en(sram_dout_en),
@@ -218,12 +232,15 @@ sram_arb arb
 // An access takes three clocks: x_st 0 sees it (and writes), 1 lets a block
 // RAM read, 2 acknowledges.
 reg  [1:0] x_st = 0;
-wire       x_new   = d_stb & d_io & (x_st == 2'd0) & ~x_ack;
+wire       sp_full;
+wire       x_new   = d_stb & d_io & (x_st == 2'd0) & ~x_ack
+                   & ~((d_adr[29:26] == 4'hF) & d_we & (d_adr[2:0] == 3'd7) & sp_full);   // (the span queue is full: wait)
 wire       sel_fb  = (d_adr[29:26] == 4'hA);
 wire       sel_pal = (d_adr[29:26] == 4'hB);
 wire       sel_reg = (d_adr[29:26] == 4'hC);
 wire       sel_wt  = (d_adr[29:26] == 4'hD);
 wire       sel_pg  = (d_adr[29:26] == 4'hE);
+wire       sel_sp  = (d_adr[29:26] == 4'hF);
 wire [3:0] ra      = d_adr[3:0];
 wire       rwr     = x_new & sel_reg & d_we;
 wire       rrd     = x_new & sel_reg & ~d_we;
@@ -262,6 +279,29 @@ pi_pager pager
 	.pi_out (pg_out),
 	.pi_oe  (pg_oe),
 	.own    (pg_own)
+);
+
+// ---- the span engine (0.26)
+wire [31:0] sp_q;
+wire        sp_busy;
+span_engine span
+(
+	.clk    (clk),
+	.rst    (rst),
+	.wr     (x_new & sel_sp & d_we),
+	.ra     (d_adr[2:0]),
+	.wd     (d_dat),
+	.status (sp_q),
+	.full   (sp_full),
+	.busy   (sp_busy),
+	.e_stb  (e_stb),
+	.e_we   (e_we),
+	.e_addr (e_addr),
+	.e_be   (e_be),
+	.e_d    (e_d),
+	.e_take (e_take),
+	.e_rv   (e_rv),
+	.e_q    (e_q)
 );
 
 // ---- time
@@ -415,7 +455,7 @@ always @(posedge clk) begin
 		2'd0: if (x_new) x_st <= 2'd1;
 		2'd1: x_st <= 2'd2;
 		2'd2: begin
-			x_q   <= sel_fb ? fb_q : sel_pg ? pg_q : rq;
+			x_q   <= sel_fb ? fb_q : sel_pg ? pg_q : sel_sp ? sp_q : rq;
 			x_ack <= 1;
 			x_st  <= 2'd0;
 		end
