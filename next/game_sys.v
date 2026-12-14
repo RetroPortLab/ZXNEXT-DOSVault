@@ -31,6 +31,9 @@
 //     0x38 R  the synth's voices that still sound, a bit each
 //     0x34 W  a picture is finished (for the frame counter in the menu)
 //     0x3C    the WiFi module's serial line (next/esp_uart.v)
+//   0x0100_0000  (0.23) 64 MB more, kept on the Pi (pi_pager.v), once the game
+//                turns the pager on; 0x8100_0000 the same, not cached
+//   0xE000_0000  (0.23) the pager's registers (pi_pager.v)
 //   0xD000_0000  the wavetable synth's registers: voice * 32 + field * 4 (write
 //                only; next/wavetable.v lists them)
 // Interrupts: the timer is the RISC-V timer interrupt; external interrupt 0
@@ -98,6 +101,13 @@ module game_sys #(
 	output            esp_cts_n,
 	output            esp_reset,
 
+	// the Pi's header (pi_pager.v; pi_link.v has it when the pager does not)
+	input             pi_armed,
+	input      [27:0] pi_in,
+	output     [27:0] pg_out,
+	output     [27:0] pg_oe,
+	output            pg_own,
+
 	// SRAM pins
 	output     [20:0] sram_a,
 	output     [15:0] sram_dout,
@@ -164,6 +174,12 @@ VexRiscv cpu
 	.reset                 (rst)
 );
 
+// the data side goes through the pager (below) to the SRAM
+wire        a_stb, a_burst, a_we, a_ack;
+wire [19:0] a_addr;
+wire  [3:0] a_be;
+wire [31:0] a_d, a_q, pg_q;
+
 sram_arb arb
 (
 	.clk         (clk),
@@ -172,14 +188,14 @@ sram_arb arb
 	.i_addr      (i_adr[19:0]),
 	.i_ack       (i_ack),
 	.i_q         (i_q),
-	.d_stb       (d_stb & ~d_io),
-	.d_burst     (d_cti != 3'd0),
-	.d_we        (d_we),
-	.d_addr      (d_adr[19:0]),
-	.d_be        (d_sel),
-	.d_d         (d_dat),
-	.d_ack       (m_ack),
-	.d_q         (m_q),
+	.d_stb       (a_stb),
+	.d_burst     (a_burst),
+	.d_we        (a_we),
+	.d_addr      (a_addr),
+	.d_be        (a_be),
+	.d_d         (a_d),
+	.d_ack       (a_ack),
+	.d_q         (a_q),
 	.h_req_t     (h_req_t),
 	.h_ack_t     (h_ack_t),
 	.h_we        (h_we),
@@ -207,6 +223,7 @@ wire       sel_fb  = (d_adr[29:26] == 4'hA);
 wire       sel_pal = (d_adr[29:26] == 4'hB);
 wire       sel_reg = (d_adr[29:26] == 4'hC);
 wire       sel_wt  = (d_adr[29:26] == 4'hD);
+wire       sel_pg  = (d_adr[29:26] == 4'hE);
 wire [3:0] ra      = d_adr[3:0];
 wire       rwr     = x_new & sel_reg & d_we;
 wire       rrd     = x_new & sel_reg & ~d_we;
@@ -214,6 +231,38 @@ wire       rrd     = x_new & sel_reg & ~d_we;
 assign fb_a  = d_adr[13:0];
 assign fb_d  = d_dat;
 assign fb_we = (x_new & sel_fb & d_we) ? d_sel : 4'd0;
+
+// ---- the pager: between the data side and the SRAM
+pi_pager pager
+(
+	.clk    (clk),
+	.rst    (rst),
+	.armed  (pi_armed),
+	.r_wr   (x_new & (d_adr[29:26] == 4'hE) & d_we),
+	.r_a    (d_adr[2:0]),
+	.r_d    (d_dat),
+	.r_q    (pg_q),
+	.c_stb  (d_stb & ~d_io),
+	.c_burst(d_cti != 3'd0),
+	.c_we   (d_we),
+	.c_adr  (d_adr),
+	.c_be   (d_sel),
+	.c_d    (d_dat),
+	.c_ack  (m_ack),
+	.c_q    (m_q),
+	.a_stb  (a_stb),
+	.a_burst(a_burst),
+	.a_we   (a_we),
+	.a_addr (a_addr),
+	.a_be   (a_be),
+	.a_d    (a_d),
+	.a_ack  (a_ack),
+	.a_q    (a_q),
+	.pi_in  (pi_in),
+	.pi_out (pg_out),
+	.pi_oe  (pg_oe),
+	.own    (pg_own)
+);
 
 // ---- time
 reg  [6:0] us_div = 0;
@@ -366,7 +415,7 @@ always @(posedge clk) begin
 		2'd0: if (x_new) x_st <= 2'd1;
 		2'd1: x_st <= 2'd2;
 		2'd2: begin
-			x_q   <= sel_fb ? fb_q : rq;
+			x_q   <= sel_fb ? fb_q : sel_pg ? pg_q : rq;
 			x_ack <= 1;
 			x_st  <= 2'd0;
 		end

@@ -107,6 +107,7 @@ static void add_games(int b)
 			game_t *g = &game[games_n++];
 			g->bin = b;
 			g->addons = h->flags & 1;
+			g->pager = !!(h->flags & GH_PAGER);
 			g->net = h->flags & (GH_NET | GH_CLASS | GH_DM);
 			strlcpy_(g->title, t, sizeof(g->title));
 			strlcpy_(g->id, e, sizeof(g->id));

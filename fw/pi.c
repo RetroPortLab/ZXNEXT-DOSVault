@@ -21,7 +21,7 @@ static char    pc_tail[25];          // the Pi's last 24 characters
 static uint8_t pc_seen, pc_esc, pc_gave_up;
 static char    pc_step;
 
-static void note(const char *t);
+static void (*note)(const char *t);
 
 static void pc_feed(int c)
 {
@@ -146,10 +146,38 @@ static int pc_prepare(void)
 	return 1;
 }
 
+// The Pi's program started (its console taken for it): 1 if it announced
+// itself.  The console is the firmware's afterwards.
+static int start(void)
+{
+	PI_CTRL = 0x1993;                                    // console, link (not armed yet), timing as NEXTAmiga's
+	delay_ms(20);
+	pc_gave_up = 0;
+	if (!(PI_CON & 0x200)) { pc_step = 0; return 0; }
+	if (!pc_prepare()) return 0;
+	note("Starting the program on the Pi");
+	pc_puts("chmod 755 $D/dvpilink && $D/dvpilink\r");
+	uint32_t t0 = millis();
+	while (!(PI_CTRL & 2) && millis() - t0 < 3000) { int r = pc_rx(); if (r >= 0) pc_feed(r); }
+	pc_step = 'S';
+	return (PI_CTRL & 2) != 0;
+}
+
+// for a game that uses the pager: the program left running, the console let go
+int pi_up(void (*say)(const char *))
+{
+	if (PI_CTRL & 2) return 1;                           // (running already)
+	note = say;
+	int ok = start();
+	if (!ok) { pc_puts("\x03"); pc_flush(200); }
+	PI_CTRL = ok ? 0x1992 : 0x1990;                      // the link stays on for the pager; the console is let go
+	return ok;
+}
+
 // ---- the page
 static uint8_t line_n;
 static void draw(int l, const char *s, int st) { char b[34]; snprintf_(b, sizeof(b), " %s", s); osd_print(l, b, 0); osd_style(l, st); }
-static void note(const char *t) { draw(15, t, ST_FOOT); osd_update(); }
+static void note_page(const char *t) { draw(15, t, ST_FOOT); osd_update(); }
 
 // a run: mode 0 the core reads, 1 the Pi pushes (gap), 2 the core writes
 static int run(const char *name, int mode, int gap, uint32_t words)
@@ -180,27 +208,15 @@ void pi_test(void)
 	draw(1, "How fast the Pi's link is", ST_DIM);
 	draw(2, "Run        MB/s Wrong  Longest", ST_DIM);
 	line_n = 3;
-	pc_gave_up = 0;
+	note = note_page;
 	note("Looking for the Pi");
-	PI_CTRL = 0x1993;                                    // console, link (not armed yet), timing as NEXTAmiga's
-	delay_ms(20);
 	int ok = 0;
-	if (!(PI_CON & 0x200)) { draw(4, "No Pi found (its serial line is low)", ST_WARN); goto done; }
-	if (!pc_prepare()) {
+	if (!start()) {
 		char b[34];
 		snprintf_(b, sizeof(b), "Pi (%c): %s", pc_step, pc_tail);
-		draw(4, pc_gave_up ? "Stopped" : pc_seen ? "The Pi did not take the program" : "The Pi's console did not answer", ST_WARN);
-		draw(5, b, ST_DIM);
-		goto done;
-	}
-	note("Starting the test program");
-	pc_puts("chmod 755 $D/dvpilink && $D/dvpilink\r");
-	{ uint32_t t0 = millis(); while (!(PI_CTRL & 2) && millis() - t0 < 3000) { int r = pc_rx(); if (r >= 0) pc_feed(r); } }
-	if (!(PI_CTRL & 2)) {
-		char b[34];
-		snprintf_(b, sizeof(b), "Pi: %s", pc_tail);
-		draw(4, "The test program did not start", ST_WARN);
-		draw(5, b, ST_DIM);
+		draw(4, !pc_step ? "No Pi found (its serial line is low)" : pc_gave_up ? "Stopped" : pc_step == 'S' ? "The test program did not start"
+		     : pc_seen ? "The Pi did not take the program" : "The Pi's console did not answer", ST_WARN);
+		if (pc_step) draw(5, b, ST_DIM);
 		goto done;
 	}
 	note("Testing...");

@@ -11,6 +11,7 @@
 #define GH_NET 4
 #define GH_CLASS 8
 #define GH_DM 16
+#define GH_PAGER 32                     // (0.23) uses the Pi memory pager: the menu starts the Pi's program first
 typedef struct {
 	uint32_t jump;
 	uint32_t magic;
@@ -19,7 +20,7 @@ typedef struct {
 	uint32_t flags;                 // [0] takes add-on files (PWADs), [1] the saves' folder is named after
 	                                // the data file's extension, as its name is always the same,
 	                                // [2] can be played over the internet, [3] as one of Hexen's three
-	                                // classes, [4] only as a deathmatch
+	                                // classes, [4] only as a deathmatch, [5] uses the Pi memory pager
 	uint32_t spare[3];
 	char     title[32];             // shown in the menu
 	char     dir[32];               // its folder on the card: "/nextdosvault/doom"

@@ -64,7 +64,8 @@ module pi_link #(
 
 	input      [27:0] pi_in,
 	output     [27:0] pi_out,
-	output     [27:0] pi_oe
+	output     [27:0] pi_oe,
+	output            armed_o          // (0.23) the Pi's program has announced itself: pi_pager.v may take the pins
 );
 
 // ------------------------------------------------------------------ inputs
@@ -137,6 +138,8 @@ always @(posedge clk) begin
 		if (armed && !ready_s[2]) armed <= 0;
 	end
 end
+
+assign armed_o = armed;
 
 // ------------------------------------------------------------------ runs
 localparam S_IDLE = 4'd0, S_CNT0 = 4'd1, S_CNT1 = 4'd2, S_SETUP = 4'd3, S_WAIT = 4'd4,

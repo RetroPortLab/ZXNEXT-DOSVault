@@ -1,8 +1,13 @@
-# ZXNEXT-DOSVAULT v0.22
+# ZXNEXT-DOSVAULT v0.23
 
 A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny, Duke Nukem 3D and Theme Park.
 
 ## What's new
+
+**v0.23: the Pi's memory, first test**
+- Games can now use the Pi Zero's memory as extra memory: the core keeps the parts in use in the Next's own memory and fetches the rest from the Pi as needed. No game uses it yet; it is the groundwork for bigger games such as Quake.
+- **Pi memory test**, in the games list (it needs the Pi fitted): it fills 16 MB of the Pi's memory, reads it all back and checks it, and shows how fast it went. Please run it once and send a photo of the results. It starts the Pi's program by itself, which takes a few seconds.
+- The Pi link test has a small fix: one word in two million could come back wrong.
 
 **v0.22: a test of the link to the Pi**
 - **Pi link test**, in the main menu: if your Next has its Raspberry Pi Zero fitted, this measures how fast the core can pass data to and from the Pi. It is the first step towards using the Pi's memory to hold more of a game, which bigger games will need. It changes nothing in the games. Please run it once and send a photo of the results. It starts a small test program on the Pi by itself, which takes a few seconds; Esc stops it.
@@ -176,6 +181,7 @@ A photo of the screen is the best way to report what you see.
 - **Sound:** the music as AdLib or General MIDI, and its instruments, music and effects volume, then the sound's colour. **AdLib** is wide stereo, or as it was on one chip. **Reverb** and **Chorus** are off, light, medium or strong: set both to off for the dry sound of the old cards. **Bass** and **Treble** go from -8 to +8 dB. Below them are a low-pass filter for a softer sound, stereo or mono, and HDMI sound on or off.
 - **Internet game:** play Doom, Heretic, Hexen or Strife with others: see "Playing over the internet" above.
 - **Pi link test:** measures the link to the Next's Raspberry Pi Zero (see "What's new"). Each line is one kind of transfer: its speed in MB a second, how many words came across wrong (this should be 0), and the longest wait for a single word.
+- **Pi memory test** (in the games list): stores 16 MB in the Pi's memory and reads it back through the Next's memory. It shows the speed of writing and reading, the pages fetched from and sent to the Pi, and whether every word came back right. Open the menu to leave it.
 - **At start:** the last game, or this menu.
 
 Brightness, the volumes, AdLib or General MIDI, add-ons, the mouse and everything in Game options and Buttons are kept separately for each game. The rest is shared by all of them.

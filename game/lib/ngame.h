@@ -43,6 +43,27 @@ enum { NG_WT_BASE, NG_WT_STEP, NG_WT_END, NG_WT_LOOP, NG_WT_VOL, NG_WT_ON, NG_WT
 // the same memory, past the cache
 #define NG_UNCACHED(p) ((void *)((uint32_t)(p) | 0x80000000u))
 
+// ------------------------------------------------------------ the Pi memory pager (0.23: next/pi_pager.v)
+// 64 MB more at NG_PAGED, kept on the Next's Pi Zero, once ng_pager_on has
+// set aside a pool in the SRAM for the pages in use (sets x 16 KB, at an
+// address that is a multiple of that).  The game's header needs GH_PAGER, so
+// that the menu starts the Pi's program.  Data only: no code runs from it.
+#define NG_PAGED     ((void *)0x01000000u)
+#define NG_PAGED_MB  64
+#define NG_PG(n)     (*(volatile uint32_t *)(0xE0000000u + (n) * 4))
+#define NG_PG_READY  1              // NG_PG(0): the Pi's program runs
+#define NG_PG_FAILED 8              // the Pi stopped answering
+// sets: 1, 2, 4 .. 256.  1: the Pi is there and the pager is on (the paged memory reads as zeros)
+static inline int ng_pager_on(void *pool, int sets)
+{
+	if (!(NG_PG(0) & NG_PG_READY)) return 0;
+	NG_PG(0) = (uint32_t)pool;
+	NG_PG(1) = 0x80000000u | (uint32_t)sets;
+	while (NG_PG(0) & 4) ;          // the store and the pool are cleared
+	return !(NG_PG(0) & NG_PG_FAILED);
+}
+static inline void ng_pager_off(void) { NG_PG(1) = 0; }
+
 // ------------------------------------------------------------ picture
 // a finished picture of 320 x 200 colour numbers (4-byte aligned) to the
 // screen; waits for the vertical blank first if wait, or the menu's Vsync, is set.  Draws the

@@ -103,7 +103,7 @@ doomnext_core dut (
 	.sram_a(a), .sram_dout(dout), .sram_dout_en(den), .sram_din(dq), .sram_ce_n(ce_n), .sram_oe_n(oe_n), .sram_we_n(we_n), .sram_ub_n(ub_n), .sram_lb_n(lb_n),
 	.sd_cs_n(cs_n), .sd_cs1_n(), .sd_sclk(sclk), .sd_mosi(mosi), .sd_miso(cs_n ? 1'b1 : miso),
 	.ps2_clk_in(2'b11), .ps2_dat_in(2'b11), .ps2_clk_low(), .ps2_dat_low(),
-	.keyb_row_n(), .keyb_col_n(7'h7F), .joy_pins(6'h3F), .joy_sel(), .buttons_n(3'b111), .uart_tx(),
+	.keyb_row_n(), .keyb_col_n(7'h7F), .joy_pins(6'h3F), .pi_in(28'h0), .pi_out(), .pi_oe(), .joy_sel(), .buttons_n(3'b111), .uart_tx(),
 	.fb_a(fb_a), .fb_we(fb_we), .fb_d(fb_d), .fb_q(fb_q), .pal_we(pal_we), .pal_a(pal_a), .pal_d(pal_d), .vblank(vblank),
 	.io_osd(), .io_strobe(), .io_din(), .audio_l(), .audio_r(), .pcm_l(), .pcm_r(), .pcm_ce(), .misc(), .video_cfg());
 

@@ -1,0 +1,147 @@
+// next/pi_pager.v against a model of the SRAM port and of pi/pilink.c's page
+// store: pages written, pushed out of a small pool, written back and read
+// again; a page that comes with a bad word is fetched again; the SRAM
+// outside the paged space is left alone.
+//   iverilog -g2012 -o tb sim/tb_pager.v next/pi_pager.v && vvp tb
+`timescale 1ns/1ps
+module tb_pager;
+reg clk = 0; always #5.2083 clk = ~clk;          // 96 MHz
+reg rst = 1;
+reg armed = 0;
+reg r_wr = 0; reg [2:0] r_a = 0; reg [31:0] r_d = 0; wire [31:0] r_q;
+reg c_stb = 0, c_we = 0; reg [29:0] c_adr = 0; reg [3:0] c_be = 4'hF; reg [31:0] c_d = 0;
+wire c_ack; wire [31:0] c_q;
+wire a_stb, a_burst, a_we, a_ack; wire [19:0] a_addr; wire [3:0] a_be; wire [31:0] a_d, a_q;
+wire [27:0] pi_out, pi_oe; reg [27:0] pi_drv = 0, pi_en = 0; wire own;
+wire [27:0] pins;
+genvar g;
+generate for (g = 0; g < 28; g = g + 1) begin : p
+	assign pins[g] = pi_oe[g] ? pi_out[g] : pi_en[g] ? pi_drv[g] : 1'b0;
+end endgenerate
+
+pi_pager dut(.clk(clk), .rst(rst), .armed(armed), .r_wr(r_wr), .r_a(r_a), .r_d(r_d), .r_q(r_q),
+	.c_stb(c_stb), .c_burst(1'b0), .c_we(c_we), .c_adr(c_adr), .c_be(c_be), .c_d(c_d), .c_ack(c_ack), .c_q(c_q),
+	.a_stb(a_stb), .a_burst(a_burst), .a_we(a_we), .a_addr(a_addr), .a_be(a_be), .a_d(a_d), .a_ack(a_ack), .a_q(a_q),
+	.pi_in(pins), .pi_out(pi_out), .pi_oe(pi_oe), .own(own));
+
+integer clash = 0;
+always @(posedge clk) if (|(pi_oe & pi_en)) clash = clash + 1;
+
+// ---- the SRAM port: a word 4 clocks after its strobe (as sram_arb, roughly)
+reg [31:0] sram [0:1048575];
+reg [2:0] sc = 0; reg ack_r = 0; reg [31:0] q_r = 0;
+assign a_ack = ack_r; assign a_q = q_r;
+always @(posedge clk) begin
+	ack_r <= 0;
+	if (a_stb && !ack_r) begin
+		if (sc == 3) begin
+			sc <= 0; ack_r <= 1;
+			if (a_we) begin
+				if (a_be[0]) sram[a_addr][7:0] <= a_d[7:0];   if (a_be[1]) sram[a_addr][15:8] <= a_d[15:8];
+				if (a_be[2]) sram[a_addr][23:16] <= a_d[23:16]; if (a_be[3]) sram[a_addr][31:24] <= a_d[31:24];
+			end
+			else q_r <= sram[a_addr];
+		end
+		else sc <= sc + 1'd1;
+	end
+	else sc <= 0;
+end
+
+// ---- the Pi
+localparam AD = 32'h0C003FFF;
+function [27:0] adp(input [15:0] v); adp = {v[15:14], 12'd0, v[13:0]}; endfunction
+function [15:0] adv(input [27:0] l); adv = {l[27:26], l[13:0]}; endfunction
+reg [15:0] store [0:256*2048-1];
+reg ackv = 0;
+integer bad_once = 7;                           // this page comes with a bad word the first time
+integer pushes = 0, pulls = 0;
+task ack_t; begin #30; ackv = ~ackv; pi_drv[24] = ackv; end endtask
+task wait_step; begin while (pins[23] == ackv) #20; #75; end endtask
+initial begin : pi
+	integer i, n, m, gp, bad, pg, sum; reg [15:0] v;
+	for (i = 0; i < 256 * 2048; i = i + 1) store[i] = 0;
+	pi_en[24] = 1; pi_en[25] = 1;
+	wait (own === 1'b1);
+	forever begin
+		wait_step; n = adv(pins); ack_t;
+		wait_step; n = n | (adv(pins) & 16'hFF) << 16; m = pins[17:16]; gp = pins[20:18]; ack_t;
+		if (gp != 7) begin $display("not a page step"); $finish; end
+		pg = n & 255; sum = 16'h5AA5 + n; bad = 0;
+		if (m == 0) bad = 1024;
+		else if (m == 1) begin
+			pushes = pushes + 1;
+			wait_step; pi_en = pi_en | AD;
+			for (i = 0; i < 2049; i = i + 1) begin
+				v = i < 2048 ? store[pg * 2048 + i] : sum[15:0];
+				sum = sum + v;
+				if (i == 5 && n == bad_once) begin v = v ^ 16'h0100; bad_once = -1; end
+				pi_drv = (pi_drv & ~AD) | adp(v);
+				#40; ackv = ~ackv; pi_drv[24] = ackv; #50;
+			end
+		end
+		else begin
+			pulls = pulls + 1;
+			for (i = 0; i < 2049; i = i + 1) begin
+				wait_step; v = adv(pins);
+				if (i < 2048) begin store[pg * 2048 + i] = v; sum = sum + v; end
+				else bad = (sum[15:0] != v);
+				ack_t;
+			end
+		end
+		while (!(pins[17:16] == 3 && pins[23] != ackv)) #20; #75;
+		pi_en = pi_en | AD; pi_drv = (pi_drv & ~AD) | adp(bad); ack_t;
+		wait_step; pi_en = pi_en & ~AD; ack_t;
+	end
+end
+
+// ---- the CPU
+task cw(input [31:0] a, input [31:0] v); begin
+	@(negedge clk); c_adr = a[31:2]; c_we = 1; c_d = v; c_stb = 1;
+	@(posedge clk); while (!c_ack) @(posedge clk);
+	@(negedge clk); c_stb = 0;
+end endtask
+task cr(input [31:0] a, output [31:0] v); begin
+	@(negedge clk); c_adr = a[31:2]; c_we = 0; c_stb = 1;
+	@(posedge clk); while (!c_ack) @(posedge clk);
+	v = c_q; @(negedge clk); c_stb = 0;
+end endtask
+task rw(input [2:0] a, input [31:0] v); begin @(negedge clk); r_a = a; r_d = v; r_wr = 1; @(negedge clk); r_wr = 0; end endtask
+task rr(input [2:0] a, output [31:0] v); begin @(negedge clk); r_a = a; #1 v = r_q; end endtask
+
+integer fails = 0, i, k;
+reg [31:0] v, t0;
+function [31:0] pat(input integer pg, input integer w); pat = pg * 32'h10001 ^ w * 32'h9E3779B1; endfunction
+initial begin
+	#100 rst = 0;
+	for (i = 0; i < 1048576; i = i + 1) sram[i] = 32'hDEAD0000 | i[15:0];
+	#1000 armed = 1;
+	rw(0, 32'h0020_0000);                    // the pool at 2 MB
+	rw(1, 32'h8000_0004);                    // 4 sets: 16 pages, 64 KB
+	v = 4; while (v & 4) begin #1000; rr(0, v); end
+	rr(2, v); if (v != 1024) begin fails = fails + 1; $display("store size %0d", v); end
+	$display("on, cleared at %0t", $time);
+	// 40 pages written: three words each
+	for (i = 0; i < 40; i = i + 1) for (k = 0; k < 1024; k = k + 511) cw(32'h0100_0000 + i * 4096 + k * 4, pat(i, k));
+	cw(32'h0010_0000, 32'h12345678);         // a physical word, between
+	// read back, in another order
+	for (i = 39; i >= 0; i = i - 3) for (k = 0; k < 1024; k = k + 511) begin
+		cr(32'h0100_0000 + i * 4096 + k * 4, v);
+		if (v != pat(i, k)) begin fails = fails + 1; $display("page %0d word %0d: %h, not %h", i, k, v, pat(i, k)); end
+	end
+	for (i = 0; i < 40; i = i + 1) begin
+		cr(32'h8100_0000 + i * 4096 + 4, v);    // the uncached copy: never written: 0
+		if (v != 0) begin fails = fails + 1; $display("page %0d word 1: %h, not 0", i, v); end
+	end
+	cr(32'h0010_0000, v); if (v != 32'h12345678) begin fails = fails + 1; $display("physical word %h", v); end
+	if (sram[20'h3FFFF] != 32'hDEAD_FFFF) begin fails = fails + 1; $display("SRAM outside the pool written"); end
+	rr(3, v); $display("pages in %0d", v); rr(4, v); $display("pages out %0d", v);
+	rr(5, v); $display("bad checksums %0d", v); if (v != 1) begin fails = fails + 1; $display("  (one was made bad)"); end
+	rr(6, v); $display("CPU held %0d us", v / 96);
+	rr(0, v); if (v[3]) begin fails = fails + 1; $display("failed"); end
+	if (clash) begin fails = fails + 1; $display("both sides drove a pin: %0d clocks", clash); end
+	$display("Pi: %0d pushes, %0d pulls", pushes, pulls);
+	if (fails) $display("FAILED"); else $display("PASS");
+	$finish;
+end
+initial begin #400_000_000; $display("TIMEOUT"); $finish; end
+endmodule

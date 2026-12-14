@@ -469,3 +469,22 @@ Estimates before measuring: handshake 2-5 MB/s, push 8-15 MB/s.
 **Then the pager**, shaped by the figures: 4 KB pages in the SRAM, a page
 table in block RAM, LRU, the game CPU held on a miss while the page comes
 from the Pi (push) and a changed one goes back (core writes).
+
+**Measured on Mike's Next (v0.22, Linux on the Pi):** core reads 3.89 MB/s,
+core writes 4.15, Pi pushes 21.33 (no gap), 8.14, 5.00, 2.86 (gaps 1, 2, 4);
+Linux pauses the Pi's program for up to about 56 ms now and then. Mike chose to
+keep Linux for now (a bare-metal Pi card later, if the pauses matter).
+
+**v0.23, the pager.** `next/pi_pager.v`, in `game_sys` on clk_mem between the
+game CPU's data bus and the SRAM: 64 MB of Pi memory at game address
+0x0100_0000 (0x8100_0000 uncached). A pool in the SRAM (sets x 4 ways x 4 KB,
+the game picks where and how big), tags in one block RAM, pseudo-LRU, a
+one-page TLB so that hits cost nothing. On a miss the CPU is held; a changed
+victim goes back to the Pi (core writes, with a checksum the Pi checks), then
+the page comes in (Pi pushes, gap 2, checksum, up to 8 tries). Registers at
+game 0xE000_0000; `ng_pager_on(pool, sets)` in `game/lib/ngame.h`. A game
+whose header has flag 32 (GH_PAGER) has the firmware start the Pi program
+first (`pi_up` in fw/pi.c). `game/pitest` is the **Pi memory test**.
+`sim/tb_pager.v` checks it against a model of the Pi with a bad word thrown
+in; `sim/tb_core.v` (now run with Verilator 5) still passes with the pager in
+the path. About 900 LUTs and 1 block RAM (48/50).

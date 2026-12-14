@@ -15,7 +15,7 @@
 #include "../game/lib/service.h"
 #include "fatfs/ff.h"
 
-#define VERSION "NEXTDOSVAULT 0.22"
+#define VERSION "NEXTDOSVAULT 0.23"
 
 // Drives: 0: and 1: are the first FAT32 or exFAT partition of SD0 (the card the
 // Next boots from) and SD1; 2: and 3: are SD0's partitions 2 and 3
@@ -241,6 +241,9 @@ static __attribute__((noinline)) void gm_find(int step)
 		}
 }
 
+static void draw_footer(const char *text, int warn);
+static void pi_say(const char *t) { draw_footer(t, 0); osd_update(); }
+
 static int game_start(int net)
 {
 	const char *why = "Choose a game first";
@@ -252,6 +255,7 @@ static int game_start(int net)
 	net_player = player;
 	for (int i = 0; i < ADDONS; i++) a[i] = cur >= 0 && game[cur].addons ? addon[i] : "";
 	if (gen_midi) gm_find(0);
+	if (cur >= 0 && game[cur].pager) pi_up(pi_say);   // (the game sees whether the Pi is there)
 	gm_file = gen_midi && gm_path[0] ? gm_path : 0;
 	if (cur < 0 || !game_load(cur, a, ADDONS, &why)) { strlcpy_(status_msg, why, sizeof(status_msg)); return 0; }
 	serve_start();

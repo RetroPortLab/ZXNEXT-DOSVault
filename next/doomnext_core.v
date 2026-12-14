@@ -169,6 +169,8 @@ host_soc #(
 wire        pi_wr, pi_rd;
 wire  [2:0] pi_a;
 wire [31:0] pi_d, pi_q;
+wire [27:0] lk_out, lk_oe, pg_out, pg_oe;
+wire        pg_own, pi_armed;
 pi_link #(.UART_DIV(416)) pi
 (
 	.clk   (clk_sys),
@@ -179,9 +181,13 @@ pi_link #(.UART_DIV(416)) pi
 	.d     (pi_d),
 	.q     (pi_q),
 	.pi_in (pi_in),
-	.pi_out(pi_out),
-	.pi_oe (pi_oe)
+	.pi_out(lk_out),
+	.pi_oe (lk_oe),
+	.armed_o(pi_armed)
 );
+// the pins: the pager's while it has them (0.23), else the link test's
+assign pi_out = pg_own ? pg_out : lk_out;
+assign pi_oe  = pg_own ? pg_oe  : lk_oe;
 
 next_keyb keyb (.clk(clk_sys), .row_n(keyb_row_n), .col_n(keyb_col_n), .matrix(keyb_matrix));
 
@@ -281,6 +287,11 @@ game_sys game
 	.esp_rx      (esp_rx),
 	.esp_cts_n   (esp_cts_n),
 	.esp_reset   (esp_reset),
+	.pi_armed    (pi_armed),
+	.pi_in       (pi_in),
+	.pg_out      (pg_out),
+	.pg_oe       (pg_oe),
+	.pg_own      (pg_own),
 	.fb_a        (fb_a),
 	.fb_we       (fb_we),
 	.fb_d        (fb_d),

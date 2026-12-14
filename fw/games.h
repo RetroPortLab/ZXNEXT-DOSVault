@@ -10,6 +10,7 @@
 typedef struct {
 	uint8_t bin;               // its program: bin_name[]
 	uint8_t addons : 1;        // takes add-on files (PWADs)
+	uint8_t pager : 1;         // uses the Pi memory pager (GH_PAGER)
 	uint8_t net;               // GH_NET: can be played over the internet, GH_CLASS, GH_DM
 	char    title[26];         // shown in the list
 	char    id[14];            // its data file's name ("doom2.wad"), or "*": none needed

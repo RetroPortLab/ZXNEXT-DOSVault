@@ -17,8 +17,19 @@
 // program drives the number of wrong words it saw, and a last step in which
 // it lets go of AD.  Word i is (i * 0x9E37 + 0x1234) & 0xFFFF.
 //
+// v0.23: also the Pi memory pager's page store, 64 MB of the Pi's memory in
+// 4 KB pages (next/pi_pager.v asks for them).  GAP 7 marks a page step:
+//   MODE 1 (push), count = page: this program pushes the page's 2048 words
+//          and a checksum word, then the report (0).
+//   MODE 2 (core writes), count = page: the core writes 2048 words and a
+//          checksum; the report is 0 if the checksum was right (the page is
+//          kept), else 1 (it is not).
+//   MODE 0 (core reads), count 0: the store is cleared; the report is the
+//          store's size in 64 KB.
+// checksum = 0x5AA5 + page + the sum of the words, 16 bits.
+//
 // Ctrl-C (the firmware sends one when the test page closes) ends it; so do
-// ten minutes without a step.
+// ten minutes without a step, unless the pager has used the store.
 //
 // GPL-3.0
 #include <stdint.h>
@@ -51,6 +62,11 @@ static long sys6(long n, long a, long b, long c, long d, long e, long f)
 #define SYS_mmap2        192
 #define SYS_clock_gettime 263
 #define SYS_rt_sigaction 174
+
+#define STORE_PAGES 16384u                       // 64 MB
+static uint16_t *store;
+static uint32_t store_pages;
+static int paged;                                // the pager has used the store: no idle end
 
 static void say(const char *s) { long n = 0; while (s[n]) n++; sys6(SYS_write, 1, (long)s, n, 0, 0, 0); }
 
@@ -94,7 +110,7 @@ static uint32_t wait_step(void)
 		}
 		if (stop) return 0;
 		uint32_t t = now_s();
-		if (t - idle_since > 600) return 0;
+		if (t - idle_since > 600 && !paged) return 0;
 	}
 }
 
@@ -109,6 +125,12 @@ int main(void)
 	long p = sys6(SYS_mmap2, 0, 4096, 3, 1, fd, pg);
 	if ((unsigned long)p >= (unsigned long)-4096) { say("PILINK fail: no map\n"); return 1; }
 	gpio = (volatile uint32_t *)p;
+	// the page store (anonymous memory: it starts as zeros); less if 64 MB is not to be had
+	for (store_pages = STORE_PAGES; store_pages >= 256; store_pages >>= 1) {
+		long m = sys6(SYS_mmap2, 0, store_pages * 4096, 3, 0x22 /* MAP_PRIVATE | MAP_ANONYMOUS */, -1, 0);
+		if ((unsigned long)m < (unsigned long)-4096) { store = (uint16_t *)m; break; }
+	}
+	if (!store) store_pages = 0;
 
 	// Ctrl-C: end cleanly (sa_handler, flags SA_RESTORER-less: the kernel's own return)
 	static long sa[5];
@@ -149,18 +171,48 @@ int main(void)
 		ack_toggle();
 		l = wait_step(); if (!l) break;
 		n |= (ad_val(l) & 0xFF) << 16;
-		uint32_t mode = (l >> 16) & 3, gap = gap_reads[(l >> 18) & 7];
+		uint32_t mode = (l >> 16) & 3, gap = ((l >> 18) & 7) == 7 ? 0xFF : gap_reads[(l >> 18) & 7];
 		ack_toggle();
 		uint32_t w = 0x1234, bad = 0;
-		if (mode == 0) {
+		if (gap == 0xFF) {
+			// a page step (GAP 7)
+			uint32_t pg = n, sum = 0x5AA5 + pg;
+			uint16_t *pw = store + (pg & (store_pages - 1)) * 2048;   // (store_pages: a power of two)
+			paged = 1;
+			if (mode == 0) {
+				for (uint32_t i = 0; i < store_pages * 2048; i++) store[i] = 0;
+				bad = store_pages >> 4;              // the report: the size in 64 KB
+			}
+			else if (mode == 1) {
+				if (!wait_step()) goto out;
+				ad_out();
+				for (uint32_t i = 0; i < 2049; i++) {
+					uint32_t v = i < 2048 ? (store ? pw[i] : 0) : (sum & 0xFFFF);
+					sum += v;
+					put(v);
+					ack_toggle();
+				}
+			}
+			else if (mode == 2) {
+				static uint16_t buf[2048];
+				for (uint32_t i = 0; i < 2049; i++) {
+					l = wait_step(); if (!l) goto out;
+					uint32_t v = ad_val(l);
+					if (i < 2048) { buf[i] = v; sum += v; }
+					else bad = ((sum & 0xFFFF) != v);
+					ack_toggle();
+				}
+				if (!bad && store) for (int i = 0; i < 2048; i++) pw[i] = buf[i];
+			}
+		}
+		else if (mode == 0) {
 			for (uint32_t i = 0; i < n; i++) {
 				if (!wait_step()) goto out;
 				if (!i) ad_out();
-				uint32_t pv = ad_pins(w);
-				// the data and ACK together: the core waits before it takes the data
-				ack ^= PIN_ACK;
-				GPCLR0 = (AD_PINS & ~pv) | (ack ? 0 : PIN_ACK);
-				GPSET0 = pv | ack;
+				// the word first, then ACK in a write of its own: a pause
+				// between the two must not show the core an old word
+				put(w);
+				ack_toggle();
 				w = (w + 0x9E37) & 0xFFFF;
 			}
 		}
@@ -189,7 +241,7 @@ int main(void)
 			if (((l >> 16) & 3) == 3) break;
 		}
 		ad_out();
-		put(bad > 0xFFFF ? 0xFFFF : bad);
+		put(bad > 0xFFFF ? 0xFFFF : bad);   // (a page step's report too)
 		ack_toggle();
 		if (!wait_step()) goto out;
 		ad_in();
