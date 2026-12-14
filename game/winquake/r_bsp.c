@@ -21,6 +21,23 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include "quakedef.h"
 #include "r_local.h"
+#ifdef NEXT
+static int *next_surfvis;			// NEXTDOSVAULT: the world's surfaces' visframe, in the SRAM
+static msurface_t *next_surfbase;
+#define SURFVIS(s) next_surfvis[(s) - next_surfbase]
+static int *next_leafkey;			// and the world's leaves' key
+static mleaf_t *next_leafbase;
+static unsigned next_numleafs;
+static inline int leafkey (mleaf_t *l)
+{
+	unsigned i = l - next_leafbase;
+	return i < next_numleafs ? next_leafkey[i] : l->key;
+}
+#define LEAFKEY(l) leafkey (l)
+#else
+#define LEAFKEY(l) (l)->key
+#define SURFVIS(s) (s)->visframe
+#endif
 
 //
 // current entity info
@@ -305,7 +322,7 @@ void R_RecursiveClipBPoly (bedge_t *pedges, mnode_t *pnode, msurface_t *psurf)
 				{
 					if (pn->contents != CONTENTS_SOLID)
 					{
-						r_currentbkey = ((mleaf_t *)pn)->key;
+						r_currentbkey = LEAFKEY((mleaf_t *)pn);
 						R_RenderBmodelFace (psideedges[i], psurf);
 					}
 				}
@@ -431,7 +448,7 @@ void R_DrawSubmodelPolygons (model_t *pmodel, int clipflags)
 		if (((psurf->flags & SURF_PLANEBACK) && (dot < -BACKFACE_EPSILON)) ||
 			(!(psurf->flags & SURF_PLANEBACK) && (dot > BACKFACE_EPSILON)))
 		{
-			r_currentkey = ((mleaf_t *)currententity->topnode)->key;
+			r_currentkey = LEAFKEY((mleaf_t *)currententity->topnode);
 
 		// FIXME: use bounding-box-based frustum clipping info?
 			R_RenderFace (psurf, clipflags);
@@ -510,7 +527,11 @@ void R_RecursiveWorldNode (mnode_t *node, int clipflags)
 		{
 			do
 			{
+#ifdef NEXT
+				next_surfvis[*mark - next_surfbase] = r_framecount;	// NEXTDOSVAULT: in the SRAM (model.h surfvis)
+#else
 				(*mark)->visframe = r_framecount;
+#endif
 				mark++;
 			} while (--c);
 		}
@@ -521,7 +542,11 @@ void R_RecursiveWorldNode (mnode_t *node, int clipflags)
 			R_StoreEfrags (&pleaf->efrags);
 		}
 
+#ifdef NEXT
+		next_leafkey[pleaf - next_leafbase] = r_currentkey;
+#else
 		pleaf->key = r_currentkey;
+#endif
 		r_currentkey++;		// all bmodels in a leaf share the same key
 	}
 	else
@@ -567,7 +592,7 @@ void R_RecursiveWorldNode (mnode_t *node, int clipflags)
 				do
 				{
 					if ((surf->flags & SURF_PLANEBACK) &&
-						(surf->visframe == r_framecount))
+						(SURFVIS(surf) == r_framecount))
 					{
 						if (r_drawpolys)
 						{
@@ -600,7 +625,7 @@ void R_RecursiveWorldNode (mnode_t *node, int clipflags)
 				do
 				{
 					if (!(surf->flags & SURF_PLANEBACK) &&
-						(surf->visframe == r_framecount))
+						(SURFVIS(surf) == r_framecount))
 					{
 						if (r_drawpolys)
 						{
@@ -657,6 +682,13 @@ void R_RenderWorld (void)
 	VectorCopy (r_origin, modelorg);
 	clmodel = currententity->model;
 	r_pcurrentvertbase = clmodel->vertexes;
+#ifdef NEXT
+	next_surfvis = clmodel->surfvis;
+	next_surfbase = clmodel->surfaces;
+	next_leafkey = clmodel->leafkey;
+	next_leafbase = clmodel->leafs;
+	next_numleafs = clmodel->numleafs + 1;
+#endif
 
 	R_RecursiveWorldNode (clmodel->nodes, 15);
 

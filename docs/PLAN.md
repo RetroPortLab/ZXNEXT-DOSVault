@@ -6,6 +6,20 @@ card, with the core's settings and log beside them: `VAULT` in fw/games.h.)
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## Quake: fewer writes to the Pi's memory (v0.31)
+
+- Measured (v0.30, Vsync off): 14.7-14.8 fps; full-timedemo sim 17.1. Vsync on had held both v0.28 and v0.30 at
+  13.1 (frames of 4 or 5 refreshes). `next` over ~9 min of demos: waited ~11% of the time, sim ~4%.
+- ngemu: NG_PLRU=1 models pi_pager.v's tree pseudo-LRU (no change in counts); NG_DIRTYLOG=file logs the PC
+  that first dirties each page. Dirtying in the timedemo: Cache_Check's LRU relinks 46%, edges'
+  cachededgeoffset (R_RenderFace), surfaces' visframe and leaves' key (R_RecursiveWorldNode).
+- Fixes: Cache_Check no longer relinks (zone.c); edgecache, surfvis, leafkey side arrays (model.h) in a
+  128 KB SRAM arena (next_fast_alloc, reset in Mod_ClearAll; hunk if full) taken from the surface cache
+  (600 -> 472 KB). The biggest id1 map, e3m5, needs about 101 KB. A heap array first: the heap is
+  shared with the stack (R_EdgeDrawing's locals take ~230 KB), which crashed.
+- timedemo prints "Pi: N pages in, M out, waited T s" for the demo (cl_demo.c, next_quake.c).
+- Sim timedemo: pages out 1511 -> 435, waited 2.4 -> 1.3 s, 17.0 -> 17.4 fps.
+
 ## Quake: status command, rounding, float timers (v0.30)
 
 - Console command `next` (next_quake.c): span engine state, Pi pager on/off, pages in/out, retries, and

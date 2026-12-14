@@ -856,6 +856,13 @@ void *Cache_Check (cache_user_t *c)
 	cs = ((cache_system_t *)c->data) - 1;
 
 // move to head of LRU
+#ifdef NEXT
+	// NEXTDOSVAULT: the cache is in the Pi's memory, and each move writes to
+	// the pages of three entries, which then go back to the Pi (1 ms each),
+	// so it stays in the order it was loaded in, which with the 32 MB hunk
+	// seldom matters (a model or sound thrown out is loaded again)
+	return c->data;
+#endif
 	Cache_UnlinkLRU (cs);
 	Cache_MakeLRU (cs);
 	

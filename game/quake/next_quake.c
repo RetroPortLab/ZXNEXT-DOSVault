@@ -171,7 +171,23 @@ unsigned d_8to24table[256];
 
 static byte vid_buffer[NG_W * NG_H] __attribute__((aligned(32)));
 static short zbuffer[NG_W * NG_H];
-static byte surfcache[SURFCACHE_SIZE_AT_320X200] __attribute__((aligned(32)));
+// (0.31) 128 KB of the surface cache's room hold what the map writes every
+// picture (model.h edgecache, surfvis, leafkey), which in the hunk would send
+// pages back to the Pi: the biggest id1 map (e3m5) needs about 101 KB
+#define FAST_SIZE (128 * 1024)
+static byte surfcache[SURFCACHE_SIZE_AT_320X200 - FAST_SIZE] __attribute__((aligned(32)));
+static byte fast[FAST_SIZE] __attribute__((aligned(16)));
+static unsigned fast_used;
+void next_fast_reset(void) { fast_used = 0; }
+void *next_fast_alloc(unsigned bytes)
+{
+	bytes = (bytes + 15) & ~15u;
+	if (fast_used + bytes > FAST_SIZE) return NULL;
+	void *p = fast + fast_used;
+	fast_used += bytes;
+	memset(p, 0, bytes);
+	return p;
+}
 
 void VID_SetPalette(unsigned char *palette) { ng_palette(palette); }
 void VID_ShiftPalette(unsigned char *palette) { ng_palette(palette); }
@@ -179,6 +195,23 @@ void VID_ShiftPalette(unsigned char *palette) { ng_palette(palette); }
 static unsigned long long next_held;      // clocks the pager held the CPU (its count wraps at 44 s: added up each picture)
 static uint32_t next_held_last;
 static void next_held_add(void) { if (next_paged) { uint32_t n = NG_PG(6); next_held += n - next_held_last; next_held_last = n; } }
+
+// (0.31) the Pi's share of a timedemo: counted from its first frame, shown with its result
+static uint32_t mark_in, mark_out;
+static unsigned long long mark_held;
+void Next_PagerMark(void)
+{
+	if (!next_paged) return;
+	next_held_add();
+	mark_in = NG_PG(3); mark_out = NG_PG(4); mark_held = next_held;
+}
+void Next_PagerReport(void)
+{
+	if (!next_paged) return;
+	next_held_add();
+	uint32_t held = (uint32_t)((next_held - mark_held) / 9600000u);
+	Con_Printf("Pi: %u pages in, %u out, waited %u.%u s\n", (unsigned)(NG_PG(3) - mark_in), (unsigned)(NG_PG(4) - mark_out), held / 10, held % 10);
+}
 
 // console: next - what the core gives Quake (0.30)
 static void Next_Status_f(void)

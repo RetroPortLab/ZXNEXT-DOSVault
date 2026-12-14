@@ -37,6 +37,10 @@ static inline float next_floor(float x)
 #define pow(x, y)   powf(x, y)
 #define tan(x)      tanf(x)
 
+// (0.31) SRAM for what a map writes every picture: NULL when full (next_quake.c)
+void next_fast_reset(void);
+void *next_fast_alloc(unsigned bytes);
+
 // the hunk: where Quake keeps a level (next_quake.c)
 extern unsigned next_hunk_bytes;
 #endif

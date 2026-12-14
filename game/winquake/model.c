@@ -169,6 +169,10 @@ void Mod_ClearAll (void)
 	int		i;
 	model_t	*mod;
 
+#ifdef NEXT
+	next_fast_reset ();		// NEXTDOSVAULT: the brush models' edgecache and surfvis are made again
+#endif
+
 
 	for (i=0 , mod=mod_known ; i<mod_numknown ; i++, mod++) {
 		mod->needload = NL_UNREFERENCED;
@@ -630,6 +634,12 @@ void Mod_LoadEdges (lump_t *l)
 
 	loadmodel->edges = out;
 	loadmodel->numedges = count;
+#ifdef NEXT
+	// NEXTDOSVAULT: written for every edge drawn, so kept out of the Pi's memory when the heap has room
+	loadmodel->edgecache = next_fast_alloc ((count + 1) * sizeof(unsigned));
+	if (!loadmodel->edgecache)
+		loadmodel->edgecache = Hunk_AllocName ((count + 1) * sizeof(unsigned), loadname);
+#endif
 
 	for ( i=0 ; i<count ; i++, in++, out++)
 	{
@@ -775,6 +785,11 @@ void Mod_LoadFaces (lump_t *l)
 		Sys_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
 	count = l->filelen / sizeof(*in);
 	out = Hunk_AllocName ( count*sizeof(*out), loadname);	
+#ifdef NEXT
+	loadmodel->surfvis = next_fast_alloc ((count + 1) * sizeof(int));
+	if (!loadmodel->surfvis)
+		loadmodel->surfvis = Hunk_AllocName ((count + 1) * sizeof(int), loadname);
+#endif
 
 	loadmodel->surfaces = out;
 	loadmodel->numsurfaces = count;
@@ -905,6 +920,11 @@ void Mod_LoadLeafs (lump_t *l)
 		Sys_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
 	count = l->filelen / sizeof(*in);
 	out = Hunk_AllocName ( count*sizeof(*out), loadname);	
+#ifdef NEXT
+	loadmodel->leafkey = next_fast_alloc ((count + 1) * sizeof(int));
+	if (!loadmodel->leafkey)
+		loadmodel->leafkey = Hunk_AllocName ((count + 1) * sizeof(int), loadname);
+#endif
 
 	loadmodel->leafs = out;
 	loadmodel->numleafs = count;

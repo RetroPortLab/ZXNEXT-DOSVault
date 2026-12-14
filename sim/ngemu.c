@@ -64,6 +64,7 @@ static uint32_t fr[32], fcsr;               // the FPU's (RV32F) registers, as b
 static uint8_t *paged;
 static uint32_t pg_sets, pg_tag[256][4], pg_age[256][4], pg_dirty[256][4], pg_tick, pg_in, pg_out;
 static uint64_t pg_held;
+static int pg_plru = -1; static FILE *pg_dlog; static uint8_t pg_tree[256];
 static int pi_there;
 static uint32_t *pg_hist, pg_inh[256];            // (NG_PGHIST=1: the pages written back and read in, by 256 KB of the window)
 static inline int mem_ok(uint32_t a) { a &= 0x7FFFFFFF; return a < MEM || (a - PG_BASE) < PG_SIZE; }
@@ -73,10 +74,17 @@ static void pg_touch(uint32_t a, int wr)
 {
 	uint32_t page = ((a & 0x7FFFFFFF) - PG_BASE) >> 12, set, w, old = 0;
 	if (!pg_sets) return;
+	if (pg_plru < 0) pg_plru = getenv("NG_PLRU") && atoi(getenv("NG_PLRU"));
 	set = page % pg_sets;
 	for (w = 0; w < 4; w++) if (pg_tag[set][w] == page + 1) break;
 	if (w == 4) {
 		for (int i = 1; i < 4; i++) if (pg_age[set][i] < pg_age[set][old]) old = i;
+		if (pg_plru) {                          // (NG_PLRU=1) next/pi_pager.v's tree: a free way first, else the tree's
+			uint32_t b = pg_tree[set];
+			old = 4;
+			for (int i = 0; i < 4; i++) if (!pg_tag[set][i]) { old = i; break; }
+			if (old == 4) old = b & 1 ? 2 | (b >> 2 & 1) : (b >> 1 & 1);
+		}
 		w = old;
 		uint64_t c = 19200;                     // a page in: 0.2 ms
 		if (pg_dirty[set][w]) { c += 96000; pg_out++; if (pg_hist) pg_hist[(pg_tag[set][w] - 1) >> 6]++; }
@@ -85,6 +93,8 @@ static void pg_touch(uint32_t a, int wr)
 		pg_tag[set][w] = page + 1; pg_dirty[set][w] = 0;
 	}
 	pg_age[set][w] = ++pg_tick;
+	if (pg_plru) { uint32_t b = pg_tree[set]; pg_tree[set] = w & 2 ? (!(w & 1)) << 2 | (b & 2) : (b & 4) | (!(w & 1)) << 1 | 1; }
+	if (wr && !pg_dirty[set][w] && pg_dlog) fprintf(pg_dlog, "%x %x %u\n", pc, page, (unsigned)(clk / 96000));   // (NG_DIRTYLOG=file: what makes pages dirty)
 	if (wr) pg_dirty[set][w] = 1;
 }
 static uint64_t icount;
@@ -777,6 +787,7 @@ int main(int argc, char **argv)
 	paged = calloc(1, PG_SIZE);
 	pi_there = getenv("NG_PI") ? 1 : 0;
 	if (getenv("NG_PGHIST")) pg_hist = calloc(256, 4);
+	if (getenv("NG_DIRTYLOG")) pg_dlog = fopen(getenv("NG_DIRTYLOG"), "w");
 	n = fread(ram, 1, MEM, f); fclose(f);
 	end_clk = (uint64_t)(atof(argv[4]) * 1e6) * MHZ;
 	uint32_t zone = 0;

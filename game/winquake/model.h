@@ -333,6 +333,11 @@ typedef struct model_s
 
 	int			numedges;
 	medge_t		*edges;
+#ifdef NEXT
+	unsigned	*edgecache;		// NEXTDOSVAULT: the edges' cachededgeoffset, in the SRAM (next_fast_alloc)
+	int			*surfvis;		// and the surfaces' visframe (written every picture)
+	int			*leafkey;		// and the leaves' key
+#endif
 
 	int			numnodes;
 	mnode_t		*nodes;

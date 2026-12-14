@@ -45,6 +45,12 @@ clipplane_t	view_clipplanes[4];
 clipplane_t	world_clipplanes[16];
 
 medge_t			*r_pedge;
+#ifdef NEXT
+unsigned		*r_pedgecache;		// NEXTDOSVAULT: r_pedge's cachededgeoffset, kept in the SRAM (model.h edgecache)
+#define CEO (*r_pedgecache)
+#else
+#define CEO r_pedge->cachededgeoffset
+#endif
 
 qboolean		r_leftclipped, r_rightclipped;
 static qboolean	makeleftedge, makerightedge;
@@ -364,7 +370,7 @@ void R_EmitCachedEdge (void)
 {
 	edge_t		*pedge_t;
 
-	pedge_t = (edge_t *)((unsigned long)r_edges + r_pedge->cachededgeoffset);
+	pedge_t = (edge_t *)((unsigned long)r_edges + CEO);
 
 	if (!pedge_t->surfs[0])
 		pedge_t->surfs[0] = surface_p - surfaces;
@@ -436,13 +442,16 @@ void R_RenderFace (msurface_t *fa, int clipflags)
 		if (lindex > 0)
 		{
 			r_pedge = &pedges[lindex];
+#ifdef NEXT
+			r_pedgecache = &currententity->model->edgecache[lindex];
+#endif
 
 		// if the edge is cached, we can just reuse the edge
 			if (!insubmodel)
 			{
-				if (r_pedge->cachededgeoffset & FULLY_CLIPPED_CACHED)
+				if (CEO & FULLY_CLIPPED_CACHED)
 				{
-					if ((r_pedge->cachededgeoffset & FRAMECOUNT_MASK) ==
+					if ((CEO & FRAMECOUNT_MASK) ==
 						r_framecount)
 					{
 						r_lastvertvalid = false;
@@ -452,9 +461,9 @@ void R_RenderFace (msurface_t *fa, int clipflags)
 				else
 				{
 					if ((((unsigned long)edge_p - (unsigned long)r_edges) >
-						 r_pedge->cachededgeoffset) &&
+						 CEO) &&
 						(((edge_t *)((unsigned long)r_edges +
-						 r_pedge->cachededgeoffset))->owner == r_pedge))
+						 CEO))->owner == r_pedge))
 					{
 						R_EmitCachedEdge ();
 						r_lastvertvalid = false;
@@ -469,7 +478,7 @@ void R_RenderFace (msurface_t *fa, int clipflags)
 			R_ClipEdge (&r_pcurrentvertbase[r_pedge->v[0]],
 						&r_pcurrentvertbase[r_pedge->v[1]],
 						pclip);
-			r_pedge->cachededgeoffset = cacheoffset;
+			CEO = cacheoffset;
 
 			if (r_leftclipped)
 				makeleftedge = true;
@@ -481,12 +490,15 @@ void R_RenderFace (msurface_t *fa, int clipflags)
 		{
 			lindex = -lindex;
 			r_pedge = &pedges[lindex];
+#ifdef NEXT
+			r_pedgecache = &currententity->model->edgecache[lindex];
+#endif
 		// if the edge is cached, we can just reuse the edge
 			if (!insubmodel)
 			{
-				if (r_pedge->cachededgeoffset & FULLY_CLIPPED_CACHED)
+				if (CEO & FULLY_CLIPPED_CACHED)
 				{
-					if ((r_pedge->cachededgeoffset & FRAMECOUNT_MASK) ==
+					if ((CEO & FRAMECOUNT_MASK) ==
 						r_framecount)
 					{
 						r_lastvertvalid = false;
@@ -498,9 +510,9 @@ void R_RenderFace (msurface_t *fa, int clipflags)
 				// it's cached if the cached edge is valid and is owned
 				// by this medge_t
 					if ((((unsigned long)edge_p - (unsigned long)r_edges) >
-						 r_pedge->cachededgeoffset) &&
+						 CEO) &&
 						(((edge_t *)((unsigned long)r_edges +
-						 r_pedge->cachededgeoffset))->owner == r_pedge))
+						 CEO))->owner == r_pedge))
 					{
 						R_EmitCachedEdge ();
 						r_lastvertvalid = false;
@@ -515,7 +527,7 @@ void R_RenderFace (msurface_t *fa, int clipflags)
 			R_ClipEdge (&r_pcurrentvertbase[r_pedge->v[1]],
 						&r_pcurrentvertbase[r_pedge->v[0]],
 						pclip);
-			r_pedge->cachededgeoffset = cacheoffset;
+			CEO = cacheoffset;
 
 			if (r_leftclipped)
 				makeleftedge = true;
@@ -740,6 +752,9 @@ void R_RenderPoly (msurface_t *fa, int clipflags)
 		if (lindex > 0)
 		{
 			r_pedge = &pedges[lindex];
+#ifdef NEXT
+			r_pedgecache = &currententity->model->edgecache[lindex];
+#endif
 			verts[0][i] = r_pcurrentvertbase[r_pedge->v[0]];
 		}
 		else

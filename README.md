@@ -1,8 +1,12 @@
-# ZXNEXT-DOSVAULT v0.30
+# ZXNEXT-DOSVAULT v0.31
 
 A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny, Duke Nukem 3D, Theme Park and Quake.
 
 ## What's new
+
+**v0.31: Quake waits less for the Pi**
+- Quake now writes far less to the Pi's memory while you play, so it waits for the Pi much less often. Expect a few percent more pictures a second, most of all in big levels.
+- `timedemo` now also shows how many pages went to and from the Pi during the demo, and how long Quake waited for it.
 
 **v0.30: Quake faster, and a status check**
 - In Quake's console (EXTEND + C), type `next` to see whether the span engine and the Pi memory are in use, how many pages went to and from the Pi, and how long Quake waited for it.
