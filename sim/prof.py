@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Where a game's time goes: prof.py game.elf prof.txt [lines]  (ngemu -P)"""
 import bisect, os, subprocess, sys
-nm = os.environ.get('RISCV_PREFIX', r'D:\AMDDesignTools\2026.2\gnu\riscv\nt\bin\riscv64-unknown-elf-') + 'nm.exe'
+nm = os.environ.get('RISCV_PREFIX', r'D:\AMDDesignTools\2026.2\gnu\riscv\nt\bin\riscv64-unknown-elf-') + ('nm.exe' if os.name == 'nt' else 'nm')
 syms = sorted((int(l.split()[0], 16), l.split()[2]) for l in subprocess.run([nm, sys.argv[1]], capture_output=True, text=True).stdout.splitlines()
               if len(l.split()) == 3 and l.split()[1] in 'tTWw' and not l.split()[2].startswith('.'))
 at = [s[0] for s in syms]

@@ -7,11 +7,11 @@ rem game programs), and makes \nextdosvault with a folder in it for each game's
 rem files (the folders of sdcard\nextdosvault).
 rem A SoundFont in sdcard\machines\nextdosvault (.sf2, the instruments for General MIDI
 rem music) goes to the SD card too, but not into the release.
-rem This file is named for the version (build_all_0.23.bat now) and is renamed
+rem This file is named for the version (build_all_0.24.bat now) and is renamed
 rem with every one.
 rem It also makes a release named after the version in fw\main.c:
-rem release\ZXNEXT-DOSVAULT v0.23\ (the files as they go on the SD card) and
-rem release\ZXNEXT-DOSVAULT v0.23.zip.
+rem release\ZXNEXT-DOSVAULT v0.24\ (the files as they go on the SD card) and
+rem release\ZXNEXT-DOSVAULT v0.24.zip.
 rem Vivado's output goes to vivado\build\vivado.log too.
 rem If the build fails, vivado\build\utilization_synth_hier.rpt says how
 rem big each part came out (it is written before placing).
@@ -31,11 +31,11 @@ if not defined VIV (
 )
 echo Vivado: !VIV!
 
-rem ---- the release name: VERSION in fw\main.c ("NEXTDOSVAULT 0.23" -> ZXNEXT-DOSVAULT v0.23)
+rem ---- the release name: VERSION in fw\main.c ("NEXTDOSVAULT 0.24" -> ZXNEXT-DOSVAULT v0.24)
 set REL=
 for /f tokens^=2^ delims^=^" %%V in ('findstr /c:"#define VERSION " "..\fw\main.c"') do set "REL=%%V"
 if not defined REL set "REL=NEXTDOSVAULT 0.0"
-rem ("NEXTDOSVAULT 0.23" -> ZXNEXT-DOSVAULT v0.23: every release zip is ZXNEXT-<Machine> v<version>.zip)
+rem ("NEXTDOSVAULT 0.24" -> ZXNEXT-DOSVAULT v0.24: every release zip is ZXNEXT-<Machine> v<version>.zip)
 for /f "tokens=2" %%A in ("!REL!") do set "VER=%%A"
 set "REL=ZXNEXT-DOSVAULT v!VER!"
 echo Release: !REL!
@@ -90,6 +90,11 @@ for %%L in (D E F G H I J K L M N O P Q R S T U V W X Y Z) do (
 		if exist "..\sdcard\machines\nextdosvault\core.nxi" if not exist "%%L:\machines\nextdosvault\core.nxi" copy /y "..\sdcard\machines\nextdosvault\core.nxi" "%%L:\machines\nextdosvault\" >nul
 		for %%S in ("..\sdcard\machines\nextdosvault\*.sf2") do if not exist "%%L:\machines\nextdosvault\%%~nxS" copy /y "%%S" "%%L:\machines\nextdosvault\" >nul && echo   machines\nextdosvault\%%~nxS
 		for /d %%G in ("..\sdcard\nextdosvault\*") do if not exist "%%L:\nextdosvault\%%~nxG\" mkdir "%%L:\nextdosvault\%%~nxG"
+		rem (Tyke's own Quake files, for testing on his card only: never in the release)
+		for %%P in (PAK0 PAK1) do if exist "D:\MSV2 bakcup sd\quake\%%P.PAK" if not exist "%%L:\nextdosvault\quake\id1\%%P.PAK" (
+			if not exist "%%L:\nextdosvault\quake\id1\" mkdir "%%L:\nextdosvault\quake\id1"
+			copy /y "D:\MSV2 bakcup sd\quake\%%P.PAK" "%%L:\nextdosvault\quake\id1\%%P.PAK" >nul && echo   nextdosvault\quake\id1\%%P.PAK
+		)
 	)
 ) )
 if not defined FOUND echo No Next SD card found: copy vivado\build\nextdosvault.bit to \machines\nextdosvault\core3.bit by hand.

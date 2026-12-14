@@ -6,7 +6,9 @@
 Needs the RISC-V GCC that comes with Vivado 2026.2, or RISCV_PREFIX set to
 another (".../riscv64-unknown-elf-").  A game's folder holds header.inc (its
 title and files), its sources, and if it needs them sources.txt (more sources,
-"folder/*.c" from game/) and flags.txt (extra flags; -I from game/ too).
+"folder/*.c" from game/) and flags.txt (extra flags; -I from game/ too), and
+arch.txt if it is made for another CPU than ARCH's (Quake: rv32imf, the FPU's).
+NG_NEWLIB set to a newlib's install folder (its include and lib) uses that one.
 --sim makes the short versions for the simulation (build/<name>_sim.bin).
 """
 import glob, os, subprocess, sys
@@ -41,6 +43,10 @@ def build(name, sim):
     out = os.path.join(HERE, 'build', name + ('_sim' if sim else ''))
     os.makedirs(out, exist_ok=True)
     os.makedirs(os.path.join(HERE, 'bin'), exist_ok=True)
+    arch = words(os.path.join(src, 'arch.txt')) or ARCH
+    nl = os.environ.get('NG_NEWLIB')
+    sysinc = ['-isystem', os.path.join(nl, 'include')] if nl else []
+    syslib = ['-L' + os.path.join(nl, 'lib')] if nl else []
     extra = ['-I' + os.path.join(HERE, f[2:]) if f.startswith('-I') else f for f in words(os.path.join(src, 'flags.txt'))]
     inc = ['-I' + src, '-I' + lib]
     files = [os.path.join(lib, 'crt0.S'), os.path.join(lib, 'ngame.c'), os.path.join(lib, 'string.c')] + sorted(glob.glob(os.path.join(src, '*.c')) + glob.glob(os.path.join(src, '*.cpp')))
@@ -52,7 +58,7 @@ def build(name, sim):
         # (the hot parts of a game: "// NEXT: -O3" and the like in the first lines)
         opt = [l.split('NEXT:')[1].split() for l in open(c, encoding='latin-1').read(400).splitlines() if 'NEXT:' in l]
         cpp = c.endswith('.cpp')
-        return (o, *run('g++' if cpp else 'gcc', *ARCH, *CFLAGS, *(CPPFLAGS if cpp else []), *(['-DSIM'] if sim else []), *extra, *sum(opt, []), *inc, *(['-fno-builtin'] if c.endswith('string.c') else []), *(['-fno-lto'] if os.path.dirname(c) == lib or c.endswith('alloc.c') else []), '-c', c, '-o', o))
+        return (o, *run('g++' if cpp else 'gcc', *arch, *sysinc, *CFLAGS, *(CPPFLAGS if cpp else []), *(['-DSIM'] if sim else []), *extra, *sum(opt, []), *inc, *(['-fno-builtin'] if c.endswith('string.c') else []), *(['-fno-lto'] if os.path.dirname(c) == lib or c.endswith('alloc.c') else []), '-c', c, '-o', o))
 
     with ThreadPoolExecutor(os.cpu_count()) as ex:
         res = list(ex.map(compile_one, files))
@@ -65,9 +71,10 @@ def build(name, sim):
     # hot.txt: functions to lie side by side in the memory, in this order
     ld = os.path.join(out, 'game.ld')
     hot = ' '.join('*(.text.%s)' % f for f in words(os.path.join(src, 'hot.txt')))
-    with open(ld, 'w') as f: f.write(open(os.path.join(lib, 'game.ld')).read().replace('*(.text.start)', '*(.text.start) ' + hot))
+    own_ld = os.path.join(src, 'game.ld')          # (a game may lay out the SRAM its own way: Quake)
+    with open(ld, 'w') as f: f.write(open(own_ld if os.path.exists(own_ld) else os.path.join(lib, 'game.ld')).read().replace('*(.text.start)', '*(.text.start) ' + hot))
     with open(os.path.join(out, 'objs.txt'), 'w') as f: f.write('\n'.join('"%s"' % o.replace('\\', '/') for o in objs))
-    must('gcc', *ARCH, *CFLAGS, *[f for f in extra if f.startswith(('-flto', '-O'))], '-nostartfiles', '-Wl,--gc-sections', '-Wl,--no-warn-rwx-segments', '-T', ld,
+    must('gcc', *arch, *CFLAGS, *syslib, *[f for f in extra if f.startswith(('-flto', '-O'))], '-nostartfiles', '-Wl,--gc-sections', '-Wl,--no-warn-rwx-segments', '-T', ld,
          '-Wl,-Map=' + elf + '.map', '@' + os.path.join(out, 'objs.txt').replace('\\', '/'), '-lm', '-o', elf)
     b = os.path.join(HERE, 'build', name + '_sim.bin') if sim else os.path.join(HERE, 'bin', name + '.bin')
     must('objcopy', '-O', 'binary', elf, b)

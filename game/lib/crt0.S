@@ -39,6 +39,15 @@ _start:
 	la   sp, __stack_top
 	la   t0, trap
 	csrw mtvec, t0
+#ifdef __riscv_flen
+	li   t0, 0x2000                        # the FPU on (mstatus.FS: initial); a core
+	csrs mstatus, t0                       # without one (before 0.24) keeps FS at 0, and
+	csrr t1, mstatus                       # the game says so (ng_main)
+	and  t1, t1, t0
+	beqz t1, 1f
+	fscsr zero
+1:
+#endif
 	la   t0, __bss_start
 	la   t1, __bss_end
 1:	bgeu t0, t1, 2f

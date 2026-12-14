@@ -36,7 +36,7 @@ if {[regexp {#define VERSION "NEXTDOSVAULT ([0-9.]+)"} $fwsrc -> fwver]} {
 
 # ---- sources: the game CPU and the music chip
 set rtl $root/rtl
-read_verilog $rtl/vexriscv/VexRiscv_Full.v
+read_verilog $rtl/vexriscv/VexRiscv_FullFpu.v
 read_verilog [glob $rtl/jtopl/*.v]
 
 # ---- the Next side

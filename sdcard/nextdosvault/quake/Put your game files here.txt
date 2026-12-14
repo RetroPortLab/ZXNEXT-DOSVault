@@ -1,0 +1,3 @@
+Put your Quake files in a folder named id1 inside this one: id1\pak0.pak (the shareware's, or the full game's) and id1\pak1.pak (the full game's). pak0.pak straight in this folder works too.
+Saved games and the settings are kept in saves\pak.
+Quake needs the Next's Pi to hold its levels; without it only the smallest ones fit.

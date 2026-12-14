@@ -3,7 +3,7 @@
 // Top level for the board Issue 5 (KS3: XC7A35T-CSG324, 4 MB SRAM, 8-bit per
 // channel VGA via ADV7125 + 74ALVC574).  Pinout as NEXTOric's.
 //
-//   A VexRiscv (RV32IM, 96 MHz) runs the game out of the SRAM; a 320 x 200
+//   A VexRiscv (RV32IMF, 96 MHz) runs the game out of the SRAM; a 320 x 200
 //   picture of 256 colours; an OPL2 for the music; a second, small CPU runs
 //   the menu and the SD card
 //   1280x720p or 720x480p 60 Hz on HDMI (with audio), VGA or 15 kHz RGB,

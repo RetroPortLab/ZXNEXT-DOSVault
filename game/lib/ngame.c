@@ -29,8 +29,15 @@ static int request(int op, int h, uint32_t at, const void *mem, uint32_t n)
 
 static struct { uint8_t used; uint32_t size; } file[8];
 
+// the control CPU reaches only the SRAM: what is elsewhere (the Pi's paged
+// memory, 0.23) goes by these
+static int in_sram(const void *p, uint32_t n) { uint32_t a = (uint32_t)p & 0x7FFFFFFFu; return a + n <= 0x400000u; }
+static char path_copy[128];
+static uint8_t bounce[4096] __attribute__((aligned(32)));
+
 int ng_open(const char *path, int mode)
 {
+	if (!in_sram(path, sizeof(path_copy))) { strncpy(path_copy, path, sizeof(path_copy) - 1); path = path_copy; }
 	int h = request(RQ_OPEN, 0, mode, path, 0);
 	if (h >= 0 && h < 8) { file[h].used = 1; file[h].size = RQ->size; }
 	return h;
@@ -38,18 +45,42 @@ int ng_open(const char *path, int mode)
 int ng_size(int h) { return file[h].size; }
 int ng_read(int h, uint32_t at, void *to, uint32_t n)
 {
+	if (!in_sram(to, n)) {
+		uint32_t done = 0;
+		while (done < n) {
+			uint32_t k = n - done < sizeof(bounce) ? n - done : sizeof(bounce);
+			int r = request(RQ_READ, h, at + done, bounce, k);
+			ng_cache_flush();
+			if (r <= 0) return done ? (int)done : r;
+			memcpy((uint8_t *)to + done, bounce, r);
+			done += r;
+			if ((uint32_t)r < k) break;
+		}
+		return done;
+	}
 	int r = n ? request(RQ_READ, h, at, to, n) : 0;
 	ng_cache_flush();
 	return r;
 }
 int ng_write(int h, uint32_t at, const void *from, uint32_t n)
 {
+	if (!in_sram(from, n)) {
+		uint32_t done = 0;
+		while (done < n) {
+			uint32_t k = n - done < sizeof(bounce) ? n - done : sizeof(bounce);
+			memcpy(bounce, (const uint8_t *)from + done, k);
+			int r = ng_write(h, at + done, bounce, k);
+			if (r <= 0) return done ? (int)done : r;
+			done += r;
+		}
+		return done;
+	}
 	int r = n ? request(RQ_WRITE, h, at, from, n) : 0;
 	if (r > 0 && at + r > file[h].size) file[h].size = at + r;
 	return r;
 }
 void ng_close(int h) { request(RQ_CLOSE, h, 0, 0, 0); file[h].used = 0; }
-int  ng_delete(const char *path) { return request(RQ_DELETE, 0, 0, path, 0); }
+int  ng_delete(const char *path) { if (!in_sram(path, sizeof(path_copy))) { strncpy(path_copy, path, sizeof(path_copy) - 1); path = path_copy; } return request(RQ_DELETE, 0, 0, path, 0); }
 void ng_log(const char *text) { request(RQ_LOG, 0, 0, text, 0); }
 void ng_exit(const char *why) { request(RQ_EXIT, 0, 0, why, 0); for (;;) ; }
 
@@ -161,6 +192,9 @@ void ng_main(void)
 {
 	for (char *p = ng_args; *p; p++) if (*p == '\n') *p = 0;
 	if ((NG_ID >> 16) != 0x4E47 || (NG_ID & 0xFFFF) != NG_CONTRACT) ng_exit("This game needs another core version");
+#ifdef __riscv_flen
+	{ uint32_t ms; __asm__ volatile("csrr %0, mstatus" : "=r"(ms)); if (!(ms & 0x6000)) ng_exit("This game needs core 0.24 or later"); }
+#endif
 	char *argv[2] = { "game", 0 };
 	main(1, argv);
 	ng_exit(0);

@@ -6,6 +6,33 @@ card, with the core's settings and log beside them: `VAULT` in fw/games.h.)
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## Quake, and the game CPU's FPU (v0.24)
+
+- The game CPU is `rtl/vexriscv/VexRiscv_FullFpu.v`: the same LiteX "full" VexRiscv with VexRiscv's
+  FpuPlugin, single precision (RV32IMF), its registers in LUT RAM, no block RAM. How it was made:
+  `rtl/vexriscv/gen/README.md`. Yosys: the CPU from about 2,300 to 4,800 LUTs, 4 to 9 DSPs (not Vivado's
+  figures). Games built for rv32im run as before.
+- A game made for the FPU has `arch.txt` in its folder (`-march=rv32imf_zicsr -mabi=ilp32f`); crt0 turns the
+  FPU on (mstatus.FS) and ng_main stops with "needs core 0.24" on an older core. Such a game needs a newlib for
+  rv32imf/ilp32f: built in the cloud from Ubuntu's newlib-source, given to build.py as NG_NEWLIB. Quake's
+  bin is committed. The trap handler saves no float registers: interrupt code must use none.
+- `game/winquake/`: id's GPL WinQuake (C only, no x86 assembly), `game/quake/next_quake.c` its system,
+  picture, sound and input. Changes in id's files are under `#ifdef NEXT`, and: renderer doubles made floats
+  (r_bsp, r_edge, r_main, d_scan, d_polyse, FloorDivMod), as Quake ran its x87 at 24 bits anyway; the maths
+  library's double functions become the float ones (next_quake.h); -fsingle-precision-constant, -fcommon.
+- Memory (quake/game.ld): program, stack, C heap, surface cache (600 KB), z-buffer and picture in the SRAM's
+  first 2 MB; the second 2 MB is the pager's pool (128 sets); the hunk is 32 MB at NG_PAGED. Without the Pi
+  the hunk is that 2 MB, too small for most levels ("Quake needs the Pi").
+- ngame.c: paths and file buffers outside the SRAM go by a bounce buffer, as the control CPU reaches only
+  the SRAM (the Pi's memory is not).
+- Files: `/nextdosvault/quake/id1/pak0.pak` (or pak0.pak in `quake`), saves and config.cfg in `saves/pak`.
+- sim/ngemu.c builds on Linux too, runs RV32F, and has the pager's window with the measured times (0.2 ms
+  a page in, 1 ms more for a dirty one; NG_PI=1, NG_PGHIST=1, NG_PGFROM=ms). game/fputest: the FPU's sums,
+  for ngemu and tb_game.v.
+- Simulated, the full game's pak files: demo1 (E1M3) plays right, about 3 to 4 pictures a second at the
+  full view, level loading about 8 s; the pager held the CPU 5% of the time in play. Profile: spans
+  (D_DrawSpans8) 18%, surface building 19%, the rest spread. No music (CD audio).
+
 ## Rooms (v0.21)
 
 - The server (netserver v0.3) runs a chocolate-server for each of 8 rooms, on UDP 2342, 2344 ...

@@ -22,15 +22,72 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
+#else
+// (the same on Linux:  gcc -O2 -o ngemu ngemu.c -lm)
+#include <time.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <netdb.h>
+#include <sys/socket.h>
+#include <sys/ioctl.h>
+#include <netinet/in.h>
+typedef int SOCKET;
+typedef unsigned long u_long;
+typedef unsigned short u_short;
+typedef struct { int x; } WSADATA;
+typedef union { long long QuadPart; } LARGE_INTEGER;
+#define INVALID_SOCKET (-1)
+#define closesocket close
+#define ioctlsocket ioctl
+#define WSAStartup(a, b) 0
+static void QueryPerformanceCounter(LARGE_INTEGER *t) { struct timespec s; clock_gettime(CLOCK_MONOTONIC, &s); t->QuadPart = s.tv_sec * 1000000000ll + s.tv_nsec; }
+static void QueryPerformanceFrequency(LARGE_INTEGER *f) { f->QuadPart = 1000000000ll; }
+#define timeBeginPeriod(n)
+#define Sleep(ms) usleep((ms) * 1000)
+#endif
 
 #define MEM (4u << 20)
 static uint8_t ram[MEM + 8], fb[65536];
 static uint32_t pal[256];
 static uint32_t x[32], pc;
-static uint64_t clk, icount;
+static uint32_t fr[32], fcsr;               // the FPU's (RV32F) registers, as bits
+
+// the Pi memory pager's window (next/pi_pager.v): 64 MB at 0x0100_0000, with
+// the misses' time, as measured on the Next (v0.23): a page in 0.2 ms, and 1 ms
+// more when the page it replaces must be written back first (NG_PI=1: the Pi is there)
+#define PG_BASE 0x01000000u
+#define PG_SIZE (64u << 20)
+static uint8_t *paged;
+static uint32_t pg_sets, pg_tag[256][4], pg_age[256][4], pg_dirty[256][4], pg_tick, pg_in, pg_out;
+static uint64_t pg_held;
+static int pi_there;
+static uint32_t *pg_hist, pg_inh[256];            // (NG_PGHIST=1: the pages written back and read in, by 256 KB of the window)
+static inline int mem_ok(uint32_t a) { a &= 0x7FFFFFFF; return a < MEM || (a - PG_BASE) < PG_SIZE; }
+static inline uint8_t *mp(uint32_t a) { a &= 0x7FFFFFFF; return a < MEM ? ram + a : paged + ((a - PG_BASE) & (PG_SIZE - 1)); }
+static uint64_t clk;
+static void pg_touch(uint32_t a, int wr)
+{
+	uint32_t page = ((a & 0x7FFFFFFF) - PG_BASE) >> 12, set, w, old = 0;
+	if (!pg_sets) return;
+	set = page % pg_sets;
+	for (w = 0; w < 4; w++) if (pg_tag[set][w] == page + 1) break;
+	if (w == 4) {
+		for (int i = 1; i < 4; i++) if (pg_age[set][i] < pg_age[set][old]) old = i;
+		w = old;
+		uint64_t c = 19200;                     // a page in: 0.2 ms
+		if (pg_dirty[set][w]) { c += 96000; pg_out++; if (pg_hist) pg_hist[(pg_tag[set][w] - 1) >> 6]++; }
+		if (pg_hist) pg_inh[page >> 6]++;
+		pg_in++; pg_held += c; clk += c;
+		pg_tag[set][w] = page + 1; pg_dirty[set][w] = 0;
+	}
+	pg_age[set][w] = ++pg_tick;
+	if (wr) pg_dirty[set][w] = 1;
+}
+static uint64_t icount;
 static uint32_t mstatus, mie, mtvec, mepc, mcause, mtval, mscratch, extmask;
 static const char *folder, *outdir;
 static uint64_t end_clk;
@@ -121,6 +178,7 @@ static void wt_wr(uint32_t a, uint32_t v)
 static void pcm_run(void)
 {
 	uint64_t per = (uint64_t)((double)(1 << 24) / pcm_step * 2);    // clocks a sample (48 MHz counter)
+	if (per < 8) per = 8;                     // (a rate no sound chip has)
 	while (pf_clk + per <= clk) {
 		pf_clk += per;
 		uint32_t v = 0;
@@ -211,6 +269,7 @@ static void request(uint32_t a)
 	case 7: snprintf(why, sizeof(why), "%s", (mem & (MEM - 1)) ? (char *)ram + (mem & (MEM - 1)) : "(no message)"); stop = 1; return;
 	}
 	w32(a + 20, res);
+	if (getenv("NG_RQLOG") && op != 2 && op != 6) printf("%8.3f  request %u h %u at %u: %d\n", us_now() / 1e6, op, h, at, res);
 	rq_busy = clk + cost * MHZ;
 }
 
@@ -333,6 +392,11 @@ static uint32_t io_rd(uint32_t a)
 {
 	clk += 4;
 	if ((a >> 28) == 0xA) { uint32_t v; memcpy(&v, fb + (a & 0xFFFC), 4); return v; }
+	if ((a >> 28) == 0xE) switch (a >> 2 & 15) {
+		case 0: return pi_there; case 1: return pg_sets ? 0x80000000u | pg_sets : 0;
+		case 3: return pg_in; case 4: return pg_out; case 5: return 0; case 6: return (uint32_t)pg_held;
+		default: return 0;
+	}
 	if ((a >> 28) != 0xC) return 0;
 	uint32_t us = us_now();
 	switch (a & 0x3C) {
@@ -357,6 +421,10 @@ static void io_wr(uint32_t a, uint32_t v, int n)
 	if ((a >> 28) == 0xA) { memcpy(fb + (a & 0xFFFF), &v, n); return; }
 	if ((a >> 28) == 0xB) { pal[a >> 2 & 255] = v & 0xFFFFFF; return; }
 	if ((a >> 28) == 0xD) { wt_wr(a, v); return; }
+	if ((a >> 28) == 0xE) {
+		if ((a >> 2 & 15) == 1) { pg_sets = v >> 31 && pi_there ? v & 511 : 0; memset(pg_tag, 0, sizeof(pg_tag)); memset(pg_dirty, 0, sizeof(pg_dirty)); if (pg_sets > 256) pg_sets = 256; }
+		return;
+	}
 	switch (a & 0x3C) {
 	case 0x0C: tm_per = v; tm_next = clk + (uint64_t)v * MHZ; tm_irq = 0; break;
 	case 0x10: tm_irq = 0; break;
@@ -379,12 +447,12 @@ static inline uint32_t load(uint32_t a, int n)
 {
 	loads++;
 	if (a >> 28 >= 9) return io_rd(a) >> (8 * (a & 3));
-	if (a >> 31) clk += 12;
+	if (a >> 31) { clk += 12; if ((a & 0x7FFFFFFF) >= PG_BASE) pg_touch(a, 0); }
 	else {
 		uint32_t t = a >> 12, i = a >> 5 & 127;
-		if (dtag[i] != t) { dtag[i] = t; dmiss++; clk += LINE_COST; }
+		if (dtag[i] != t) { dtag[i] = t; dmiss++; clk += LINE_COST; if (a >= PG_BASE) pg_touch(a, 0); }
 	}
-	uint32_t v; memcpy(&v, ram + (a & (MEM - 1)), 4);
+	uint32_t v; memcpy(&v, mp(a), 4);
 	return v;
 }
 static inline void store(uint32_t a, uint32_t v, int n)
@@ -396,7 +464,8 @@ static inline void store(uint32_t a, uint32_t v, int n)
 		if (busy > clk) clk = busy;
 		busy = clk + (n == 4 ? 4 : 2);
 	}
-	memcpy(ram + (a & (MEM - 1)), &v, n);
+	if ((a & 0x7FFFFFFF) >= PG_BASE) pg_touch(a, 1);
+	memcpy(mp(a), &v, n);
 }
 
 static uint32_t *csr(uint32_t n)
@@ -405,6 +474,7 @@ static uint32_t *csr(uint32_t n)
 	switch (n) {
 	case 0x300: return &mstatus; case 0x304: return &mie; case 0x305: return &mtvec; case 0x340: return &mscratch;
 	case 0x341: return &mepc; case 0x342: return &mcause; case 0x343: return &mtval; case 0xBC0: return &extmask;
+	case 0x003: return &fcsr;
 	}
 	none = 0;
 	return &none;
@@ -415,6 +485,64 @@ static void trap(uint32_t cause, uint32_t val)
 	mstatus = (mstatus & ~0x88) | (mstatus & 8) << 4;
 	pc = mtvec & ~3;
 	clk += 4;
+}
+
+// ------------------------------------------------------------ the FPU (VexRiscv's FpuPlugin, single precision)
+static float fget(uint32_t i) { float f; memcpy(&f, &fr[i], 4); return f; }
+static void fset(uint32_t i, float f) { memcpy(&fr[i], &f, 4); if (f != f) fr[i] = 0x7FC00000; }
+static float fround(float v, int rm)
+{
+	switch (rm) { case 0: return nearbyintf(v); case 1: return truncf(v); case 2: return floorf(v); case 3: return ceilf(v); case 4: return roundf(v); }
+	return nearbyintf(v);
+}
+static int fpu(uint32_t in, uint32_t *r, int *wr)
+{
+	uint32_t rd = in >> 7 & 31, r1 = in >> 15 & 31, r2 = in >> 20 & 31, r3 = in >> 27, rm = in >> 12 & 7, f7 = in >> 25;
+	float a = fget(r1), b = fget(r2), c = fget(r3);
+	if (rm == 7) rm = fcsr >> 5 & 7;
+	if ((in & 127) != 0x53) {
+		if ((in >> 25 & 3) != 0) return 0;
+		float m = a * b;
+		switch (in & 127) {
+		case 0x43: fset(rd, fmaf(a, b, c)); break;
+		case 0x47: fset(rd, fmaf(a, b, -c)); break;
+		case 0x4B: fset(rd, fmaf(-a, b, c)); break;
+		case 0x4F: fset(rd, fmaf(-a, b, -c)); break;
+		}
+		(void)m;
+		clk += 3;
+		return 1;
+	}
+	switch (f7) {
+	case 0x00: fset(rd, a + b); clk += 2; break;
+	case 0x04: fset(rd, a - b); clk += 2; break;
+	case 0x08: fset(rd, a * b); clk += 2; break;
+	case 0x0C: fset(rd, a / b); clk += 26; break;
+	case 0x2C: fset(rd, sqrtf(a)); clk += 26; break;
+	case 0x10: {
+		uint32_t s = rm == 0 ? fr[r2] & 0x80000000 : rm == 1 ? ~fr[r2] & 0x80000000 : (fr[r1] ^ fr[r2]) & 0x80000000;
+		fr[rd] = (fr[r1] & 0x7FFFFFFF) | s;
+	} break;
+	case 0x14: fset(rd, rm == 0 ? fminf(a, b) : fmaxf(a, b)); clk += 1; break;
+	case 0x60: {
+		float t = fround(a, rm);
+		if (r2 == 0) *r = t != t || t >= 2147483648.0f ? 0x7FFFFFFF : t < -2147483648.0f ? 0x80000000 : (uint32_t)(int32_t)t;
+		else *r = t != t || t >= 4294967296.0f ? 0xFFFFFFFF : t <= 0 ? 0 : (uint32_t)t;
+		*wr = 1; clk += 2;
+	} break;
+	case 0x68: fset(rd, r2 == 0 ? (float)(int32_t)x[r1] : (float)x[r1]); clk += 2; break;
+	case 0x70:
+		if (rm == 0) *r = fr[r1];
+		else if (rm == 1) {
+			uint32_t v = fr[r1], e = v >> 23 & 255, m = v & 0x7FFFFF, sg = v >> 31;
+			*r = e == 255 ? (m ? (m >> 22 ? 1u << 9 : 1u << 8) : sg ? 1 : 1u << 7) : e == 0 ? (m ? (sg ? 4 : 1u << 5) : (sg ? 8 : 16)) : (sg ? 2 : 1u << 6);
+		} else return 0;
+		*wr = 1; break;
+	case 0x78: fr[rd] = x[r1]; break;
+	case 0x50: *r = rm == 2 ? a == b : rm == 1 ? a < b : rm == 0 ? a <= b : 0; *wr = 1; break;
+	default: return 0;
+	}
+	return 1;
 }
 
 // a profile: instructions' clocks by address, 16 bytes a bin
@@ -434,6 +562,7 @@ static void run(void)
 				else if (s->kind == 3) { w32(s->ev, atoi(s->shot)); memset(dtag, 0xFF, sizeof(dtag)); }
 				else settings = s->ev;
 			}
+			{ static int pg_reset; if (!pg_reset && getenv("NG_PGFROM") && us_now() / 1000 >= (uint32_t)atoi(getenv("NG_PGFROM"))) { pg_reset = 1; pg_in = pg_out = 0; pg_held = 0; if (pg_hist) { memset(pg_hist, 0, 1024); memset(pg_inh, 0, 1024); } } }
 			if (tm_per && clk >= tm_next) { tm_irq = 1; tm_next += (uint64_t)tm_per * MHZ; }
 			pcm_run();
 			wt_run();
@@ -470,7 +599,7 @@ static void run(void)
 		case 0x03: {
 			uint32_t ad = a + ii, v;
 			if ((f3 & 3) == 1 && ad & 1 || (f3 & 3) == 2 && ad & 3) { trap(4, ad); continue; }
-			if (ad >> 28 < 8 && ad >= MEM) { trap(5, ad); continue; }
+			if (ad >> 28 < 8 && !mem_ok(ad)) { trap(5, ad); continue; }
 			v = load(ad, 0);
 			r = f3 == 0 ? (uint32_t)(int8_t)v : f3 == 1 ? (uint32_t)(int16_t)v : f3 == 4 ? (uint8_t)v : f3 == 5 ? (uint16_t)v : v;
 			ld = rd;
@@ -478,7 +607,7 @@ static void run(void)
 		case 0x23: {
 			uint32_t ad = a + (((int32_t)in >> 25) << 5 | (in >> 7 & 31));
 			if (f3 == 1 && ad & 1 || f3 == 2 && ad & 3) { trap(6, ad); continue; }
-			if (ad >> 28 < 8 && ad >= MEM || ad < 0x480) { trap(7, ad); continue; }
+			if (ad >> 28 < 8 && !mem_ok(ad) || ad < 0x480) { trap(7, ad); continue; }
 			store(ad, b, 1 << f3); wr = 0;
 		} break;
 		case 0x13: switch (f3) {
@@ -506,6 +635,20 @@ static void run(void)
 				switch (f3 & 3) { case 1: *c = v; break; case 2: *c = o | v; break; case 3: *c = o & ~v; break; }
 				r = o; check = 0;
 			} else { trap(in == 0x73 ? 11 : 3, pc); continue; }
+			break;
+		case 0x07: case 0x27: {             // FLW, FSW
+			uint32_t ad = a + ((in & 127) == 7 ? (uint32_t)ii : (uint32_t)(((int32_t)in >> 25) << 5 | (in >> 7 & 31)));
+			if (f3 != 2 || !(mstatus & 0x6000)) { trap(2, in); continue; }
+			if (ad & 3) { trap((in & 127) == 7 ? 4 : 6, ad); continue; }
+			if (ad >> 28 < 8 && !mem_ok(ad)) { trap((in & 127) == 7 ? 5 : 7, ad); continue; }
+			if ((in & 127) == 7) { fr[rd] = load(ad, 4); clk += 1; }
+			else store(ad, fr[in >> 20 & 31], 4);
+			wr = 0;
+		} break;
+		case 0x43: case 0x47: case 0x4B: case 0x4F: case 0x53:
+			if (!(mstatus & 0x6000)) { trap(2, in); continue; }
+			wr = 0;
+			if (!fpu(in, &r, &wr)) { trap(2, in); continue; }
 			break;
 		default: trap(2, in); continue;
 		}
@@ -535,6 +678,9 @@ int main(int argc, char **argv)
 	folder = argv[2]; outdir = argv[3];
 	if (!(f = fopen(argv[1], "rb"))) return 2;
 	memset(ram, 0xA5, MEM);                    // (not zero: as the SRAM may be)
+	paged = calloc(1, PG_SIZE);
+	pi_there = getenv("NG_PI") ? 1 : 0;
+	if (getenv("NG_PGHIST")) pg_hist = calloc(256, 4);
 	n = fread(ram, 1, MEM, f); fclose(f);
 	end_clk = (uint64_t)(atof(argv[4]) * 1e6) * MHZ;
 	uint32_t zone = 0;
@@ -564,6 +710,8 @@ int main(int argc, char **argv)
 	printf("\nended at %.3f s: %s\n", us_now() / 1e6, why);
 	printf("%llu M instructions, %.2f clocks each; %.1f code and %.1f data lines a thousand, %.0f%% stores, %.0f%% loads\n",
 		(unsigned long long)(icount / 1000000), (double)clk / icount, imiss * 1e3 / icount, dmiss * 1e3 / icount, stores * 100.0 / icount, loads * 100.0 / icount);
+	if (pg_hist) for (int i = 0; i < 256; i++) if (pg_hist[i] || pg_inh[i]) printf("  window +%3u KB: %u in, %u written back\n", i * 256, pg_inh[i], pg_hist[i]);
+	if (pg_in) printf("pager: %u pages in, %u out, %.1f s held\n", pg_in, pg_out, pg_held / (MHZ * 1e6));
 	printf("%llu pictures, %llu reads, %llu KB read, %llu samples missing\n", (unsigned long long)frames_done, (unsigned long long)rd_reqs, (unsigned long long)(rd_bytes >> 10), (unsigned long long)underruns);
 	// pictures a second, for each two seconds
 	if (frames_done) { printf("rate:"); uint32_t i = 0; for (uint32_t t = 0; t <= us_now() / 2000000; t++) { int c = 0; while (i < frames_done && i < 200000 && frame_log[i] / 2000000 == t) { c++; i++; } printf(" %.0f", c / 2.0); } printf("\n"); }
