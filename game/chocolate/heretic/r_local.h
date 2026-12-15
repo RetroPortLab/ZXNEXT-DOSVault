@@ -202,6 +202,7 @@ typedef struct vissprite_s
     int mobjflags;              // for color translation and shadow draw
     boolean psprite;            // true if psprite
     fixed_t footclip;           // foot clipping
+    int nameplayer;     // NEXTDOSVAULT (0.40): another player, 1 up, for the name over the head
 } vissprite_t;
 
 

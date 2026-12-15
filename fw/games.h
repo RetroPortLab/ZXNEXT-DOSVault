@@ -26,7 +26,7 @@ int  game_find(const char *bin, const char *id);    // its place in the list, or
 // the program into the SRAM with its arguments, ready to run; 0 and a reason if it can't be
 extern const char *gm_file;                         // the instruments for General MIDI music, or 0: the AdLib
 extern const char *net_server, *net_player;         // the game server to join (0: one player) and one's name there
-extern uint8_t net_kind, net_skill, net_level, net_class, net_room;      // what is played, if this is the first player there
+extern uint8_t net_kind, net_skill, net_level, net_class, net_room, net_tags;      // what is played, if this is the first player there
 int  game_load(int g, const char *const *addon, int addons, const char **why);
 
 // ---- the chosen game's actions for a pad's buttons

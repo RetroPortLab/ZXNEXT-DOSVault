@@ -43,6 +43,10 @@
 #include "dstrings.h"
 #include "sounds.h"
 #include "net_names.h"     // NEXTDOSVAULT: players' names
+#include "v_video.h"
+#include "r_main.h"
+#include "r_state.h"
+#include "r_draw.h"
 
 //
 // Locally used constants, shortcuts.
@@ -268,8 +272,38 @@ void HU_Start(void)
 //
 // [STRIFE] Verified unmodified.
 //
+static const char *const net_colours[] = { "1", "2", "3", "4", "5", "6", "7", "8" };
+
+// NEXTDOSVAULT (0.40): the names over the other players' heads, in the message font
+static int tag_width(const char *s)
+{
+    int w = 0;
+    for (; *s; s++)
+    {
+        int c = *s - HU_FONTSTART;
+        w += c < 0 || c >= HU_FONTSIZE ? 4 : SHORT(hu_font[c]->width);
+    }
+    return w;
+}
+
+static void tag_write(const char *s, int x, int y)
+{
+    for (; *s; s++)
+    {
+        int c = *s - HU_FONTSTART;
+        if (c < 0 || c >= HU_FONTSIZE) { x += 4; continue; }
+        V_DrawPatch(x, y, hu_font[c]);
+        x += SHORT(hu_font[c]->width);
+    }
+}
+
 void HU_Drawer(void)
 {
+    // NEXTDOSVAULT (0.40): names over heads
+    if (!automapactive)
+        NET_DrawTags(net_colours, tag_width, tag_write, viewwindowx, viewwindowy, scaledviewwidth, viewheight, detailshift, SCREENWIDTH, 8);
+    else
+        NET_TagClear();
     HUlib_drawSText(&w_message);
     HUlib_drawIText(&w_chat);
     if (automapactive)

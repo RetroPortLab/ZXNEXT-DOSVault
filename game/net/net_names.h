@@ -14,4 +14,15 @@ const char *NET_KillMessage(int victim, int killer, const char *const *colours);
 // once only
 const char *NET_StartMessage(int players, const char *const *colours);
 
+// names over the other players' heads (0.40), "names=0" from the menu turns them off.
+// The renderer: NET_TagClear() before the sprites, NET_TagSprite() for each
+// sprite of another player, with its clipping, as it is drawn (view coordinates;
+// top is where the sprite's top is on the screen, scale its size, 1.0 = FRACUNIT).
+// After the view: NET_DrawTags() writes each name above its head, and forgets them.
+int  NET_TagWanted(void);
+void NET_TagClear(void);
+void NET_TagSprite(int p, int x, int top, int scale, const short *clipbot, const short *cliptop);
+void NET_DrawTags(const char *const *colours, int (*width)(const char *), void (*write)(const char *, int, int),
+                  int view_x, int view_y, int view_w, int view_h, int shift, int screen_w, int font_h);
+
 #endif

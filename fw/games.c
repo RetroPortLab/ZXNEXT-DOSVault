@@ -22,7 +22,7 @@ int games_n;
 char bin_name[BINS_MAX][16];
 static int bins_n;
 const char *gm_file, *net_server, *net_player;
-uint8_t net_kind, net_skill = 3, net_level = 1, net_class, net_room;
+uint8_t net_kind, net_skill = 3, net_level = 1, net_class, net_room, net_tags = 1;
 
 int game_find(const char *bin, const char *id)
 {
@@ -184,7 +184,7 @@ int game_load(int g, const char *const *addon, int addons, const char **why)
 	if (net_server) {
 		static const char *const kind[] = { "", "arg=-deathmatch\n", "arg=-deathmatch\narg=-altdeath\n" };       // (Heretic and Hexen know only the first)
 		int l = strlen(a);
-		snprintf_(a + l, room - l, "player=%s\narg=-connect\narg=%s\n%sarg=-skill\narg=%d\narg=-level\narg=%d\narg=-class\narg=%d\narg=-room\narg=%d\n", net_player, net_server, kind[net_kind], net_skill, net_level, net_class, net_room);
+		snprintf_(a + l, room - l, "names=%d\nplayer=%s\narg=-connect\narg=%s\n%sarg=-skill\narg=%d\narg=-level\narg=%d\narg=-class\narg=%d\narg=-room\narg=%d\n", net_tags, net_player, net_server, kind[net_kind], net_skill, net_level, net_class, net_room);
 	}
 	snprintf_(path, sizeof(path), "%s/saves", dir);
 	int own = game[g].id[0] != '*';        // (one without data files keeps nothing)

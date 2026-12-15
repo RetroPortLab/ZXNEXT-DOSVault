@@ -680,3 +680,7 @@ the path. About 900 LUTs and 1 block RAM (48/50).
 - Fixed: `port/i_input.c` gave data3 = 0 for Enter/Backspace/Esc, so Doom and Strife chat (which read data3) could never send. Now non-printing keys pass through, as in Chocolate Doom.
 - Tested in sim/ngemu with two players through a local chocolate-server 3.1.1 (Freedoom 2): start message on both, "BOB: HI" chat seen by the other, "ALICE LEFT THE GAME" after the other dropped. Kill messages not seen in sim.
 - Game programs only; no RTL change. Game bins built in the cloud with Ubuntu riscv64-unknown-elf-gcc 13.2 and newlib 4.4 built for rv32im (about 8 KB larger than the 0.38 bins from the other toolchain).
+
+## 0.40: names over heads
+- vissprite_t gets `nameplayer` (another player, 1 up; not MF_SHADOW; only with `names=1`, the menu's Names over heads, cfg `net_names`, default on). R_DrawSprite gives NET_TagSprite the middle column and the sprite's top (centeryfrac - texturemid*scale); it keeps it only if that point is inside the sprite's clip there (so a head behind a wall has no name) and scale >= 1/6. R_DrawMasked clears; HU_Drawer (Doom, Strife: hu_font) and CT_Drawer (Heretic, Hexen: MN_DrTextA) write the names above the heads, kept inside the view, after the view (span engine already synced). Nothing in the game state.
+- Tested in sim/ngemu: two Doom players through a local chocolate-server, ALICE shown over her head while Bob turns past her. fwsim updated for the new menu row (ALL GOOD).

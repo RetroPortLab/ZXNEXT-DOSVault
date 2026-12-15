@@ -37,6 +37,7 @@
 
 // haleyjd
 #include "p_local.h"
+#include "net_names.h"     // NEXTDOSVAULT: players' names
 
 
 
@@ -595,6 +596,8 @@ void R_ProjectSprite (mobj_t* thing)
     
     // store information in a vissprite
     vis = R_NewVisSprite ();
+    // NEXTDOSVAULT (0.40): another player, whose name goes over their head
+    vis->nameplayer = thing->player && thing->player != viewplayer && !(thing->flags & MF_SHADOW) && NET_TagWanted() ? thing->player - players + 1 : 0;
     vis->mobjflags = thing->flags;
     vis->scale = xscale<<detailshift;
     vis->gx = thing->x;
@@ -1022,6 +1025,9 @@ void R_DrawSprite (vissprite_t* spr)
 		
     mfloorclip = clipbot;
     mceilingclip = cliptop;
+    // NEXTDOSVAULT (0.40): where the name goes, if the head can be seen
+    if (spr->nameplayer)
+        NET_TagSprite(spr->nameplayer - 1, (spr->x1 + spr->x2) / 2, (centeryfrac - FixedMul(spr->texturemid, spr->scale)) >> FRACBITS, spr->scale, clipbot, cliptop);
     R_DrawVisSprite (spr, spr->x1, spr->x2);
 }
 
@@ -1033,6 +1039,7 @@ void R_DrawSprite (vissprite_t* spr)
 //
 void R_DrawMasked (void)
 {
+    NET_TagClear();     // NEXTDOSVAULT (0.40)
     vissprite_t*	spr;
     drawseg_t*		ds;
 	

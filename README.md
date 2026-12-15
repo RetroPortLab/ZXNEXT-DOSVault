@@ -1,8 +1,12 @@
-# ZXNEXT-DOSVAULT v0.39
+# ZXNEXT-DOSVAULT v0.40
 
 A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny, Duke Nukem 3D, Theme Park and Quake.
 
 ## What's new
+
+**v0.40: names over heads**
+- In internet games of Doom, Heretic, Hexen and Strife, each player's name now floats above their head when you can see them. Names aren't shown for players far away, behind a wall, or partly invisible.
+- To turn them off (for example in a deathmatch), set **Names over heads** to off in the menu's **Internet game** page.
 
 **v0.39: player names in internet games**
 - In internet games of Doom, Heretic, Hexen and Strife, players now appear by the name they gave in **Your name**, instead of by their colour: "Playing: BOB, ALICE" when the game starts, "BOB killed ALICE" (or "ALICE died") when someone dies, "ALICE left the game", and in front of chat messages.
@@ -193,7 +197,7 @@ For Doom, Doom II, Final Doom, Freedoom and the others in the `doom` folder, and
 **To play:**
 1. Every player needs the same game file, the same version of it, and the same add-ons.
 2. Choose the game in **Game**, then open the menu and go to **Internet game**.
-3. **Server** is the game server's address, filled in already. To use another one, press Enter on it, type the address, and press Enter. Give **Your name** the same way (up to 12 letters): the others see it in the waiting room and in the game's messages. With a pad, up and down change the last letter, left takes it out and right adds one.
+3. **Server** is the game server's address, filled in already. To use another one, press Enter on it, type the address, and press Enter. Give **Your name** the same way (up to 12 letters): the others see it in the waiting room, in the game's messages and over your head (**Names over heads** turns that off). With a pad, up and down change the last letter, left takes it out and right adds one.
 4. Choose **Join the game**. A list shows the server's rooms: go to one with up and down, and go in with Fire or Enter. Right looks again. It starts you on a room where others wait to play the same game, or else on an empty one. To play with friends, agree on a room's number first.
    If you always use the same room, set **Room** to its number and the list is left out.
    The next screen shows who is there.

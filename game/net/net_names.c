@@ -3,6 +3,7 @@
 // of the players' numbers.
 // GPL-2.0 or later
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include "doomtype.h"
@@ -77,4 +78,67 @@ const char *NET_StartMessage(int players, const char *const *colours)
         snprintf(start_msg + n, sizeof(start_msg) - n, "%s %s", i ? "," : "", NET_PlayerName(i, colours[i]));
     }
     return named ? start_msg : NULL;
+}
+
+// ------------------------------------------------------------ names over heads (0.40)
+#include <ctype.h>
+#include "ngame.h"
+
+#define TAGS 8
+static struct { short x, y; byte p; } tags[TAGS];
+static int tags_n, wanted = -1;
+
+int NET_TagWanted(void)
+{
+    if (wanted < 0)
+    {
+        const char *a = ng_arg("names", 0);
+        wanted = !a || atoi(a) != 0;
+    }
+    return wanted && net_client_received_wait_data;
+}
+
+void NET_TagClear(void)
+{
+    tags_n = 0;
+}
+
+void NET_TagSprite(int p, int x, int top, int scale, const short *clipbot, const short *cliptop)
+{
+    int y = top + 2;            // (a little into the head: is it to be seen?)
+
+    // too far away for a name, or the head behind something
+    if (tags_n >= TAGS || scale < (1 << 16) / 6) return;
+    if (clipbot[x] != -2 && y >= clipbot[x]) return;
+    if (cliptop[x] != -2 && y <= cliptop[x]) return;
+    tags[tags_n].x = x;
+    tags[tags_n].y = top;
+    tags[tags_n].p = p;
+    tags_n++;
+}
+
+void NET_DrawTags(const char *const *colours, int (*width)(const char *), void (*write)(const char *, int, int),
+                  int view_x, int view_y, int view_w, int view_h, int shift, int screen_w, int font_h)
+{
+    char up[SHOWN];
+
+    for (int i = 0; i < tags_n; i++)
+    {
+        const char *n = NET_PlayerName(tags[i].p, colours[tags[i].p]);
+        int w, x, y, k;
+
+        for (k = 0; n[k] && k < SHOWN - 1; k++) up[k] = toupper((unsigned char) n[k]);
+        up[k] = 0;
+        w = width(up);
+        x = view_x + (tags[i].x << shift) - w / 2;
+        y = view_y + tags[i].y - font_h - 2;
+        // (kept in the view: the games stop on a patch off the screen)
+        if (x < view_x) x = view_x;
+        if (x + w > view_x + view_w) x = view_x + view_w - w;
+        if (x < 0 || x + w > screen_w) continue;
+        if (y < view_y) y = view_y;
+        if (y + font_h > view_y + view_h) continue;
+        write(up, x, y);
+    }
+    tags_n = 0;
 }

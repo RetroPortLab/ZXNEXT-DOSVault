@@ -26,6 +26,7 @@
 #include "p_local.h"
 #include "v_video.h"
 #include "net_names.h"     // NEXTDOSVAULT: players' names
+#include "am_map.h"
 
 #define NUMKEYS 256
 
@@ -360,8 +361,21 @@ void CT_Ticker(void)
 //
 //===========================================================================
 
+static const char *const net_colours[] = { "BLUE", "RED", "YELLOW", "GREEN", "JADE", "WHITE", "HAZEL", "PURPLE" };
+
+// NEXTDOSVAULT (0.40): the names over the other players' heads, in the small font
+static void tag_write(const char *s, int x, int y) { MN_DrTextA(s, x, y); }
+static void draw_tags(void)
+{
+    if (!automapactive)
+        NET_DrawTags(net_colours, MN_TextAWidth, tag_write, viewwindowx, viewwindowy, scaledviewwidth, viewheight, detailshift, SCREENWIDTH, 7);
+    else
+        NET_TagClear();
+}
+
 void CT_Drawer(void)
 {
+    draw_tags();
     int i;
     int x;
     patch_t *patch;

@@ -256,6 +256,7 @@ typedef struct vissprite_s
     boolean psprite;            // true if psprite
     int class;                  // player class (used in translation)
     fixed_t floorclip;
+    int nameplayer;     // NEXTDOSVAULT (0.40): another player, 1 up, for the name over the head
 } vissprite_t;
 
 
