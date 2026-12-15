@@ -180,7 +180,9 @@ static short zbuffer[NG_W * NG_H];
 // the 290 KB left above the program's memory, over the heap and the end of the program's
 // variables; now about 240 KB
 #define WARP_SIZE (WARP_WIDTH * WARP_HEIGHT)
-static byte surfcache[SURFCACHE_SIZE_AT_320X200 - FAST_SIZE - WARP_SIZE] __attribute__((aligned(32)));
+// (0.35) and 16 KB are the demo file's read buffer (cl_demo.c)
+static byte surfcache[SURFCACHE_SIZE_AT_320X200 - FAST_SIZE - WARP_SIZE - 16384] __attribute__((aligned(32)));
+char next_demobuf[16384] __attribute__((aligned(32)));
 byte next_warpbuffer[WARP_SIZE] __attribute__((aligned(32)));
 static byte fast[FAST_SIZE] __attribute__((aligned(16)));
 static unsigned fast_used;

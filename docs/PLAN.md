@@ -6,6 +6,16 @@ card, with the core's settings and log beside them: `VAULT` in fw/games.h.)
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## Quake: what the Next's profile showed (v0.35)
+
+- v0.34 on the Next (prof 1, timedemo typed in the console): 62.2 s, sim 53.2 s. Extra on the Next: memcpy
+  +1.5 s and Draw_Character +1.3 s (the console stayed down over the demo: backdrop + text), ng_read +1.1 s
+  (173 demo reads of 1 KB, ~7.6 ms each on the card), R_ClipEdge +0.9 s, the rest +0.2-0.4 s per renderer
+  function (~8%: ngemu's memory timing is a little optimistic).
+- Fixes: CL_TimeDemo_f puts key_dest to key_game when the console is down; the demo FILE gets a 16 KB
+  buffer (next_demobuf, from the surface cache: 408 -> 392 KB): 579 -> 410 reads in the sim run.
+  Sim 53.2 -> 53.6 s (in the noise; the sim reads cheaply). Stack low point unchanged (0x1C9040).
+
 ## Quake: a profiler on the Next (v0.34)
 
 - Measured v0.33 (Vsync off): timedemo 59.8 s, 16.2 fps; sim 52.0 s. Pi during the demo: 6062 in, 618 out,

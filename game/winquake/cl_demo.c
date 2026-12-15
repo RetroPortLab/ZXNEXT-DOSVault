@@ -304,6 +304,14 @@ void CL_PlayDemo_f (void)
 		cls.demonum = -1;		// stop demo loop
 		return;
 	}
+#ifdef NEXT
+	{	// (0.35) read 16 KB at a time, not 1 KB: each read from the SD card took the Next ~7 ms
+		extern char next_demobuf[];
+		long at = ftell (cls.demofile);
+		setvbuf (cls.demofile, next_demobuf, _IOFBF, 16384);
+		fseek (cls.demofile, at, SEEK_SET);
+	}
+#endif
 
 	cls.demoplayback = true;
 	cls.state = ca_connected;
@@ -364,6 +372,12 @@ void CL_TimeDemo_f (void)
 	}
 
 	CL_PlayDemo_f ();
+#ifdef NEXT
+	// (0.35) the console up, as for a demo started from the command line: typed in the
+	// console, it stayed down over the demo and cost the Next ~5% (its text and backdrop)
+	if (key_dest == key_console && cls.demoplayback)
+		key_dest = key_game;
+#endif
 	
 // cls.td_starttime will be grabbed at the second frame of the demo, so
 // all the loading time doesn't get counted

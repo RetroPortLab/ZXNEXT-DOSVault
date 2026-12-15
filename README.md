@@ -1,8 +1,12 @@
-# ZXNEXT-DOSVAULT v0.34
+# ZXNEXT-DOSVAULT v0.35
 
 A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny, Duke Nukem 3D, Theme Park and Quake.
 
 ## What's new
+
+**v0.35: Quake timedemo fixes**
+- `timedemo` now closes the console while the demo runs, so the result is the game's real speed. Open the console again (EXTEND + C) to read the result.
+- Demos read from the SD card in bigger pieces, so Quake waits less for the card.
 
 **v0.34: Quake profiler, and a fix**
 - Fixed: Quake could overwrite some of its own memory while drawing a picture. This may have caused rare odd behaviour or crashes.
