@@ -101,7 +101,24 @@ D_DrawTurbulent8Span
 void D_DrawTurbulent8Span (void)
 {
 	int		sturb, tturb;
+#ifdef NEXT
+	// NEXTDOSVAULT: the same, in locals: the byte stores made the compiler
+	// read and write every global again for each pixel
+	int				s = r_turb_s, t = r_turb_t, n = r_turb_spancount;
+	const int		ss = r_turb_sstep, ts = r_turb_tstep;
+	const int		*const turb = r_turb_turb;
+	unsigned char	*const pbase = r_turb_pbase, *pdest = r_turb_pdest;
 
+	do
+	{
+		sturb = ((s + turb[(t>>16)&(CYCLE-1)])>>16)&63;
+		tturb = ((t + turb[(s>>16)&(CYCLE-1)])>>16)&63;
+		*pdest++ = *(pbase + (tturb<<6) + sturb);
+		s += ss;
+		t += ts;
+	} while (--n > 0);
+	r_turb_s = s; r_turb_t = t; r_turb_pdest = pdest; r_turb_spancount = n;
+#else
 	do
 	{
 		sturb = ((r_turb_s + r_turb_turb[(r_turb_t>>16)&(CYCLE-1)])>>16)&63;
@@ -110,6 +127,7 @@ void D_DrawTurbulent8Span (void)
 		r_turb_s += r_turb_sstep;
 		r_turb_t += r_turb_tstep;
 	} while (--r_turb_spancount > 0);
+#endif
 }
 
 #endif	// !id386

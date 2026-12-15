@@ -6,6 +6,18 @@ card, with the core's settings and log beside them: `VAULT` in fw/games.h.)
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## Quake: global reloads in the pixel loops (v0.32)
+
+- Byte and short stores alias every global, so gcc reloaded globals in each pixel or line: vid.colormap in
+  R_DrawSurfaceBlock8_mip0-3, seven steps in D_PolysetDrawSpans8, all of D_DrawTurbulent8Span and
+  D_PolysetScanLeftEdge. NEXT versions use locals.
+- R_DrawSurfaceBlock8: the colormap is copied to a 256-byte boundary (next_quake.c VID_Init) and the light
+  rides in a pointer: (lp & ~0xFF) + texel. Steps use signed shifts; Quake's unsigned shift differs only above
+  bit 27, which its 0xFF00 mask dropped, so the pixels are the same.
+- Tried, no gain: span engine "go on" mode (COUNT bit 17, S/T kept from the last run; exact on ngemu
+  spantest) and one divide for both span ends. Neither kept.
+- Sim timedemo (12-60 s window): 17.29 -> 18.02 fps; full timedemo 55.8 -> 53.3 s.
+
 ## Quake: fewer writes to the Pi's memory (v0.31)
 
 - Measured (v0.30, Vsync off): 14.7-14.8 fps; full-timedemo sim 17.1. Vsync on had held both v0.28 and v0.30 at

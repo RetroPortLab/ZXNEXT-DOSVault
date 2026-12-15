@@ -419,6 +419,69 @@ void D_PolysetUpdateTables (void)
 D_PolysetScanLeftEdge
 ====================
 */
+#ifdef NEXT
+// NEXTDOSVAULT: the same, in locals: the stores to the span package made the
+// compiler read and write every global again for each line
+void D_PolysetScanLeftEdge (int height)
+{
+	spanpackage_t	*pk = d_pedgespanpackage;
+	byte			*pdest = d_pdest, *ptex = d_ptex;
+	short			*pz = d_pz;
+	int				count = d_aspancount, sfrac = d_sfrac, tfrac = d_tfrac, light = d_light, zi = d_zi;
+	int				err = errorterm;
+	const int		up = erroradjustup, down = erroradjustdown, skin = r_affinetridesc.skinwidth;
+
+	do
+	{
+		pk->pdest = pdest;
+		pk->pz = pz;
+		pk->count = count;
+		pk->ptex = ptex;
+		pk->sfrac = sfrac;
+		pk->tfrac = tfrac;
+		pk->light = light;
+		pk->zi = zi;
+		pk++;
+
+		err += up;
+		if (err >= 0)
+		{
+			pdest += d_pdestextrastep;
+			pz += d_pzextrastep;
+			count += d_countextrastep;
+			ptex += d_ptexextrastep;
+			sfrac += d_sfracextrastep;
+			tfrac += d_tfracextrastep;
+			light += d_lightextrastep;
+			zi += d_ziextrastep;
+			err -= down;
+		}
+		else
+		{
+			pdest += d_pdestbasestep;
+			pz += d_pzbasestep;
+			count += ubasestep;
+			ptex += d_ptexbasestep;
+			sfrac += d_sfracbasestep;
+			tfrac += d_tfracbasestep;
+			light += d_lightbasestep;
+			zi += d_zibasestep;
+		}
+		ptex += sfrac >> 16;
+		sfrac &= 0xFFFF;
+		if (tfrac & 0x10000)
+		{
+			ptex += skin;
+			tfrac &= 0xFFFF;
+		}
+	} while (--height);
+
+	d_pedgespanpackage = pk;
+	d_pdest = pdest; d_ptex = ptex; d_pz = pz;
+	d_aspancount = count; d_sfrac = sfrac; d_tfrac = tfrac; d_light = light; d_zi = zi;
+	errorterm = err;
+}
+#else
 void D_PolysetScanLeftEdge (int height)
 {
 
@@ -479,6 +542,7 @@ void D_PolysetScanLeftEdge (int height)
 		}
 	} while (--height);
 }
+#endif
 
 #endif	// !id386
 
@@ -621,6 +685,19 @@ void D_PolysetDrawSpans8 (spanpackage_t *pspanpackage)
 	int		llight;
 	int		lzi;
 	short	*lpz;
+#ifdef NEXT
+	// NEXTDOSVAULT: the steps in locals: the byte and short stores would make
+	// the compiler read each global again for every pixel
+	const int		zistepx = r_zistepx, lstepx = r_lstepx, ststepxwhole = a_ststepxwhole;
+	const int		sstepxfrac = a_sstepxfrac, tstepxfrac = a_tstepxfrac, skinwidth = r_affinetridesc.skinwidth;
+	byte	*const	cmap = (byte *)acolormap;
+#define r_zistepx zistepx
+#define r_lstepx lstepx
+#define a_ststepxwhole ststepxwhole
+#define a_sstepxfrac sstepxfrac
+#define a_tstepxfrac tstepxfrac
+#define acolormap cmap
+#endif
 
 	do
 	{
@@ -666,7 +743,11 @@ void D_PolysetDrawSpans8 (spanpackage_t *pspanpackage)
 				ltfrac += a_tstepxfrac;
 				if (ltfrac & 0x10000)
 				{
+#ifdef NEXT
+					lptex += skinwidth;
+#else
 					lptex += r_affinetridesc.skinwidth;
+#endif
 					ltfrac &= 0xFFFF;
 				}
 			} while (--lcount);
@@ -674,6 +755,14 @@ void D_PolysetDrawSpans8 (spanpackage_t *pspanpackage)
 
 		pspanpackage++;
 	} while (pspanpackage->count != -999999);
+#ifdef NEXT
+#undef r_zistepx
+#undef r_lstepx
+#undef a_ststepxwhole
+#undef a_sstepxfrac
+#undef a_tstepxfrac
+#undef acolormap
+#endif
 }
 #endif	// !id386
 

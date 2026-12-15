@@ -336,6 +336,176 @@ void R_DrawSurface (void)
 
 #if	!id386
 
+#ifdef NEXT
+/*
+================
+R_DrawSurfaceBlock8_mipN (NEXT): the same pixels, with the colormap 256-aligned
+(next_quake.c VID_Init) so that the row and the texel are one AND and one ADD
+from a pointer that carries the light, and nothing global read in the loop
+(the byte stores would make the compiler read vid.colormap again each time)
+================
+*/
+void R_DrawSurfaceBlock8_mip0 (void)
+{
+	int				v, i, b;
+	unsigned char	*psource = pbasesource, *prowdest = prowdestbase;
+	const unsigned	cmap = (unsigned)vid.colormap;
+	const int		tstep = sourcetstep, rowbytes = surfrowbytes, nv = r_numvblocks, lw = r_lightwidth;
+	unsigned char	*const smax = r_sourcemax;
+	const int		back = r_stepback;
+	unsigned		*lptr = r_lightptr;
+
+	for (v=0 ; v<nv ; v++)
+	{
+		int left = lptr[0], right = lptr[1];
+		lptr += lw;
+		int leftstep = (int)(lptr[0] - left) >> 4;	// (signed: Quake's unsigned shift differs only above bit 27, which the mask dropped)
+		int rightstep = (int)(lptr[1] - right) >> 4;
+
+		for (i=0 ; i<16 ; i++)
+		{
+			int lightstep = (left - right) >> 4;
+			unsigned lp = cmap + right;
+
+			for (b=15; b>=0; b--)
+			{
+				prowdest[b] = *(unsigned char *)((lp & ~0xFFu) + psource[b]);
+				lp += lightstep;
+			}
+
+			psource += tstep;
+			right += rightstep;
+			left += leftstep;
+			prowdest += rowbytes;
+		}
+
+		if (psource >= smax)
+			psource -= back;
+	}
+	r_lightptr = lptr;
+}
+
+void R_DrawSurfaceBlock8_mip1 (void)
+{
+	int				v, i, b;
+	unsigned char	*psource = pbasesource, *prowdest = prowdestbase;
+	const unsigned	cmap = (unsigned)vid.colormap;
+	const int		tstep = sourcetstep, rowbytes = surfrowbytes, nv = r_numvblocks, lw = r_lightwidth;
+	unsigned char	*const smax = r_sourcemax;
+	const int		back = r_stepback;
+	unsigned		*lptr = r_lightptr;
+
+	for (v=0 ; v<nv ; v++)
+	{
+		int left = lptr[0], right = lptr[1];
+		lptr += lw;
+		int leftstep = (int)(lptr[0] - left) >> 3;	// (signed: Quake's unsigned shift differs only above bit 27, which the mask dropped)
+		int rightstep = (int)(lptr[1] - right) >> 3;
+
+		for (i=0 ; i<8 ; i++)
+		{
+			int lightstep = (left - right) >> 3;
+			unsigned lp = cmap + right;
+
+			for (b=7; b>=0; b--)
+			{
+				prowdest[b] = *(unsigned char *)((lp & ~0xFFu) + psource[b]);
+				lp += lightstep;
+			}
+
+			psource += tstep;
+			right += rightstep;
+			left += leftstep;
+			prowdest += rowbytes;
+		}
+
+		if (psource >= smax)
+			psource -= back;
+	}
+	r_lightptr = lptr;
+}
+
+void R_DrawSurfaceBlock8_mip2 (void)
+{
+	int				v, i, b;
+	unsigned char	*psource = pbasesource, *prowdest = prowdestbase;
+	const unsigned	cmap = (unsigned)vid.colormap;
+	const int		tstep = sourcetstep, rowbytes = surfrowbytes, nv = r_numvblocks, lw = r_lightwidth;
+	unsigned char	*const smax = r_sourcemax;
+	const int		back = r_stepback;
+	unsigned		*lptr = r_lightptr;
+
+	for (v=0 ; v<nv ; v++)
+	{
+		int left = lptr[0], right = lptr[1];
+		lptr += lw;
+		int leftstep = (int)(lptr[0] - left) >> 2;	// (signed: Quake's unsigned shift differs only above bit 27, which the mask dropped)
+		int rightstep = (int)(lptr[1] - right) >> 2;
+
+		for (i=0 ; i<4 ; i++)
+		{
+			int lightstep = (left - right) >> 2;
+			unsigned lp = cmap + right;
+
+			for (b=3; b>=0; b--)
+			{
+				prowdest[b] = *(unsigned char *)((lp & ~0xFFu) + psource[b]);
+				lp += lightstep;
+			}
+
+			psource += tstep;
+			right += rightstep;
+			left += leftstep;
+			prowdest += rowbytes;
+		}
+
+		if (psource >= smax)
+			psource -= back;
+	}
+	r_lightptr = lptr;
+}
+
+void R_DrawSurfaceBlock8_mip3 (void)
+{
+	int				v, i, b;
+	unsigned char	*psource = pbasesource, *prowdest = prowdestbase;
+	const unsigned	cmap = (unsigned)vid.colormap;
+	const int		tstep = sourcetstep, rowbytes = surfrowbytes, nv = r_numvblocks, lw = r_lightwidth;
+	unsigned char	*const smax = r_sourcemax;
+	const int		back = r_stepback;
+	unsigned		*lptr = r_lightptr;
+
+	for (v=0 ; v<nv ; v++)
+	{
+		int left = lptr[0], right = lptr[1];
+		lptr += lw;
+		int leftstep = (int)(lptr[0] - left) >> 1;	// (signed: Quake's unsigned shift differs only above bit 27, which the mask dropped)
+		int rightstep = (int)(lptr[1] - right) >> 1;
+
+		for (i=0 ; i<2 ; i++)
+		{
+			int lightstep = (left - right) >> 1;
+			unsigned lp = cmap + right;
+
+			for (b=1; b>=0; b--)
+			{
+				prowdest[b] = *(unsigned char *)((lp & ~0xFFu) + psource[b]);
+				lp += lightstep;
+			}
+
+			psource += tstep;
+			right += rightstep;
+			left += leftstep;
+			prowdest += rowbytes;
+		}
+
+		if (psource >= smax)
+			psource -= back;
+	}
+	r_lightptr = lptr;
+}
+
+#else
 /*
 ================
 R_DrawSurfaceBlock8_mip0
@@ -534,6 +704,7 @@ void R_DrawSurfaceBlock8_mip3 (void)
 			psource -= r_stepback;
 	}
 }
+#endif
 
 
 /*

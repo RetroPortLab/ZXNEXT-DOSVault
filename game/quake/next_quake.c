@@ -234,8 +234,13 @@ void VID_Init(unsigned char *palette)
 	vid.maxwarpheight = vid.height = vid.conheight = NG_H;
 	vid.aspect = ((float)vid.height / (float)vid.width) * (320.0f / 240.0f);
 	vid.numpages = 1;
-	vid.colormap = host_colormap;
-	vid.fullbright = 256 - LittleLong(*((int *)vid.colormap + 2048));
+	vid.fullbright = 256 - LittleLong(*((int *)host_colormap + 2048));
+	{	// (0.32) a copy on a 256-byte boundary: r_surf.c's light loops need it
+		byte *c = Hunk_AllocName(64 * 256 + 1 + 256, "colormap");
+		c = (byte *)(((unsigned)c + 255) & ~255u);
+		memcpy(c, host_colormap, 64 * 256 + 1);
+		vid.colormap = c;
+	}
 	vid.buffer = vid.conbuffer = vid_buffer;
 	vid.rowbytes = vid.conrowbytes = NG_W;
 	d_pzbuffer = zbuffer;
