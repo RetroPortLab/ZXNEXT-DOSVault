@@ -6,6 +6,16 @@ card, with the core's settings and log beside them: `VAULT` in fw/games.h.)
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## SD card layout (v0.37)
+
+- Tyke: the core's folder holds only the core, and both folders are spelt NEXTDOSVault. machines\NEXTDOSVault:
+  core3.bit, core.cfg, core.nxi. NEXTDOSVault (fw/games.h VAULT): programs\*.bin (fw/games.c BIN_DIR; the old
+  /machines/nextdosvault/games still read), pilink.bin (fw/pi.c; old place still read), settings, log, SoundFonts
+  (still also read beside the core), a folder per game. FAT ignores case, so older paths in the game programs
+  (GAME_DIR "/nextdosvault/doom") still work. build_all renames both folders on the card (ren, case only), removes
+  the old games folder and pilink.bin beside the core and moves .sf2 files out. sdcard/machines/nextdosvault keeps
+  its name in the repo (a case-only rename doesn't travel well to Windows).
+
 ## The span engine for the Doom family (v0.36)
 
 - next/span_engine.v: registers 0x20 CMAP (byte address of a 256-byte colour map, 0 none), 0x24 MASK ([15:0] mask

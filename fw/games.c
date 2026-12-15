@@ -1,4 +1,5 @@
-// NEXTDOSVAULT: the game programs on the card (/machines/nextdosvault/games/*.bin).
+// NEXTDOSVAULT: the game programs on the card (/nextdosvault/programs/*.bin; before 0.37
+// /machines/nextdosvault/games, still read).
 // Each says in its first 2 KB (game/lib/service.h) what it is called, where
 // its data files are and what each makes of it; the menu offers a game for
 // every data file it finds, so a new game needs no new firmware.
@@ -11,7 +12,8 @@
 #include "fatfs/ff.h"
 #include "../game/lib/service.h"
 
-#define BIN_DIR "/machines/nextdosvault/games"
+#define BIN_DIR VAULT "/programs"          // (0.37: not beside the core any more)
+#define OLD_BIN_DIR "/machines/nextdosvault/games"
 static const char *bin_dir = "0:" BIN_DIR;   // (the programs may be on the other card than the data files)
 #define CONTRACT 1                      // next/game_sys.v's
 
@@ -129,10 +131,10 @@ void games_scan(void)
 	DIR d; FILINFO fi;
 	bins_n = games_n = 0;
 	// on the card the core came from, as they belong together, or the other
-	static const char *const dirs[] = { "0:" BIN_DIR, "1:" BIN_DIR };
+	static const char *const dirs[] = { "0:" BIN_DIR, "1:" BIN_DIR, "0:" OLD_BIN_DIR, "1:" OLD_BIN_DIR };
 	int i = 0;
-	while (i < 2 && f_opendir(&d, dirs[i]) != FR_OK) i++;
-	if (i == 2) return;
+	while (i < 4 && f_opendir(&d, dirs[i]) != FR_OK) i++;
+	if (i == 4) return;
 	bin_dir = dirs[i];
 	while (bins_n < BINS_MAX && f_readdir(&d, &fi) == FR_OK && fi.fname[0]) {
 		const char *e = strrchr(fi.fname, '.');

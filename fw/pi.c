@@ -1,6 +1,6 @@
 // NEXTDOSVAULT: the Pi link test (v0.22), the first step towards the Pi
 // memory pager.  The program for the Pi (pi/pilink.c, on the card as
-// /machines/nextdosvault/pilink.bin) is typed into the Pi's serial console
+// /nextdosvault/pilink.bin; before 0.37 beside the core) is typed into the Pi's serial console
 // as base64 and started, as NEXTAmiga and NEXTMegaCD do it; then
 // next/pi_link.v runs transfers of each kind and the page shows how fast
 // they went, how many words came wrong, and the longest wait for one word.
@@ -13,8 +13,10 @@
 #include "icons.h"
 #include "fatfs/ff.h"
 #include "pi.h"
+#include "games.h"
 
-#define PROG "0:/machines/nextdosvault/pilink.bin"
+// (0.37) in the games' folder, on either card; or where it was before, beside the core
+static const char *const prog_at[] = { "0:" VAULT "/pilink.bin", "1:" VAULT "/pilink.bin", "0:/machines/nextdosvault/pilink.bin" };
 
 // ---- the Pi's console (as NEXTAmiga's fw/pi_con.h)
 static char    pc_tail[25];          // the Pi's last 24 characters
@@ -99,7 +101,9 @@ static int pc_upload(void)
 	static const char b64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 	FIL f; UINT n; uint8_t in[57]; char line[80]; uint32_t bytes = 0;
 	pc_step = 'F';
-	if (f_open(&f, PROG, FA_READ) != FR_OK) { strlcpy_(pc_tail, "no pilink.bin on card", sizeof(pc_tail)); return 0; }
+	int pa = 0;
+	while (pa < 3 && f_open(&f, prog_at[pa], FA_READ) != FR_OK) pa++;
+	if (pa == 3) { strlcpy_(pc_tail, "no pilink.bin on card", sizeof(pc_tail)); return 0; }
 	pc_step = 'U';
 	pc_puts("base64 -d >$D/dvpilink <<'DVPI'\r");
 	pc_wait("\n", 0, 0, 1000);

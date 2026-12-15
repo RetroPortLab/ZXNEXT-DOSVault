@@ -173,10 +173,16 @@ HDR = {'contract': 8, 'bytes': 12, 'flags': 16}
 assert struct.unpack_from('<I', hwt, HDR['bytes'])[0] == len(hwt), 'the header has moved'
 
 
-def vault(t):
-    """a card, its games' folders inside /nextdosvault and the settings beside them"""
+def vault(t, old=False):
+    """a card, its games' folders inside /nextdosvault and the settings beside them; the
+    game programs in /nextdosvault/programs and the Pi's in /nextdosvault (0.37), or with
+    old, beside the core in /machines/nextdosvault as before"""
     v = {g: t.pop(g) for g in ('doom', 'wolf3d', 'duke3d') if g in t}
     if 'nextdosvault.cfg' in v.get('doom', {}): v['nextdosvault.cfg'] = v['doom'].pop('nextdosvault.cfg')
+    m = t.get('machines', {}).get('nextdosvault', {})
+    if not old:
+        if 'games' in m: v['programs'] = m.pop('games')
+        if 'pilink.bin' in m: v['pilink.bin'] = m.pop('pilink.bin')
     if v: t['nextdosvault'] = v
     return Card().build(t)
 
@@ -238,7 +244,7 @@ if __name__ == '__main__':
 
     hw.ms(700)
     hw.show('1 main'); t = hw.text()
-    check(hw.osd_on and 'NEXTDOSVAULT 0.36' in t[0] and 'choose one' in t[1], 'the menu opens on a new card')
+    check(hw.osd_on and 'NEXTDOSVAULT 0.37' in t[0] and 'choose one' in t[1], 'the menu opens on a new card')
     check(hw.reg[0x1B] & 0x4000 and hw.reg[0x1B] & 8, 'a new install starts at 720p, 4:3')
     hw.key(ENTER); hw.ms(200); hw.show('2 games'); t = hw.text()
     check('Doom (shareware)' in t[1] and 'Doom II' in t[2] and 'Too new' in t[3] and 'Hardware test' in t[4], 'the games found, in order')
@@ -298,7 +304,7 @@ if __name__ == '__main__':
     cfg = (card.read('/nextdosvault/nextdosvault.cfg') or b'').decode(); print(cfg)
     own = (card.read('/nextdosvault/doom/doom2.cfg') or b'').decode(); print(own)
     check('light=8\n' in own and 'vsync=1\n' in cfg, 'brightness is the game\'s own, vsync is shared')
-    check('game_data=doom2.wad' in cfg and 'addon' not in cfg and 'addon1=/nextdosvault/doom/mods/' in own and 'button Fire=C\nbutton Use, open=B\n' in own, 'the two settings files')
+    check('game_data=doom2.wad' in cfg and 'addon' not in cfg and 'addon1=/nextdosvault/doom/mods/' in own.lower() and 'button Fire=C\nbutton Use, open=B\n' in own, 'the two settings files')
     hw.key(ESC); hw.ms(40); check(not hw.osd_on and hw.reg[0x1C] & 3 == 1, 'Esc goes back to the game')
     # an internet game
     hw.pad(1 << 10 | 1 << 6); hw.pad(0); hw.ms(60); hw.key(*[DOWN] * 8, ENTER); hw.ms(60); t = hw.text(); hw.show('10c internet')
@@ -359,7 +365,7 @@ if __name__ == '__main__':
     hw = HW(card3); hw.ms(1200)
     check(b'\ngm=0:/machines/nextdosvault/TimGM6mb.sf2\n' in hw.sram[0x480:0x800], 'and the game is told')
     # the programs on the Next's card, the WADs on the other
-    boot = vault({'machines': {'nextdosvault': {'games': {'doom.bin': doom}}}, 'doom': {'Put your WAD files here.txt': b'x'}})
+    boot = vault({'machines': {'nextdosvault': {'games': {'doom.bin': doom}}}, 'doom': {'Put your WAD files here.txt': b'x'}}, old=True)     # (a card from before 0.37)
     ext = vault({'doom': {'doom2.wad': wad, 'doom1.wad': b'IWAD' + bytes(50)}})
     hw = HW(boot, ext); hw.ms(1500); hw.key(ENTER); hw.ms(300); hw.show('13 two cards'); t = hw.text()
     check('Doom (shareware)' in t[1] and 'Doom II' in t[2], 'the WADs on the second card are found')
@@ -430,13 +436,13 @@ if __name__ == '__main__':
     hw = HW(cardp); hw.ms(1200); hw.key(UP, UP, UP); hw.ms(40); check('Pi link test' in hw.text()[hw.text().index(next(l for l in hw.text() if 'Pi link' in l))], 'the Pi link test is on the main page')
     hw.key(ENTER); hw.ms(800); t = hw.text(); hw.show('22 no pi')
     check(any('No Pi found' in l for l in t), 'without a Pi it says so')
-    hw.key(ESC); hw.ms(60); check(hw.text()[0].strip().startswith('NEXTDOSVAULT 0.36'), 'Esc goes back to the menu')
+    hw.key(ESC); hw.ms(60); check(hw.text()[0].strip().startswith('NEXTDOSVAULT 0.37'), 'Esc goes back to the menu')
     hw = HW(cardp); hw.pi = PiModel(); hw.ms(1200); hw.key(UP, UP, UP, ENTER); hw.ms(20000); t = hw.text(); hw.show('23 pi link test')
     print('\n'.join(t))
     check(hw.pi.file == pib, 'the program reaches the Pi whole (%d of %d bytes)' % (len(hw.pi.file), len(pib)))
     check(hw.pi.started == 1 and sum(l.endswith('10us') for l in t) == 8 and all(l.split()[-2] == '0' for l in t if l.endswith('10us')), 'logged in, started, eight runs shown')
     check(all('  4.80     0      10us' in l for l in t if l.endswith('10us')), 'the speed worked out: words x 2 bytes x 48 MHz / clocks')
     check(not hw.pi.armed, 'the Pi program is stopped afterwards (Ctrl-C) and the link let go')
-    hw.key(ESC); hw.ms(60); check(hw.text()[0].strip().startswith('NEXTDOSVAULT 0.36'), 'and back to the menu')
+    hw.key(ESC); hw.ms(60); check(hw.text()[0].strip().startswith('NEXTDOSVAULT 0.37'), 'and back to the menu')
     print('\n%s' % ('ALL GOOD' if not bad else 'WRONG: ' + '; '.join(bad)))
     sys.exit(bool(bad))

@@ -1,7 +1,7 @@
 #ifndef GAMES_H
 #define GAMES_H
 
-#define VAULT "/nextdosvault"           // every game's folder is in here, with the settings
+#define VAULT "/NEXTDOSVault"           // every game's folder is in here, with the settings (0.37: spelt so)
 #include <stdint.h>
 
 // ---- the games found (games.c)
