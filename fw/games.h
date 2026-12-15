@@ -17,6 +17,7 @@ typedef struct {
 } game_t;
 extern game_t game[GAMES_MAX];
 extern int games_n;
+extern uint8_t debug;                               // debug=1 in nextdosvault.cfg: the test programs too
 extern char bin_name[BINS_MAX][16];
 
 void games_scan(void);                              // the programs on the card and the data files there are for them

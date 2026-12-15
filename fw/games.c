@@ -139,6 +139,8 @@ void games_scan(void)
 	while (bins_n < BINS_MAX && f_readdir(&d, &fi) == FR_OK && fi.fname[0]) {
 		const char *e = strrchr(fi.fname, '.');
 		if ((fi.fattrib & (AM_DIR | AM_HID | AM_SYS)) || !e || strcasecmp(e, ".bin") || strlen(fi.fname) > 15) continue;
+		// (the test programs, *test.bin and *bench.bin, only with debug=1 in nextdosvault.cfg)
+		if (!debug && e - fi.fname >= 4 && (!strcasecmp(e - 4, "test.bin") || (e - fi.fname >= 5 && !strcasecmp(e - 5, "bench.bin")))) continue;
 		// (in the order of their names, the hardware test last)
 		int i = bins_n++;
 		#define LATE(s) (!strcasecmp(s, "hwtest.bin"))

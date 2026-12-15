@@ -1,8 +1,11 @@
-# ZXNEXT-DOSVAULT v0.37
+# ZXNEXT-DOSVAULT v0.38
 
 A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny, Duke Nukem 3D, Theme Park and Quake.
 
 ## What's new
+
+**v0.38: test items hidden**
+- The test items are now out of the way: the **Pi link test** in the main menu, the **Hardware test** and **Pi memory test** programs in the games list, and **Show frame rate** in the Picture page. To bring them back, add a line `debug=1` to `NEXTDOSVault\nextdosvault.cfg` (change it back to `debug=0`, or delete the line, to hide them again).
 
 **v0.37: a tidier SD card**
 - The core's folder, `machines\NEXTDOSVault`, now holds only the core itself. The game programs are in `NEXTDOSVault\programs` and the Pi program is in `NEXTDOSVault`.
@@ -210,6 +213,7 @@ Each room has one game at a time, and nobody can join once it has started. If yo
 - "A game is on there: try later": others are playing, or your own last game hasn't ended there yet.
 
 ## The hardware test
+(Shown only with `debug=1` in `nextdosvault.cfg`.)
 1. Open **Game** in the menu and choose **Hardware test**.
 2. The SRAM and Files lines should be green and say "good".
 3. Press Fire on the pad, or any key: you should hear a note, and a falling sound that moves from left to right.

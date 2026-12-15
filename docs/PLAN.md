@@ -670,3 +670,6 @@ first (`pi_up` in fw/pi.c). `game/pitest` is the **Pi memory test**.
 `sim/tb_pager.v` checks it against a model of the Pi with a bad word thrown
 in; `sim/tb_core.v` (now run with Verilator 5) still passes with the pager in
 the path. About 900 LUTs and 1 block RAM (48/50).
+
+## 0.38: test items behind debug=1
+- `debug=1` in \NEXTDOSVault\nextdosvault.cfg shows the Pi link test (main page), the *test.bin / *bench.bin programs in the games list, and Show frame rate (Picture). Off by default; show_fps is ignored when off. Firmware only, no RTL change.

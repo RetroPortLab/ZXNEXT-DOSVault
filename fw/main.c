@@ -15,7 +15,7 @@
 #include "../game/lib/service.h"
 #include "fatfs/ff.h"
 
-#define VERSION "NEXTDOSVAULT 0.37"
+#define VERSION "NEXTDOSVAULT 0.38"
 
 // Drives: 0: and 1: are the first FAT32 or exFAT partition of SD0 (the card the
 // Next boots from) and SD1; 2: and 3: are SD0's partitions 2 and 3
@@ -37,6 +37,7 @@ static uint8_t scanlines;
 static uint8_t bright = 4;       // 0 .. 8: -4 .. 4
 static uint8_t vsync;
 static uint8_t show_fps;
+uint8_t debug;                   // debug=1 in nextdosvault.cfg: the test items and programs
 static uint8_t vga_mode;         // VGA connector: 0 as the Next is set up, 1 31 kHz, 2 15 kHz RGB
 static int8_t  next_rgb = -1;    // the Next's config.ini: 1 scandoubler=0 (RGB), 0 VGA, -1 not found
 static uint8_t vol_music = 8, vol_sfx = 8;   // 0 .. 10; 8: as it comes
@@ -76,6 +77,7 @@ static const cfg_t cfg_num[] = {       // (the first ones are a game's own)
 	 { "hdmi_audio", &hdmi_audio, 1, 1 },
 	{ "megadrive_pads", &mdpad, 1, 1 }, { "swap_ports", &joyswap, 1, 0 }, { "autoload", &autoload, 1, 1 },
 	{ "net_game", &net_kind, 2, 0 }, { "net_skill", &net_skill, 5, 3 }, { "net_level", &net_level, 45, 1 }, { "net_class", &net_class, 2, 0 }, { "net_room", &net_room, 8, 0 },
+	{ "debug", &debug, 1, 0 },
 };
 #define CFG_NUMS (sizeof(cfg_num) / sizeof(cfg_num[0]))
 
@@ -200,7 +202,7 @@ static void apply(void)
 	CORE_CFG  = c;
 	CORE_CFG2 = vol[vol_music] | ((uint32_t)vol[vol_sfx] << 8) | ((uint32_t)(opl_wide && !mono) << 16) | ((uint32_t)reverb << 17)
 		| ((uint32_t)chorus << 19) | ((uint32_t)bass << 21) | ((uint32_t)treble << 25);
-	GAME_SET  = (bright < 4 ? 0x44u - bright : bright - 4u) | (vsync ? 0x80 : 0) | (show_fps ? 0x08 : 0) | (always_run ? 0x10 : 0) | (low_detail ? 0x20 : 0) | ((uint32_t)screen_size << 8);
+	GAME_SET  = (bright < 4 ? 0x44u - bright : bright - 4u) | (vsync ? 0x80 : 0) | (show_fps && debug ? 0x08 : 0) | (always_run ? 0x10 : 0) | (low_detail ? 0x20 : 0) | ((uint32_t)screen_size << 8);
 	input_pad_setup(joyswap);
 	input_mouse_setup(mouse, mouse_speed);
 }
@@ -481,9 +483,16 @@ static const struct { const char *title; const item_t *it; int n; } pages[] = {
 };
 
 // an item that does nothing now: shown dim, and passed over
+// a test item, shown only with debug=1 in nextdosvault.cfg
+static int item_hidden(const item_t *i)
+{
+	return !debug && ((i->type == T_DO && i->max == DO_PI) || i->v == &show_fps);
+}
+
 static int item_off(const item_t *i)
 {
 	int rgb = vga_rgb();
+	if (item_hidden(i)) return 1;
 	if (i->type == T_DO && i->max == DO_ADDON) return cur < 0 || !game[cur].addons;
 	if (i->type == T_DO && i->max == DO_GM) return !gen_midi;
 	if (i->type == T_DO && i->max == DO_JOIN) return cur < 0 || !game[cur].net;
@@ -566,13 +575,15 @@ static void draw_menu(void)
 	if (page <= PG_NET) {
 		const item_t *it = pages[page].it, *s = &it[menu_sel];
 		draw_title(pages[page].title);
-		for (int i = 0; i < pages[page].n; i++) {
+		for (int i = 0, r = 1; i < pages[page].n; i++) {
+			if (item_hidden(&it[i])) continue;
 			int sel = i == menu_sel, off = item_off(&it[i]);
 			const char *l = it[i].label;
 			if (it[i].type == T_DO && it[i].max == DO_START && running) l = "Start the game again";
-			osd_item(1 + i, it[i].icon, l, item_value(&it[i], sel), sel, !off && it[i].type <= T_NUM);
-			if (off) osd_style(1 + i, ST_DIM);
-			if (it[i].rule) osd_rule(1 + i);
+			osd_item(r, it[i].icon, l, item_value(&it[i], sel), sel, !off && it[i].type <= T_NUM);
+			if (off) osd_style(r, ST_DIM);
+			if (it[i].rule) osd_rule(r);
+			r++;
 		}
 		if (page == PG_MAIN && !sd_mounted) draw_footer("No SD card (FAT32 or exFAT)", 1);
 		else if (status_msg[0]) draw_footer(status_msg, 1);
