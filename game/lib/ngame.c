@@ -177,10 +177,11 @@ void ng_pcm_rate(int hz) { NG_PCM_RATE = (uint32_t)(((uint64_t)hz << 24) / 48000
 
 // ------------------------------------------------------------ start, traps
 void (*ng_irq)(uint32_t cause);
+volatile uint32_t ng_irq_pc;              // where the interrupted program was (0.34)
 
 void ng_trap(uint32_t cause, uint32_t pc, uint32_t val)
 {
-	if (cause >> 31) { if (ng_irq) ng_irq(cause & 0xFF); return; }
+	if (cause >> 31) { ng_irq_pc = pc; if (ng_irq) ng_irq(cause & 0xFF); return; }
 	static char t[40] = "Crash 00 at 00000000 (00000000)";
 	const char *hex = "0123456789ABCDEF";
 	t[6] = hex[(cause >> 4) & 15]; t[7] = hex[cause & 15];

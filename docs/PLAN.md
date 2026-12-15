@@ -6,6 +6,25 @@ card, with the core's settings and log beside them: `VAULT` in fw/games.h.)
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## Quake: a profiler on the Next (v0.34)
+
+- Measured v0.33 (Vsync off): timedemo 59.8 s, 16.2 fps; sim 52.0 s. Pi during the demo: 6062 in, 618 out,
+  waited 2.1 s (3.5%). So the ~13% gap is not the Pi.
+- `prof 1` then a timedemo: the RISC-V timer (NG_TIMER 400 us, mie.MTIE) samples mepc (ngame's ng_irq_pc)
+  into 8192 16-bit counts of 64 bytes (BSS, 16 KB: in the hunk the paged writes cost 3% of the demo) from the demo's first counted frame to its end; written to
+  <saves>/prof.bin (8-word header: 'NQPF', 2, shift, bins, samples, outside, build hash, us) and the six
+  busiest bins shown on the console. sim/hwprof.py quake.elf prof.bin [ngemu prof.txt sim_seconds] maps it to
+  functions and lists the Next's extra time per function. Samples can't land in interrupts (sound ~2.5%)
+  or while the pager holds the CPU (that counts on the stalled instruction). In ngemu it costs ~1.5% of the
+  demo (52.4 -> 53.2 s) and its function shares match ngemu's own -P profile within ~0.4 s.
+- Stack overrun found on the way (ngemu tracking the lowest sp): Quake's stack reached 0x1A7D70 in v0.33,
+  ~55 KB under __bss_end (over the heap's stdio buffers and the end of BSS); moving BSS by 16 KB made
+  demo1 fail ("Illegible server message"). Cause: LTO inlined R_EdgeDrawing (168 KB of edges/surfaces)
+  into R_RenderView_ (64 KB warpbuffer), so they stayed live under R_AliasDrawModel (86 KB) and
+  D_PolysetDraw (32 KB). Fix: R_EdgeDrawing noinline; warpbuffer static (next_warpbuffer, 64 KB taken from
+  the surface cache, 472 -> 408 KB: no speed change measured, 52.4 s). Deepest now R_RenderView_ +
+  R_EdgeDrawing + R_ScanEdges: sp 0x1C9040, heap top 0x1BA000: 61 KB spare.
+
 ## Quake: link-time optimisation (v0.33)
 
 - game/quake/flags.txt -flto (build.py already passes -flto/-O to the link): full timedemo sim 53.3 -> 52.0 s

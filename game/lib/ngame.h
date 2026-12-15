@@ -157,6 +157,7 @@ static inline void ng_cache_flush(void) { __asm__ volatile(".word 0x500F" ::: "m
 
 // interrupts: called with the cause (7 timer, 11 external)
 extern void (*ng_irq)(uint32_t cause);
+extern volatile uint32_t ng_irq_pc;       // in ng_irq: where the program was
 static inline void ng_irq_on(uint32_t mie_bits) { __asm__ volatile("csrs mie, %0\n csrsi mstatus, 8" :: "r"(mie_bits)); }
 
 #endif

@@ -873,6 +873,12 @@ void R_DrawBEntitiesOnList (void)
 R_EdgeDrawing
 ================
 */
+#ifdef NEXT
+// (0.34) not inlined: in R_RenderView_ its 160 KB of edges and surfaces stayed on the stack
+// while the monsters were drawn (another 120 KB), 360 KB in all, over the heap and the end
+// of the program's memory
+__attribute__((noinline))
+#endif
 void R_EdgeDrawing (void)
 {
 	edge_t	ledges[NUMSTACKEDGES +
@@ -956,9 +962,15 @@ R_RenderView
 r_refdef must be set before the first call
 ================
 */
+#ifdef NEXT
+extern byte next_warpbuffer[];   // (0.34) not on the stack: next_quake.c
+#define warpbuffer next_warpbuffer
+#endif
 void R_RenderView_ (void)
 {
+#ifndef NEXT
 	byte	warpbuffer[WARP_WIDTH * WARP_HEIGHT];
+#endif
 
 	r_warpbuffer = warpbuffer;
 

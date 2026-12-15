@@ -175,7 +175,13 @@ static short zbuffer[NG_W * NG_H];
 // picture (model.h edgecache, surfvis, leafkey), which in the hunk would send
 // pages back to the Pi: the biggest id1 map (e3m5) needs about 101 KB
 #define FAST_SIZE (128 * 1024)
-static byte surfcache[SURFCACHE_SIZE_AT_320X200 - FAST_SIZE] __attribute__((aligned(32)));
+// (0.34) and 64 KB hold the underwater picture (r_main.c's warpbuffer), which was on the
+// stack: Quake's deepest stack (R_RenderView_, R_EdgeDrawing, R_ScanEdges) was 300 KB, past
+// the 290 KB left above the program's memory, over the heap and the end of the program's
+// variables; now about 240 KB
+#define WARP_SIZE (WARP_WIDTH * WARP_HEIGHT)
+static byte surfcache[SURFCACHE_SIZE_AT_320X200 - FAST_SIZE - WARP_SIZE] __attribute__((aligned(32)));
+byte next_warpbuffer[WARP_SIZE] __attribute__((aligned(32)));
 static byte fast[FAST_SIZE] __attribute__((aligned(16)));
 static unsigned fast_used;
 void next_fast_reset(void) { fast_used = 0; }
@@ -196,21 +202,83 @@ static unsigned long long next_held;      // clocks the pager held the CPU (its 
 static uint32_t next_held_last;
 static void next_held_add(void) { if (next_paged) { uint32_t n = NG_PG(6); next_held += n - next_held_last; next_held_last = n; } }
 
+// (0.34) the profiler: with "prof 1", a timedemo samples where the processor is,
+// 2,500 times a second, and writes prof.bin (counts per 64 bytes of program) to the saves folder
+#define PROF_SHIFT 6
+#define PROF_SPAN  0x80000                // the program's code lies below 512 KB
+#define PROF_BINS  (PROF_SPAN >> PROF_SHIFT)
+static cvar_t next_prof = {"prof", "0"};
+static uint16_t prof[PROF_BINS];          // counts (16 KB, in fast memory, not the Pi's)
+static volatile uint32_t prof_on, prof_n, prof_other;
+static uint32_t prof_us;
+
+static void prof_sample(void)             // in the timer's interrupt
+{
+	uint32_t pc = ng_irq_pc;
+	if (pc < PROF_SPAN && prof[pc >> PROF_SHIFT] != 0xFFFF) prof[pc >> PROF_SHIFT]++; else prof_other++;
+	prof_n++;
+}
+
+static void prof_start(void)
+{
+	if (!next_prof.value) return;
+	memset(prof, 0, sizeof(prof));
+	prof_n = prof_other = 0;
+	prof_us = NG_US;
+	prof_on = 1;
+	NG_TIMER = 400;                       // us: 2,500 a second
+	ng_irq_on(1 << 7);
+}
+
+static void prof_stop(void)
+{
+	if (!prof_on) return;
+	NG_TIMER = 0;
+	NG_TIMER_ACK = 1;
+	prof_on = 0;
+	uint32_t hdr[8], sum = 0;
+	for (uint32_t *w = (uint32_t *)0x800; w < (uint32_t *)0x60000; w++) sum = sum * 31 + *w;   // which build
+	hdr[0] = 0x4650514E; hdr[1] = 2; hdr[2] = PROF_SHIFT; hdr[3] = PROF_BINS;
+	hdr[4] = prof_n; hdr[5] = prof_other; hdr[6] = sum; hdr[7] = NG_US - prof_us;
+	char path[MAX_OSPATH];
+	snprintf(path, sizeof(path), "%s/prof.bin", com_gamedir);
+	int f = Sys_FileOpenWrite(path);
+	Sys_FileWrite(f, hdr, sizeof(hdr));
+	Sys_FileWrite(f, prof, sizeof(prof));
+	Sys_FileClose(f);
+	// the busiest places, for a photo
+	Con_Printf("Profile: %u samples, written to %s\n", (unsigned)prof_n, path);
+	uint32_t shown[6];
+	for (int k = 0; k < 6; k++) {
+		uint32_t best = 0, at = 0;
+		for (uint32_t i = 0; i < PROF_BINS; i++) {
+			int seen = 0;
+			for (int j = 0; j < k; j++) if (shown[j] == i) seen = 1;
+			if (!seen && prof[i] > best) { best = prof[i]; at = i; }
+		}
+		shown[k] = at;
+		Con_Printf("  %05x %u.%u%%\n", (unsigned)(at << PROF_SHIFT), (unsigned)(best * 100 / (prof_n | !prof_n)), (unsigned)(best * 1000 / (prof_n | !prof_n) % 10));
+	}
+}
+
 // (0.31) the Pi's share of a timedemo: counted from its first frame, shown with its result
 static uint32_t mark_in, mark_out;
 static unsigned long long mark_held;
 void Next_PagerMark(void)
 {
+	prof_start();
 	if (!next_paged) return;
 	next_held_add();
 	mark_in = NG_PG(3); mark_out = NG_PG(4); mark_held = next_held;
 }
 void Next_PagerReport(void)
 {
-	if (!next_paged) return;
-	next_held_add();
-	uint32_t held = (uint32_t)((next_held - mark_held) / 9600000u);
-	Con_Printf("Pi: %u pages in, %u out, waited %u.%u s\n", (unsigned)(NG_PG(3) - mark_in), (unsigned)(NG_PG(4) - mark_out), held / 10, held % 10);
+	if (next_paged) {
+		next_held_add();
+		uint32_t held = (uint32_t)((next_held - mark_held) / 9600000u);
+		Con_Printf("Pi: %u pages in, %u out, waited %u.%u s\n", (unsigned)(NG_PG(3) - mark_in), (unsigned)(NG_PG(4) - mark_out), held / 10, held % 10);
+	}
+	prof_stop();
 }
 
 // console: next - what the core gives Quake (0.30)
@@ -247,6 +315,7 @@ void VID_Init(unsigned char *palette)
 	D_InitCaches(surfcache, sizeof(surfcache));
 	next_span = ng_span_there() && !ng_arg("nospan", 0) ? ((NG_SP(0) & NG_SP_HAS_DEPTH) ? 2 : 1) : 0;   // the core's span engine (0.26) draws the walls' and floors' pixels
 	Cvar_RegisterVariable(&next_span_on);   // console: span 0 / span 1
+	Cvar_RegisterVariable(&next_prof);      // console: prof 1, then timedemo demo1
 	Cmd_AddCommand("next", Next_Status_f);  // console: next
 	Next_Status_f();
 	VID_SetPalette(palette);
@@ -282,7 +351,7 @@ static volatile uint32_t ring_pos;        // in frames
 
 static void irq(uint32_t cause)
 {
-	if (cause == 7) { NG_TIMER_ACK = 1; return; }
+	if (cause == 7) { NG_TIMER_ACK = 1; if (prof_on) prof_sample(); return; }
 	uint32_t p = ring_pos;
 	for (int i = 0; i < CHUNK; i++, p = (p + 1) & (FRAMES - 1))
 		ng_pcm(ring[p * 2], ring[p * 2 + 1]);
