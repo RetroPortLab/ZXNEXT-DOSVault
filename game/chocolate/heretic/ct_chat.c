@@ -30,6 +30,7 @@
 #include "p_local.h"
 #include "s_sound.h"
 #include "v_video.h"
+#include "net_names.h"     // NEXTDOSVAULT: players' names
 
 #define QUEUESIZE		128
 #define MESSAGESIZE	128
@@ -284,7 +285,7 @@ void CT_Ticker(void)
                 CT_AddChar(i, 0);       // set the end of message character
                 if (numplayers > 2)
                 {
-                    M_StringCopy(plr_lastmsg[i], DEH_String(CT_FromPlrText[i]),
+                    M_StringCopy(plr_lastmsg[i], NET_PlayerTag(i, DEH_String(CT_FromPlrText[i])),
                                  sizeof(plr_lastmsg[i]));
                     M_StringConcat(plr_lastmsg[i], chat_msg[i],
                                    sizeof(plr_lastmsg[i]));

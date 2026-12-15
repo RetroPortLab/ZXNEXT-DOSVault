@@ -40,6 +40,7 @@
 #include "p_pspr.h"
 #include "p_dialog.h"
 #include "f_finale.h"
+#include "net_names.h"     // NEXTDOSVAULT: players' names
 
 
 #define BONUSADD    6
@@ -790,8 +791,8 @@ void P_KillMobj(mobj_t* source, mobj_t* target)
             // haleyjd 20141024: corrected; uses player->allegiance, not mo->miscdata
             DEH_snprintf(plrkilledmsg, sizeof(plrkilledmsg),
                          "%s killed %s",
-                         player_names[source->player->allegiance],
-                         player_names[target->player->allegiance]);
+                         NET_PlayerName(source->player - players, player_names[source->player->allegiance]),
+                         NET_PlayerName(target->player - players, player_names[target->player->allegiance]));
 
             if(netgame)
                 players[consoleplayer].message = plrkilledmsg;

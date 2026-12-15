@@ -34,6 +34,8 @@
 #include "deh_main.h"
 
 #include "d_loop.h"
+#include "net_names.h"     // NEXTDOSVAULT: players' names
+static const char *const net_colours[] = { "1", "2", "3", "4", "5", "6", "7", "8" };
 
 ticcmd_t *netcmds;
 
@@ -53,6 +55,9 @@ static void PlayerQuitGame(player_t *player)
                  sizeof(exitmsg));
 
     exitmsg[7] += player_num;
+    // NEXTDOSVAULT: by name, when they gave one
+    if (NET_PlayerName(player_num, NULL))
+        M_snprintf(exitmsg, sizeof(exitmsg), "%s left the game", NET_PlayerName(player_num, NULL));
 
     playeringame[player_num] = false;
     players[consoleplayer].message = exitmsg;

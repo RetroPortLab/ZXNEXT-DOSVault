@@ -43,6 +43,7 @@
 // Data.
 #include "dstrings.h"
 #include "sounds.h"
+#include "net_names.h"     // NEXTDOSVAULT: players' names
 
 //
 // Locally used constants, shortcuts.
@@ -503,7 +504,7 @@ void HU_Ticker(void)
 				|| chat_dest[i] == HU_BROADCAST))
 			{
 			    HUlib_addMessageToSText(&w_message,
-						    DEH_String(player_names[i]),
+						    NET_PlayerTag(i, DEH_String(player_names[i])),
 						    w_inputbuffer[i].l.l);
 			    
 			    message_nottobefuckedwith = true;

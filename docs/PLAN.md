@@ -674,3 +674,9 @@ the path. About 900 LUTs and 1 block RAM (48/50).
 ## 0.38: test items behind debug=1
 - `debug=1` in \NEXTDOSVault\nextdosvault.cfg shows the Pi link test (main page), the *test.bin / *bench.bin programs in the games list, and Show frame rate (Picture). Off by default; show_fps is ignored when off. Firmware only, no RTL change.
 - 0.38: hwtest.bin and pitest.bin are no longer put in the release zip (build_all deletes them from the release folder); they still go on a card from the build.
+
+## 0.39: player names in internet games
+- `game/net/net_names.c`: the names the server sends in its waiting data (each player's `player=` from the menu's Your name), indexed by player number, used by the four Chocolate games: "Playing: A, B" at the first level (G_DoLoadLevel), kill messages in P_KillMobj ("A killed B", "B killed themself", "B died"; Strife's own frag message gets the names), "A left the game" (PlayerQuitGame; Heretic's was never shown, now through P_SetMessage) and the chat prefix. A name that is empty or "Player" falls back to the colour. Messages only: nothing in the game state or ticcmds changes, so no desync risk.
+- Fixed: `port/i_input.c` gave data3 = 0 for Enter/Backspace/Esc, so Doom and Strife chat (which read data3) could never send. Now non-printing keys pass through, as in Chocolate Doom.
+- Tested in sim/ngemu with two players through a local chocolate-server 3.1.1 (Freedoom 2): start message on both, "BOB: HI" chat seen by the other, "ALICE LEFT THE GAME" after the other dropped. Kill messages not seen in sim.
+- Game programs only; no RTL change. Game bins built in the cloud with Ubuntu riscv64-unknown-elf-gcc 13.2 and newlib 4.4 built for rv32im (about 8 KB larger than the 0.38 bins from the other toolchain).

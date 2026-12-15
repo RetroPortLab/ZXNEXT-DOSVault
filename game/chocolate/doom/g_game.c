@@ -74,6 +74,8 @@
 
 
 #include "g_game.h"
+#include "net_names.h"     // NEXTDOSVAULT: players' names
+static const char *const net_colours[] = { "Green", "Indigo", "Brown", "Red" };
 
 
 #define SAVEGAMESIZE	0x2c000
@@ -724,6 +726,13 @@ void G_DoLoadLevel (void)
     if (testcontrols)
     {
         players[consoleplayer].message = "Press escape to quit.";
+    }
+
+    // NEXTDOSVAULT: who is in the game, by name, at its start
+    if (netgame)
+    {
+        const char *m = NET_StartMessage(MAXPLAYERS, net_colours);
+        if (m) players[consoleplayer].message = m;
     }
 } 
 

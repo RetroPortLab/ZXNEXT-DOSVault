@@ -51,7 +51,7 @@ static int extended(int c)
 static int typed(int k)
 {
     static const char from[] = "1234567890-=[]\\;'`,./", to[] = "!@#$%^&*()_+{}|:\"~<>?";
-    if (k < ' ' || k > 126) return 0;
+    if (k < ' ' || k > 126) return k;     // (Enter, Backspace, Esc too, as Chocolate Doom's: chat needs them)
     if (!shift) return k;
     if (k >= 'a' && k <= 'z') return k - 32;
     for (int i = 0; from[i]; i++) if (from[i] == k) return to[i];

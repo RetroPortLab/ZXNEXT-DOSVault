@@ -33,6 +33,8 @@
 #include "p_local.h"
 #include "s_sound.h"
 #include "v_video.h"
+#include "net_names.h"     // NEXTDOSVAULT: players' names
+static const char *const net_colours[] = { "GREEN", "YELLOW", "RED", "BLUE" };
 
 // Macros
 
@@ -818,6 +820,13 @@ void G_DoLoadLevel(void)
     if (testcontrols)
     {
         P_SetMessage(&players[consoleplayer], "PRESS ESCAPE TO QUIT.", false);
+    }
+
+    // NEXTDOSVAULT: who is in the game, by name, at its start
+    if (netgame)
+    {
+        const char *m = NET_StartMessage(MAXPLAYERS, net_colours);
+        if (m) P_SetMessage(&players[consoleplayer], m, true);
     }
 }
 

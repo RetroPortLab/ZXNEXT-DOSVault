@@ -24,6 +24,8 @@
 #include "p_local.h"
 #include "s_sound.h"
 #include "am_map.h"
+#include "net_names.h"     // NEXTDOSVAULT: players' names
+static const char *const net_colours[] = { "GREEN", "YELLOW", "RED", "BLUE" };
 
 
 #define BONUSADD 6
@@ -891,6 +893,11 @@ void P_KillMobj(mobj_t * source, mobj_t * target)
     target->flags |= MF_CORPSE | MF_DROPOFF;
     target->flags2 &= ~MF2_PASSMOBJ;
     target->height >>= 2;
+    // NEXTDOSVAULT: who killed whom, by name
+    if (target->player && netgame)
+    {
+        P_SetMessage(&players[consoleplayer], NET_KillMessage(target->player - players, source && source->player ? source->player - players : -1, net_colours), false);
+    }
     if (source && source->player)
     {
         if (target->flags & MF_COUNTKILL)

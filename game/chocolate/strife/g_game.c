@@ -68,6 +68,8 @@
 #include "p_dialog.h"   // villsa [STRIFE]
 
 #include "g_game.h"
+#include "net_names.h"     // NEXTDOSVAULT: players' names
+static const char *const net_colours[] = { "1", "2", "3", "4", "5", "6", "7", "8" };
 
 
 #define SAVEGAMESIZE	0x2c000
@@ -770,6 +772,13 @@ void G_DoLoadLevel (void)
     if (testcontrols)
     {
         players[consoleplayer].message = "Press escape to quit.";
+    }
+
+    // NEXTDOSVAULT: who is in the game, by name, at its start
+    if (netgame)
+    {
+        const char *m = NET_StartMessage(MAXPLAYERS, net_colours);
+        if (m) players[consoleplayer].message = m;
     }
 
     P_DialogLoad(); // villsa [STRIFE]
