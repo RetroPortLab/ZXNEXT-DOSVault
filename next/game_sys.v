@@ -234,7 +234,7 @@ sram_arb arb
 reg  [1:0] x_st = 0;
 wire       sp_full;
 wire       x_new   = d_stb & d_io & (x_st == 2'd0) & ~x_ack
-                   & ~((d_adr[29:26] == 4'hF) & d_we & (d_adr[2:0] == 3'd7) & sp_full);   // (the span queue is full: wait)
+                   & ~((d_adr[29:26] == 4'hF) & d_we & (d_adr[3:0] == 4'd7) & sp_full);   // (the span queue is full: wait)
 wire       sel_fb  = (d_adr[29:26] == 4'hA);
 wire       sel_pal = (d_adr[29:26] == 4'hB);
 wire       sel_reg = (d_adr[29:26] == 4'hC);
@@ -289,7 +289,7 @@ span_engine span
 	.clk    (clk),
 	.rst    (rst),
 	.wr     (x_new & sel_sp & d_we),
-	.ra     (d_adr[2:0]),
+	.ra     (d_adr[3:0]),
 	.wd     (d_dat),
 	.status (sp_q),
 	.full   (sp_full),

@@ -6,6 +6,26 @@ card, with the core's settings and log beside them: `VAULT` in fw/games.h.)
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## The span engine for the Doom family (v0.36)
+
+- next/span_engine.v: registers 0x20 CMAP (byte address of a 256-byte colour map, 0 none), 0x24 MASK ([15:0] mask
+  of S's whole part, [27:16] T's; reset all ones), 0x28 STRIDE (0 along; else bytes per pixel, one byte write each:
+  columns). All three queued with the run. Texels then go through CMAP by a second SRAM read each (groups of up to
+  4 pixels: 4 texel reads, 4 map reads, then one word write, or 4 byte writes for a column). Status bit 10.
+  ra is now 4 bits (game_sys d_adr[3:0]). yosys: ~580 -> ~810 LUTs (+230), +1 DSP (DEST advance COUNT*STRIDE), no BRAM.
+- game/port/span_doom.h/.c: sd_column (S = frac, MASK 127, STRIDE 320, CMAP dc_colormap) and sd_span (64x64 flat,
+  WIDTH 64, MASK 63|63<<16, full-precision x/y as Doom 1.9 did). R_DrawColumn and R_DrawSpan of doom, heretic,
+  hexen, strife queue runs; every other drawer, the end of R_RenderPlayerView (Strife: before R_DoubleView) and
+  Z_Free (the engine may still read a purged texture) call sd_sync (wait + flush the data cache). "nospan" turns it off.
+- tb_game spantest (RTL): every test 0 bytes differ, pin faults 0; 12800 pixels as columns 1711 us (12.8 clocks
+  a pixel), as floors through the map ~1350 us (~10). ngemu calibrated: SP_COLPIX 13, SP_CPIX 10.
+- ngemu, calibrated: Doom (Freedoom 2 demo1) 1703 -> 1917 pictures in 60 s (+13%); Heretic demo1 timedemo
+  28.1 -> 33.9 fps (+20%); Strife 1820 -> 2002 (+10%). Heretic pictures identical (NG_SHOTEVERY=100 frame
+  shots); Strife columns identical, floors differ in 50-600 pixels a picture (full precision vs Chocolate's
+  packed 10 bits). Hexen not run: Mike's hexen.wad is 1.0, which the port refuses. The engine is the limit at
+  times (CPU waited 2-5 s for queue room in 60 s): a faster column path would give more.
+- spantest section 2c: random columns and floors with/without the map vs the CPU.
+
 ## Quake: what the Next's profile showed (v0.35)
 
 - v0.34 on the Next (prof 1, timedemo typed in the console): 62.2 s, sim 53.2 s. Extra on the Next: memcpy

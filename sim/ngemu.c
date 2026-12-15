@@ -426,7 +426,11 @@ static uint32_t frame_log[200000];
 #define SP_RUN 3
 #define SP_PIX 6
 #define SP_SHARE 6
-static uint32_t sp_r[8];
+static uint32_t sp_r[16] = { [9] = 0xFFFFFFFFu };   // (0.36) 8 CMAP, 9 MASK, 10 STRIDE
+#ifndef SP_CPIX
+#define SP_CPIX 10       // (0.36) a pixel through the colour map, in a line (tb_game spantest: 12800 in ~1350 us)
+#define SP_COLPIX 13     // a pixel of a column (tb_game spantest: 12800 in 1711 us)
+#endif
 static uint64_t sp_done[16], sp_end; static unsigned sp_n;
 static uint64_t sp_runs, sp_pix, sp_full, sp_polls;
 #define SP_ZPIX 3
@@ -444,13 +448,16 @@ static void sp_count(uint32_t v)
 		sp_runs++; sp_pix += n;
 		return;
 	}
+	uint32_t cm = sp_r[8] & 0x3FFFFF, sm = sp_r[9] & 0xFFFF, tm = sp_r[9] >> 16 & 0xFFF, st = sp_r[10] & 0xFFF;
 	for (uint32_t i = 0; i < n; i++) {
-		ram[(d + i) & (MEM - 1)] = ram[(tx + ((uint32_t)s >> 16) + ((uint32_t)t >> 16 & 0xFFF) * w) & (MEM - 1)];
+		uint8_t px = ram[(tx + ((uint32_t)s >> 16 & sm) + ((uint32_t)t >> 16 & tm) * w) & (MEM - 1)];
+		if (cm) px = ram[(cm + px) & (MEM - 1)];
+		ram[(d + (st ? st * i : i)) & (MEM - 1)] = px;
 		s += sp_r[5]; t += sp_r[6];
 	}
-	sp_end = (sp_end > clk ? sp_end : clk) + SP_RUN + SP_PIX * n;
+	sp_end = (sp_end > clk ? sp_end : clk) + SP_RUN + (st ? SP_COLPIX : cm ? SP_CPIX : SP_PIX) * n;
 	sp_done[sp_n++ & 15] = sp_end;
-	sp_r[0] = (d + n) & 0x3FFFFF;
+	sp_r[0] = (d + (st ? st * n : n)) & 0x3FFFFF;
 	sp_runs++; sp_pix += n;
 }
 
@@ -463,7 +470,7 @@ static uint32_t io_rd(uint32_t a)
 	if ((a >> 28) == 0xF) {
 		unsigned q = 0; for (int i = 0; i < 16; i++) q += sp_done[i] > clk;
 		if (sp_end > clk) sp_polls++;
-		return 0x53500200u | (sp_end > clk) << 8 | (16 - q);
+		return 0x53500600u | (sp_end > clk) << 8 | (16 - q);
 	}
 	if ((a >> 28) == 0xE) switch (a >> 2 & 15) {
 		case 0: return pi_there; case 1: return pg_sets ? 0x80000000u | pg_sets : 0;
@@ -496,7 +503,7 @@ static void io_wr(uint32_t a, uint32_t v, int n)
 	if ((a >> 28) == 0xA) { memcpy(fb + (a & 0xFFFF), &v, n); return; }
 	if ((a >> 28) == 0xB) { pal[a >> 2 & 255] = v & 0xFFFFFF; return; }
 	if ((a >> 28) == 0xD) { wt_wr(a, v); return; }
-	if ((a >> 28) == 0xF) { if ((a >> 2 & 7) == 7) sp_count(v); else sp_r[a >> 2 & 7] = v; return; }
+	if ((a >> 28) == 0xF) { if ((a >> 2 & 15) == 7) sp_count(v); else sp_r[a >> 2 & 15] = v; return; }
 	if ((a >> 28) == 0xE) {
 		if ((a >> 2 & 15) == 1) { pg_sets = v >> 31 && pi_there ? v & 511 : 0; memset(pg_tag, 0, sizeof(pg_tag)); memset(pg_dirty, 0, sizeof(pg_dirty)); if (pg_sets > 256) pg_sets = 256; }
 		return;
@@ -515,6 +522,8 @@ static void io_wr(uint32_t a, uint32_t v, int n)
 		if (frames_done < 200000) frame_log[frames_done] = us_now();
 		frames_done++;
 		if (every && us_now() / 1000 >= next_shot) { char s[20]; snprintf(s, sizeof(s), "t%06u", us_now() / 1000); shot(s); next_shot += every; }
+		{ static int fe = -1; if (fe < 0) fe = getenv("NG_SHOTEVERY") ? atoi(getenv("NG_SHOTEVERY")) : 0;     // (0.36) by picture: the same in any timing
+		  if (fe && frames_done % fe == 0) { char s[20]; snprintf(s, sizeof(s), "f%06u", (unsigned)frames_done); shot(s); } }
 		break;
 	}
 }

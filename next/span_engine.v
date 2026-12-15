@@ -14,9 +14,17 @@
 //   0x08 WIDTH  the texture's line, bytes         0x18 TSTEP  16.16
 //   0x0C S      16.16                             0x1C COUNT  pixels (1-511): queues the run
 //
+//   (0.36, for the Doom family's columns and floors)
+//   0x20 CMAP   byte address of a 256-byte colour map: each texel goes through it (0: none)
+//   0x24 MASK   [15:0] the mask of S's whole part, [27:16] T's (both all ones at the start)
+//   0x28 STRIDE 0: the pixels go along (as before); else the bytes from one pixel to the
+//               next, one byte written each (a column down the screen)
+//   so a pixel is  p = tex[((s >> 16) & smask) + ((t >> 16) & tmask) * width];
+//                  if (CMAP) p = cmap[p];  *dest = p;  dest += STRIDE ? STRIDE : 1
+//
 // COUNT bit 16 (0.29) is the depth mode: 16-bit pixels, each S's whole part
 // (*dest16++ = s >> 16; s += sstep), with no texture read: Quake's z-buffer.
-// Read (any): [31:16] "SP", [9] the depth mode is there (0.29), [8] busy (a run waits or is being drawn), [4:0]
+// Read (any): [31:16] "SP", [10] CMAP, MASK and STRIDE are there (0.36), [9] the depth mode is there (0.29), [8] busy (a run waits or is being drawn), [4:0]
 // room in the queue.  A COUNT write with no room waits until there is.
 //
 // The pixels go out a 32-bit word at a time (one to four bytes of it), the
@@ -33,7 +41,7 @@ module span_engine
 	input             rst,
 
 	input             wr,
-	input       [2:0] ra,
+	input       [3:0] ra,
 	input      [31:0] wd,
 	output     [31:0] status,
 	output            full,
@@ -54,36 +62,50 @@ module span_engine
 reg [21:0] r_dest = 0, r_tex = 0;
 reg [11:0] r_width = 0;
 reg [31:0] r_s = 0, r_t = 0, r_ss = 0, r_ts = 0;
+reg [21:0] r_cm = 0;
+reg [15:0] r_sm = 16'hFFFF;
+reg [11:0] r_tm = 12'hFFF, r_stride = 0;
 
-localparam QW = 1 + 22 + 22 + 12 + 32 * 4 + 9;
+localparam QW = 22 + 16 + 12 + 12 + 1 + 22 + 22 + 12 + 32 * 4 + 9;
 (* ram_style = "distributed" *) reg [QW-1:0] q [0:15];
 reg  [4:0] q_wp = 0, q_rp = 0;
 wire [4:0] q_n = q_wp - q_rp;
 assign full = (q_n == 5'd16);
-wire push = wr && ra == 3'd7 && !full && wd[8:0] != 9'd0;
+wire push = wr && ra == 4'd7 && !full && wd[8:0] != 9'd0;
+wire [21:0] run_len = wd[16] ? {12'd0, wd[8:0], 1'b0} : (r_stride != 0) ? wd[8:0] * r_stride : {13'd0, wd[8:0]};
 
 always @(posedge clk) begin
 	if (wr) case (ra)
-		3'd0: r_dest  <= wd[21:0];
-		3'd1: r_tex   <= wd[21:0];
-		3'd2: r_width <= wd[11:0];
-		3'd3: r_s     <= wd;
-		3'd4: r_t     <= wd;
-		3'd5: r_ss    <= wd;
-		3'd6: r_ts    <= wd;
-		3'd7: if (!full) r_dest <= r_dest + (wd[16] ? {wd[8:0], 1'b0} : {1'b0, wd[8:0]});
+		4'd0: r_dest  <= wd[21:0];
+		4'd1: r_tex   <= wd[21:0];
+		4'd2: r_width <= wd[11:0];
+		4'd3: r_s     <= wd;
+		4'd4: r_t     <= wd;
+		4'd5: r_ss    <= wd;
+		4'd6: r_ts    <= wd;
+		4'd7: if (!full) r_dest <= r_dest + run_len;
+		4'd8: r_cm    <= wd[21:0];
+		4'd9: begin r_sm <= wd[15:0]; r_tm <= wd[27:16]; end
+		4'd10: r_stride <= wd[11:0];
+		default: ;
 	endcase
 	if (push) begin
-		q[q_wp[3:0]] <= {wd[16], r_dest, r_tex, r_width, r_s, r_t, r_ss, r_ts, wd[8:0]};
+		q[q_wp[3:0]] <= {r_cm, r_sm, r_tm, r_stride, wd[16], r_dest, r_tex, r_width, r_s, r_t, r_ss, r_ts, wd[8:0]};
 		q_wp <= q_wp + 1'd1;
 	end
-	if (rst) q_wp <= 0;
+	if (rst) begin q_wp <= 0; r_cm <= 0; r_sm <= 16'hFFFF; r_tm <= 12'hFFF; r_stride <= 0; end
 end
 wire [QW-1:0] q_out = q[q_rp[3:0]];
 
 // ---- drawing
-localparam S_IDLE = 3'd0, S_GROUP = 3'd1, S_ADDR = 3'd2, S_ISSUE = 3'd3, S_WAIT = 3'd4, S_WRITE = 3'd5, S_ZFILL = 3'd6;
-reg  [2:0] st = S_IDLE;
+localparam S_IDLE = 4'd0, S_GROUP = 4'd1, S_ADDR = 4'd2, S_ISSUE = 4'd3, S_WAIT = 4'd4, S_WRITE = 4'd5, S_ZFILL = 4'd6,
+           S_CISSUE = 4'd7, S_BYTE = 4'd8, S_BWRITE = 4'd9;
+reg  [3:0] st = S_IDLE;
+reg [21:0] c_cm = 0;                  // (0.36)
+reg [15:0] c_sm = 0;
+reg [11:0] c_tm = 0, c_stride = 0;
+reg        g_cmp = 0;                 // the texels went through the colour map
+reg [21:0] b_addr = 0;                // a column's next byte
 reg [21:0] c_dest = 0, c_tex = 0;
 reg [11:0] c_width = 0;
 reg [31:0] c_s = 0, c_t = 0, c_ss = 0, c_ts = 0;
@@ -101,9 +123,13 @@ reg [21:0] row = 0;                   // (t >> 16) * width
 wire [2:0] room = 3'd4 - {1'b0, c_dest[1:0]};
 wire [31:0] zs1 = c_s + c_ss;
 wire [2:0] g_k_new = (c_n < {6'd0, room}) ? c_n[2:0] : room;
+wire [2:0] g_k_col = (c_n < 9'd4) ? c_n[2:0] : 3'd4;     // a column: up to 4 pixels, each its own word
+wire [7:0] lane_byte = (g_lane + g_iss[1:0]) == 2'd0 ? g_d[7:0] : (g_lane + g_iss[1:0]) == 2'd1 ? g_d[15:8]
+                     : (g_lane + g_iss[1:0]) == 2'd2 ? g_d[23:16] : g_d[31:24];
+wire [7:0] out_byte = g_iss[1:0] == 2'd0 ? g_d[7:0] : g_iss[1:0] == 2'd1 ? g_d[15:8] : g_iss[1:0] == 2'd2 ? g_d[23:16] : g_d[31:24];
 
 assign busy   = (q_n != 0) || (st != S_IDLE);
-assign status = {16'h5350, 6'd0, 1'b1, busy, 3'd0, 5'd16 - q_n};    // [9]: the depth mode is there (0.29)
+assign status = {16'h5350, 5'd0, 1'b1, 1'b1, busy, 3'd0, 5'd16 - q_n};    // [9]: the depth mode is there (0.29), [10] CMAP/MASK/STRIDE (0.36)
 
 // the returning texels
 wire [1:0] ret_lane = g_lane + g_ret[1:0];
@@ -122,7 +148,7 @@ always @(posedge clk) begin
 
 	case (st)
 		S_IDLE: if (q_n != 0) begin
-			{c_z, c_dest, c_tex, c_width, c_s, c_t, c_ss, c_ts, c_n} <= q_out;
+			{c_cm, c_sm, c_tm, c_stride, c_z, c_dest, c_tex, c_width, c_s, c_t, c_ss, c_ts, c_n} <= q_out;
 			q_rp <= q_rp + 1'd1;
 			st   <= S_GROUP;
 		end
@@ -132,11 +158,12 @@ always @(posedge clk) begin
 			st  <= S_ZFILL;
 		end
 		else begin
-			g_k    <= g_k_new;
-			g_lane <= c_dest[1:0];
+			g_k    <= (c_stride != 0) ? g_k_col : g_k_new;
+			g_lane <= (c_stride != 0) ? 2'd0 : c_dest[1:0];
 			g_iss  <= 0;
 			g_ret  <= 0;
 			g_be   <= 4'd0;
+			g_cmp  <= 0;
 			st     <= S_ADDR;
 		end
 		S_ZFILL: begin
@@ -157,14 +184,14 @@ always @(posedge clk) begin
 			st <= S_WRITE;
 		end
 		S_ADDR: begin
-			row <= c_t[27:16] * c_width;
+			row <= (c_t[27:16] & c_tm) * c_width;
 			st  <= S_ISSUE;
 		end
 		S_ISSUE: begin
 			if (!e_stb) begin
 				e_stb  <= 1;
 				e_we   <= 0;
-				e_addr <= c_tex + {6'd0, c_s[31:16]} + row;
+				e_addr <= c_tex + {6'd0, c_s[31:16] & c_sm} + row;
 			end
 			else if (e_take) begin
 				e_stb <= 0;
@@ -177,12 +204,59 @@ always @(posedge clk) begin
 			end
 		end
 		S_WAIT: if (g_ret == g_k) begin
+			if (c_cm != 0 && !g_cmp) begin
+				// (0.36) each texel through the colour map
+				g_cmp <= 1;
+				g_iss <= 0;
+				g_ret <= 0;
+				st    <= S_CISSUE;
+			end
+			else if (c_stride != 0) begin
+				g_iss  <= 0;
+				b_addr <= c_dest;
+				st     <= S_BYTE;
+			end
+			else begin
+				e_stb  <= 1;
+				e_we   <= 1;
+				e_addr <= c_dest;
+				e_be   <= g_be;
+				e_d    <= g_d;
+				st     <= S_WRITE;
+			end
+		end
+		S_CISSUE: begin
+			if (!e_stb) begin
+				e_stb  <= 1;
+				e_we   <= 0;
+				e_addr <= c_cm + {14'd0, lane_byte};
+			end
+			else if (e_take) begin
+				e_stb <= 0;
+				g_hi[g_iss[1:0]] <= e_addr[0];
+				g_iss <= g_iss + 1'd1;
+				if (g_iss + 1'd1 == g_k) st <= S_WAIT;
+			end
+		end
+		S_BYTE: begin
+			// a column's pixels: one byte each, STRIDE apart
 			e_stb  <= 1;
 			e_we   <= 1;
-			e_addr <= c_dest;
-			e_be   <= g_be;
-			e_d    <= g_d;
-			st     <= S_WRITE;
+			e_addr <= b_addr;
+			e_be   <= 4'b0001 << b_addr[1:0];
+			e_d    <= {4{out_byte}};
+			st     <= S_BWRITE;
+		end
+		S_BWRITE: if (e_take) begin
+			e_stb  <= 0;
+			b_addr <= b_addr + {10'd0, c_stride};
+			g_iss  <= g_iss + 1'd1;
+			if (g_iss + 1'd1 == g_k) begin
+				c_dest <= b_addr + {10'd0, c_stride};
+				c_n    <= c_n - g_k;
+				st     <= S_GROUP;
+			end
+			else st <= S_BYTE;
 		end
 		S_WRITE: if (e_take) begin
 			e_stb  <= 0;

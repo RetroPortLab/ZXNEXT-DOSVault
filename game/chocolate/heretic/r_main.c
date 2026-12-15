@@ -21,6 +21,7 @@
 #include "m_bbox.h"
 #include "r_local.h"
 #include "tables.h"
+#include "span_doom.h"      // NEXTDOSVAULT (0.36)
 
 int viewangleoffset;
 
@@ -677,6 +678,7 @@ void R_Init(void)
     R_InitSkyMap();
     printf (".");
     R_InitTranslationTables();
+    sd_init(SCREENWIDTH);        // NEXTDOSVAULT (0.36): the span engine
     framecount = 0;
 }
 
@@ -825,6 +827,7 @@ void R_RenderPlayerView(player_t * player)
     R_DrawPlanes();
     NetUpdate();                // check for new console commands
     R_DrawMasked();
+    sd_sync();          // NEXTDOSVAULT (0.36): the engine's pixels are all there
     if (detailshift)
         R_DoubleView();         // NEXTDOSVAULT
     NetUpdate();                // check for new console commands

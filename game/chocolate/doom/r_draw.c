@@ -29,6 +29,7 @@
 #include "w_wad.h"
 
 #include "r_local.h"
+#include "span_doom.h"      // NEXTDOSVAULT (0.36)
 
 // Needs access to LFB (guess what).
 #include "v_video.h"
@@ -128,6 +129,12 @@ void R_DrawColumn (void)
     //  which is the only mapping to be done.
     fracstep = dc_iscale; 
     frac = dc_texturemid + (dc_yl-centery)*fracstep; 
+
+    if (sd_on)          // NEXTDOSVAULT (0.36): the core's span engine draws it
+    {
+	sd_column(dest, dc_source, dc_colormap, frac, fracstep, count + 1);
+	return;
+    }
 
     // Inner loop that does the actual texture mapping,
     //  e.g. a DDA-lile scaling.
@@ -229,6 +236,7 @@ void R_DrawColumn (void)
 
 void R_DrawColumnLow (void) 
 { 
+    sd_sync();          // NEXTDOSVAULT (0.36): the engine first
     int			count; 
     pixel_t*		dest;
     pixel_t*		dest2;
@@ -304,6 +312,7 @@ int	fuzzpos = 0;
 //
 void R_DrawFuzzColumn (void) 
 { 
+    sd_sync();          // NEXTDOSVAULT (0.36): the engine first
     int			count; 
     pixel_t*		dest;
 
@@ -355,6 +364,7 @@ void R_DrawFuzzColumn (void)
  
 void R_DrawFuzzColumnLow (void) 
 { 
+    sd_sync();          // NEXTDOSVAULT (0.36): the engine first
     int			count; 
     pixel_t*		dest;
     pixel_t*		dest2;
@@ -429,6 +439,7 @@ byte*	translationtables;
 
 void R_DrawTranslatedColumn (void) 
 { 
+    sd_sync();          // NEXTDOSVAULT (0.36): the engine first
     int			count; 
     pixel_t*		dest;
     fixed_t		frac;
@@ -473,6 +484,7 @@ void R_DrawTranslatedColumn (void)
 
 void R_DrawTranslatedColumnLow (void) 
 { 
+    sd_sync();          // NEXTDOSVAULT (0.36): the engine first
     int			count; 
     pixel_t*		dest;
     pixel_t*		dest2;
@@ -626,6 +638,12 @@ void R_DrawSpan (void)
     // We do not check for zero spans here?
     count = ds_x2 - ds_x1;
 
+    if (sd_on)          // NEXTDOSVAULT (0.36): the core's span engine draws it (at full
+    {                   // precision, as Doom 1.9 did, not the packed 10 bits above)
+	sd_span(dest, ds_source, ds_colormap, ds_xfrac, ds_yfrac, ds_xstep, ds_ystep, count + 1);
+	return;
+    }
+
     // NEXTDOSVAULT: four pixels are stored as one word
     {
 	const byte *source = ds_source;
@@ -743,6 +761,7 @@ void R_DrawSpan (void)
 //
 void R_DrawSpanLow (void)
 {
+    sd_sync();          // NEXTDOSVAULT (0.36): the engine first
     unsigned int position, step;
     unsigned int xtemp, ytemp;
     pixel_t *dest;

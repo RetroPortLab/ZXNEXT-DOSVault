@@ -14,6 +14,9 @@
 static uint8_t tex[TW * TH] __attribute__((aligned(32)));
 static uint8_t pa[320 * 40] __attribute__((aligned(32)));
 static uint8_t pb[320 * 40] __attribute__((aligned(32)));
+static uint8_t flat[64 * 64] __attribute__((aligned(32)));
+static uint8_t cmapb[256 + 8] __attribute__((aligned(32)));
+#define CMAP (cmapb + 3)      // (not on a 256-byte boundary)
 
 static uint32_t seed = 1;
 static uint32_t rnd(void) { seed = seed * 1664525 + 1013904223; return seed ^ seed >> 15; }
@@ -108,6 +111,61 @@ int main(int argc, char **argv)
 		bad += b;
 	}
 	else { printf("no depth mode\n"); fflush(stdout); }
+
+	// 2c: the Doom family's modes (0.36): columns down the screen and 64x64 floors, through a colour map
+	if (NG_SP(0) & 0x400) {
+		for (int i = 0; i < 64 * 64; i++) flat[i] = rnd();
+		for (int i = 0; i < 256; i++) CMAP[i] = rnd();
+		volatile uint32_t warm = sum(pa, sizeof(pa)); (void)warm;
+		uint32_t keep = seed;
+		for (int pass = 0; pass < 2; pass++) {
+			seed = keep;
+			for (int k = 0; k < 80; k++) {
+				int col = rnd() & 1, cm = rnd() % 3 != 0;
+				if (col) {
+					int n = 1 + rnd() % 40, x = rnd() % 320, y = rnd() % (40 - n + 1);
+					uint32_t f = rnd(), st = rnd() >> 12;
+					uint8_t *d = (pass ? pb : pa) + y * 320 + x;
+					if (!pass) {
+						NG_SP_T = 0; NG_SP_TSTEP = 0; NG_SP_WIDTH = 0; NG_SP(9) = 127; NG_SP(10) = 320;
+						NG_SP_DEST = (uint32_t)d; NG_SP_TEX = (uint32_t)tex; NG_SP(8) = cm ? (uint32_t)CMAP : 0;
+						NG_SP_S = f; NG_SP_SSTEP = st; NG_SP_COUNT = n;
+					}
+					else for (int i = 0; i < n; i++) { uint8_t p = tex[(f >> 16) & 127]; d[i * 320] = cm ? CMAP[p] : p; f += st; }
+				}
+				else {
+					int n = 1 + rnd() % 200, at = rnd() % (sizeof(pa) - n);
+					uint32_t x = rnd(), y = rnd(), xs = (int32_t)rnd() >> 10, ys = (int32_t)rnd() >> 10;
+					uint8_t *d = (pass ? pb : pa) + at;
+					if (!pass) {
+						NG_SP_WIDTH = 64; NG_SP(9) = 63 | 63 << 16; NG_SP(10) = 0;
+						NG_SP_DEST = (uint32_t)d; NG_SP_TEX = (uint32_t)flat; NG_SP(8) = cm ? (uint32_t)CMAP : 0;
+						NG_SP_S = x; NG_SP_T = y; NG_SP_SSTEP = xs; NG_SP_TSTEP = ys; NG_SP_COUNT = n;
+					}
+					else for (int i = 0; i < n; i++) { uint8_t p = flat[((y >> 16) & 63) * 64 + ((x >> 16) & 63)]; d[i] = cm ? CMAP[p] : p; x += xs; y += ys; }
+				}
+			}
+			if (!pass) ng_span_finish();
+		}
+		int b = 0; for (int i = 0; i < (int)sizeof(pa); i++) b += pa[i] != pb[i];
+		printf("Doom columns and floors: %d bytes differ\n", b); fflush(stdout);
+		bad += b;
+
+		// their time: 320 columns of 40, then 40 floor lines of 320, through the map
+		uint32_t t0 = NG_US;
+		NG_SP_T = 0; NG_SP_TSTEP = 0; NG_SP_WIDTH = 0; NG_SP(9) = 127; NG_SP(10) = 320; NG_SP(8) = (uint32_t)CMAP;
+		for (int x = 0; x < 320; x++) { NG_SP_DEST = (uint32_t)pa + x; NG_SP_TEX = (uint32_t)tex; NG_SP_S = x << 16; NG_SP_SSTEP = 0x9000; NG_SP_COUNT = 40; }
+		ng_span_finish();
+		uint32_t t1 = NG_US;
+		NG_SP_WIDTH = 64; NG_SP(9) = 63 | 63 << 16; NG_SP(10) = 0;
+		for (int y = 0; y < 40; y++) { NG_SP_DEST = (uint32_t)pa + y * 320; NG_SP_TEX = (uint32_t)flat; NG_SP_S = y << 16; NG_SP_T = 0; NG_SP_SSTEP = 0x5000; NG_SP_TSTEP = 0x3000; NG_SP_COUNT = 320; }
+		ng_span_finish();
+		uint32_t t2 = NG_US;
+		printf("12800 pixels: columns %u us, floors %u us\n", (unsigned)(t1 - t0), (unsigned)(t2 - t1)); fflush(stdout);
+		NG_SP(8) = 0; NG_SP(9) = 0xFFFFFFFFu; NG_SP(10) = 0;      // as before, for the rest
+		memcpy(pb, pa, sizeof(pa));
+	}
+	else { printf("no Doom modes\n"); fflush(stdout); }
 
 	// 3: time: 20 lines of 320
 	{

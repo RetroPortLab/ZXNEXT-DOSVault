@@ -34,6 +34,7 @@
 
 #include "r_local.h"
 #include "r_sky.h"
+#include "span_doom.h"      // NEXTDOSVAULT (0.36)
 
 
 
@@ -781,6 +782,7 @@ void R_Init (void)
     R_InitSkyMap ();
     R_InitTranslationTables ();
     printf (".");
+    sd_init (SCREENWIDTH);      // NEXTDOSVAULT (0.36): the span engine
 	
     framecount = 0;
 }
@@ -884,6 +886,7 @@ void R_RenderPlayerView (player_t* player)
     NetUpdate ();
     
     R_DrawMasked ();
+    sd_sync ();         // NEXTDOSVAULT (0.36): the engine's pixels are all there
 
     // Check for new console commands.
     NetUpdate ();				

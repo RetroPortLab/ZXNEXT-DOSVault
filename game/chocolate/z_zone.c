@@ -23,6 +23,7 @@
 #include "m_argv.h"
 
 #include "z_zone.h"
+#include "span_doom.h"
 
 
 //
@@ -186,6 +187,8 @@ void Z_Free (void* ptr)
 {
     memblock_t*		block;
     memblock_t*		other;
+
+    sd_sync ();         // NEXTDOSVAULT (0.36): the span engine may still read it
 
     block = (memblock_t *) ( (byte *)ptr - sizeof(memblock_t));
 

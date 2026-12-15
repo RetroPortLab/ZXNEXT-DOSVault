@@ -20,6 +20,7 @@
 #include "i_video.h"
 #include "r_local.h"
 #include "v_video.h"
+#include "span_doom.h"      // NEXTDOSVAULT (0.36)
 
 /*
 
@@ -73,6 +74,11 @@ void R_DrawColumn(void)
 
     fracstep = dc_iscale;
     frac = dc_texturemid + (dc_yl - centery) * fracstep;
+    if (sd_on)          // NEXTDOSVAULT (0.36): the core's span engine draws it
+    {
+        sd_column(dest, dc_source, dc_colormap, frac, fracstep, count + 1);
+        return;
+    }
 
     // NEXTDOSVAULT: two pixels at a time, so that a load doesn't wait for the one
     // before it; the column's 7 bits at the top, so that they wrap themselves
@@ -111,6 +117,7 @@ void R_DrawColumn(void)
 
 void R_DrawColumnLow(void)
 {
+    sd_sync();          // NEXTDOSVAULT (0.36): the engine first
     int count;
     byte *dest;
     fixed_t frac, fracstep;
@@ -141,6 +148,7 @@ void R_DrawColumnLow(void)
 
 void R_DrawTLColumn(void)
 {
+    sd_sync();          // NEXTDOSVAULT (0.36): the engine first
     int count;
     byte *dest;
     fixed_t frac, fracstep;
@@ -183,6 +191,7 @@ void R_DrawTLColumn(void)
 
 void R_DrawAltTLColumn(void)
 {
+    sd_sync();          // NEXTDOSVAULT (0.36): the engine first
     int count;
     byte *dest;
     fixed_t frac, fracstep;
@@ -229,6 +238,7 @@ byte *translationtables;
 
 void R_DrawTranslatedColumn(void)
 {
+    sd_sync();          // NEXTDOSVAULT (0.36): the engine first
     int count;
     byte *dest;
     fixed_t frac, fracstep;
@@ -264,6 +274,7 @@ void R_DrawTranslatedColumn(void)
 
 void R_DrawTranslatedTLColumn(void)
 {
+    sd_sync();          // NEXTDOSVAULT (0.36): the engine first
     int count;
     byte *dest;
     fixed_t frac, fracstep;
@@ -303,6 +314,7 @@ void R_DrawTranslatedTLColumn(void)
 /*
 void R_DrawTranslatedAltTLColumn (void)
 {
+    sd_sync();          // NEXTDOSVAULT (0.36): the engine first
 	int			count;
 	byte		*dest;
 	fixed_t		frac, fracstep;	
@@ -395,6 +407,11 @@ void R_DrawSpan(void)
 
     dest = ylookup[ds_y] + columnofs[ds_x1];
     count = ds_x2 - ds_x1;
+    if (sd_on)          // NEXTDOSVAULT (0.36): the core's span engine draws it
+    {
+        sd_span(dest, ds_source, ds_colormap, ds_xfrac, ds_yfrac, ds_xstep, ds_ystep, count + 1);
+        return;
+    }
     // NEXTDOSVAULT: the 6 bits of each place at the top, so that they wrap
     // themselves; four pixels are stored as one word
     {
@@ -439,6 +456,7 @@ void R_DrawSpan(void)
 
 void R_DrawSpanLow(void)
 {
+    sd_sync();          // NEXTDOSVAULT (0.36): the engine first
     fixed_t xfrac, yfrac;
     byte *dest;
     int count, spot;

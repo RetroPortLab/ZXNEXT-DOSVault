@@ -35,6 +35,7 @@
 
 // State.
 #include "doomstat.h"
+#include "span_doom.h"      // NEXTDOSVAULT (0.36)
 
 
 // ?
@@ -133,6 +134,11 @@ void R_DrawColumn (void)
     //  which is the only mapping to be done.
     fracstep = dc_iscale; 
     frac = dc_texturemid + (dc_yl-centery)*fracstep; 
+    if (sd_on)          // NEXTDOSVAULT (0.36): the core's span engine draws it
+    {
+        sd_column(dest, dc_source, dc_colormap, frac, fracstep, count + 1);
+        return;
+    }
 
     // Inner loop that does the actual texture mapping,
     //  e.g. a DDA-lile scaling.
@@ -247,6 +253,7 @@ void R_DrawColumn (void)
 //
 void R_DrawMVisTLColumn(void)
 {
+    sd_sync();          // NEXTDOSVAULT (0.36): the engine first
     int                 count; 
     byte*               dest; 
     fixed_t             frac;
@@ -300,6 +307,7 @@ void R_DrawMVisTLColumn(void)
 //
 void R_DrawTLColumn(void)
 {
+    sd_sync();          // NEXTDOSVAULT (0.36): the engine first
     int                 count; 
     byte*               dest; 
     fixed_t             frac;
@@ -360,6 +368,7 @@ byte*	translationtables;
 
 void R_DrawTranslatedColumn (void) 
 { 
+    sd_sync();          // NEXTDOSVAULT (0.36): the engine first
     int                 count; 
     byte*               dest; 
     fixed_t             frac;
@@ -410,6 +419,7 @@ void R_DrawTranslatedColumn (void)
 //
 void R_DrawTRTLColumn(void)
 {
+    sd_sync();          // NEXTDOSVAULT (0.36): the engine first
     int                 count; 
     byte*               dest; 
     fixed_t             frac;
@@ -640,6 +650,11 @@ void R_DrawSpan (void)
 
     // We do not check for zero spans here?
     count = ds_x2 - ds_x1;
+    if (sd_on)          // NEXTDOSVAULT (0.36): the core's span engine draws it
+    {
+        sd_span(dest, ds_source, ds_colormap, ds_xfrac, ds_yfrac, ds_xstep, ds_ystep, count + 1);
+        return;
+    }
 
     // NEXTDOSVAULT: four pixels are stored as one word
     {
@@ -758,6 +773,7 @@ void R_DrawSpan (void)
 //
 void R_DrawSpanLow (void)
 {
+    sd_sync();          // NEXTDOSVAULT (0.36): the engine first
     unsigned int position, step;
     unsigned int xtemp, ytemp;
     byte *dest;
