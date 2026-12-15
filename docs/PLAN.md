@@ -6,6 +6,12 @@ card, with the core's settings and log beside them: `VAULT` in fw/games.h.)
 Written 12 Dec 2026 before any source; "As built" was added the same day with the
 skeleton. Where the two differ, "As built" is right.
 
+## Quake: link-time optimisation (v0.33)
+
+- game/quake/flags.txt -flto (build.py already passes -flto/-O to the link): full timedemo sim 53.3 -> 52.0 s
+  (18.2 -> 18.6 fps). Pictures checked, e3m5 loads. -O3 for the whole game on top crashed at level load
+  (misaligned load), not followed up.
+
 ## Quake: global reloads in the pixel loops (v0.32)
 
 - Byte and short stores alias every global, so gcc reloaded globals in each pixel or line: vid.colormap in
