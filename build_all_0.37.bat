@@ -86,8 +86,9 @@ for %%L in (D E F G H I J K L M N O P Q R S T U V W X Y Z) do (
 	echo SD card on %%L:
 	if exist "build\nextdosvault.bit" (
 		rem (both folders spelt NEXTDOSVault, also on a card from before 0.37)
-		if exist "%%L:\machines\nextdosvault\" ren "%%L:\machines\nextdosvault" "NEXTDOSVault" 2>nul
-		if exist "%%L:\nextdosvault\" ren "%%L:\nextdosvault" "NEXTDOSVault" 2>nul
+		rem  (FAT ignores a rename that only changes case, so go through a temporary name)
+		if exist "%%L:\machines\nextdosvault\" ren "%%L:\machines\nextdosvault" "NDV_TMP" 2>nul && ren "%%L:\machines\NDV_TMP" "NEXTDOSVault" 2>nul
+		if exist "%%L:\nextdosvault\" ren "%%L:\nextdosvault" "NDV_TMP" 2>nul && ren "%%L:\NDV_TMP" "NEXTDOSVault" 2>nul
 		if not exist "%%L:\machines\NEXTDOSVault\" mkdir "%%L:\machines\NEXTDOSVault"
 		copy /y "build\nextdosvault.bit" "%%L:\machines\NEXTDOSVault\core3.bit" >nul && echo   machines\NEXTDOSVault\core3.bit
 		copy /y "..\sdcard\machines\nextdosvault\core.cfg" "%%L:\machines\NEXTDOSVault\" >nul
