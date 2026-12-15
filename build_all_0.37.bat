@@ -8,7 +8,7 @@ rem \NEXTDOSVault: the game programs in \NEXTDOSVault\programs, the Pi program
 rem (pilink.bin), and a folder for each game's files (the folders of sdcard\nextdosvault).
 rem From a card set up before 0.37 it moves the old games folder, pilink.bin and any
 rem SoundFont (.sf2) out of the machines folder, and puts both folders' names right.
-rem A SoundFont in sdcard\nextdosvault (.sf2, the instruments for General MIDI
+rem A SoundFont in sdcard\nextdosvault or sdcard\machines\nextdosvault (.sf2, the instruments for General MIDI
 rem music) goes to the SD card too, but not into the release.
 rem This file is named for the version (build_all_0.37.bat now) and is renamed
 rem with every one.
@@ -102,7 +102,7 @@ for %%L in (D E F G H I J K L M N O P Q R S T U V W X Y Z) do (
 		for %%S in ("%%L:\machines\NEXTDOSVault\*.sf2") do (
 			if not exist "%%L:\NEXTDOSVault\%%~nxS" ( move /y "%%S" "%%L:\NEXTDOSVault\" >nul && echo   %%~nxS moved to NEXTDOSVault ) else del "%%S"
 		)
-		for %%S in ("..\sdcard\nextdosvault\*.sf2") do if not exist "%%L:\NEXTDOSVault\%%~nxS" copy /y "%%S" "%%L:\NEXTDOSVault\" >nul && echo   NEXTDOSVault\%%~nxS
+		for %%S in ("..\sdcard\nextdosvault\*.sf2" "..\sdcard\machines\nextdosvault\*.sf2") do if not exist "%%L:\NEXTDOSVault\%%~nxS" copy /y "%%S" "%%L:\NEXTDOSVault\" >nul && echo   NEXTDOSVault\%%~nxS
 		for /d %%G in ("..\sdcard\nextdosvault\*") do if not exist "%%L:\NEXTDOSVault\%%~nxG\" mkdir "%%L:\NEXTDOSVault\%%~nxG"
 		rem (Tyke's own Quake files, for testing on his card only: never in the release)
 		for %%P in (PAK0 PAK1) do if exist "D:\MSV2 bakcup sd\quake\%%P.PAK" if not exist "%%L:\NEXTDOSVault\quake\id1\%%P.PAK" (
