@@ -673,3 +673,4 @@ the path. About 900 LUTs and 1 block RAM (48/50).
 
 ## 0.38: test items behind debug=1
 - `debug=1` in \NEXTDOSVault\nextdosvault.cfg shows the Pi link test (main page), the *test.bin / *bench.bin programs in the games list, and Show frame rate (Picture). Off by default; show_fps is ignored when off. Firmware only, no RTL change.
+- 0.38: hwtest.bin and pitest.bin are no longer put in the release zip (build_all deletes them from the release folder); they still go on a card from the build.

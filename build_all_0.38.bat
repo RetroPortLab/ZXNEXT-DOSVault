@@ -61,6 +61,8 @@ if exist "build\nextdosvault.bit" (
 	copy /y "..\sdcard\machines\nextdosvault\core.cfg" "..\release\!REL!\machines\NEXTDOSVault\" >nul
 	if exist "..\sdcard\machines\nextdosvault\core.nxi" copy /y "..\sdcard\machines\nextdosvault\core.nxi" "..\release\!REL!\machines\NEXTDOSVault\" >nul
 	copy /y "..\game\bin\*.bin" "..\release\!REL!\NEXTDOSVault\programs\" >nul
+	rem  (the test programs stay out of the release zip; they go on a card from the build, and show with debug=1)
+	for %%T in (hwtest pitest) do if exist "..\release\!REL!\NEXTDOSVault\programs\%%T.bin" del "..\release\!REL!\NEXTDOSVault\programs\%%T.bin"
 	copy /y "..\sdcard\nextdosvault\pilink.bin" "..\release\!REL!\NEXTDOSVault\" >nul
 	for /d %%G in ("..\sdcard\nextdosvault\*") do (
 		if not exist "..\release\!REL!\NEXTDOSVault\%%~nxG\" mkdir "..\release\!REL!\NEXTDOSVault\%%~nxG"
