@@ -12,15 +12,6 @@ If you use two SD cards, the `machines` folder goes on the card your Next starts
 
 SD cards can be FAT32 or exFAT. No game files come with this core. Freedoom is a free set of levels from [freedoom.github.io](https://freedoom.github.io).
 
-## Moving from NEXTDoom
-
-1. Copy the new `machines` and `NEXTDOSVault` folders to the SD card.
-2. Move the files from your old `doom`, `heretic`, `hexen`, `strife`, `wolf3d` and `duke3d` folders into the folders of the same names inside `NEXTDOSVault`. Take the `saves` folders too, and your saved games come with them.
-3. If you use a SoundFont, move it from `machines\nextdoom` to `NEXTDOSVault`.
-4. Delete `machines\nextdoom`, or both will be in the cores menu.
-
-The settings in the core's own menu start afresh, so set your pad buttons and music again if you had changed them.
-
 ## General MIDI music
 
 The instruments come from a General MIDI SoundFont, a `.sf2` file such as TimGM6mb.
