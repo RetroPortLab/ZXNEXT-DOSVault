@@ -80,8 +80,6 @@ A photo of the screen is the best way to report what you see.
 - **Picture:** HDMI at 720p or 480p, 4:3 or square pixels, scanlines, brightness from -4 to +4, vsync (stops the picture tearing, and can slow busy scenes a little), the VGA connector (as the Next is set up, 31 kHz, or 15 kHz RGB), and the frame rate.
 - **Sound:** the music as AdLib or General MIDI, and its instruments, music and effects volume, then the sound's colour. **AdLib** is wide stereo, or as it was on one chip. **Reverb** and **Chorus** are off, light, medium or strong: set both to off for the dry sound of the old cards. **Bass** and **Treble** go from -8 to +8 dB. Below them are a low-pass filter for a softer sound, stereo or mono, and HDMI sound on or off.
 - **Internet game:** play Doom, Heretic, Hexen or Strife with others: see "Playing over the internet" above.
-- **Pi link test:** measures the link to the Next's Raspberry Pi Zero. Each line is one kind of transfer: its speed in MB a second, how many words came across wrong (this should be 0), and the longest wait for a single word.
-- **Pi memory test** (in the games list): stores 16 MB in the Pi's memory and reads it back through the Next's memory. It shows the speed of writing and reading, the pages fetched from and sent to the Pi, and whether every word came back right. Open the menu to leave it.
 - **At start:** the last game, or this menu.
 
 Brightness, the volumes, AdLib or General MIDI, add-ons, the mouse and everything in Game options and Buttons are kept separately for each game. The rest is shared by all of them.
