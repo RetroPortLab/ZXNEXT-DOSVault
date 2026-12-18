@@ -414,6 +414,7 @@ int main(int argc, char **argv) {
 		if (Game::update()) {
 			const uint32_t us1 = NG_US;
 			Game::render();
+			GAPI::spSync();                  // (the drawing unit's last runs)
 			const uint32_t us2 = NG_US;
 			const uint32_t tris = Core::stats.tris;
 			if (_paletteChanged) {

@@ -189,6 +189,39 @@ namespace GAPI {
 #ifdef COLOR_8
     uint8 swRgbColor[768], swRgbWater[768], swRgbGray[768];
     uint16 swZ[320 * 200] __attribute__((aligned(32)));
+
+    // the core's drawing unit (span engine, core 0.47): draws each 16-pixel run
+    // with the depth test while the CPU works out the next.  What it reads (the
+    // tile, the lightmap row) must be in the SRAM; the CPU waits for it (spSync)
+    // before it draws or clears pixels itself.
+    #define SPZ_CMAP   NG_SP(8)
+    #define SPZ_MASK   NG_SP(9)
+    #define SPZ_STRIDE NG_SP(10)
+    #define SPZ_ZDEST  NG_SP(11)
+    #define SPZ_Z      NG_SP(12)
+    #define SPZ_ZSTEP  NG_SP(13)
+    enum { SPZ_TEST = 1 << 17, SPZ_SEE = 1 << 18, SPZ_HAS = 0x800 };
+    bool spOn, spReady, spDirty;
+    uint32 spCmap;
+
+    void spStart() {
+        spReady = true;
+        spOn = ng_span_there() && (NG_SP(0) & SPZ_HAS) && !ng_arg("nospan", 0);
+        if (spOn) {
+            NG_SP_WIDTH = 256;
+            SPZ_MASK = 0xFF | (0xFF << 16);
+            SPZ_STRIDE = 0;
+            SPZ_CMAP = spCmap = 0;
+        }
+    }
+    inline void spSync() {
+        if (spDirty) {
+            ng_span_finish();
+            spDirty = false;
+        }
+    }
+    inline bool spCan(const void *p, uint32 n) { return (uint32)p + n <= 0x400000u; }
+
     bool   swDepthTest = true, swDepthWrite = true;
 #endif
     DepthSW *swDepth;
@@ -306,6 +339,9 @@ namespace GAPI {
     void waitVBlank() {}
 
     void clear(bool color, bool depth) {
+    #ifdef COLOR_8
+        spSync();
+    #endif
     #ifdef TR_DEBUG
         if (color && ++dbgFrames % 25 == 0) { LOG("polys %d far %d near %d back %d off %d drawn %d\n", dbgIn, dbgFar, dbgNear, dbgBack, dbgOff, dbgDrawn); }
         if (color) dbgIn = dbgFar = dbgNear = dbgBack = dbgOff = dbgDrawn = 0;
@@ -783,6 +819,14 @@ namespace GAPI {
         const int32 dl = (int32)(dldx * 65536.0f);
         const uint8 *lmap = swLightmap;
         readyRecip();
+        if (!spReady) spStart();
+        const bool eng = spOn && swDepthTest && swDepthWrite && spCan(tex, 65536) && spCan(lmap, 32 * 256);
+        if (eng) {
+            NG_SP_TEX = (uint32)tex;
+            SPZ_ZSTEP = (uint32)dz;
+        } else {
+            spSync();
+        }
         for (int32 y = y0; y < y1; y++) {
             const float yc = y + 0.5f;
             const float xl0 = a->x + (yc - a->y) * dxac;
@@ -801,6 +845,10 @@ namespace GAPI {
             int32 l = (int32)((a->l + px * dldx + py * dldy) * 65536.0f);
             ColorSW *dst = swColor + y * W;
             uint16  *zp  = swZ + y * W;
+            if (eng) {
+                NG_SP_DEST = (uint32)(dst + x0);
+                SPZ_ZDEST = (uint32)(zp + x0);
+            }
             float w0 = 1.0f / iw;
             int32 u = clampN((int32)(uw * w0 * 65536.0f), 0, 255 << 16);
             int32 v = clampN((int32)(vw * w0 * 65536.0f), 0, 255 << 16);
@@ -818,6 +866,23 @@ namespace GAPI {
                 // the light: one row of the lightmap for these 16 (from their middle)
                 const uint8 *lrow = lmap + (clampN((l + dl * (n >> 1)) >> 16, 0, 31) << 8);
                 l += dl * n;
+                if (eng) {
+                    if ((uint32)lrow != spCmap) {
+                        SPZ_CMAP = spCmap = (uint32)lrow;
+                    }
+                    NG_SP_S = u;
+                    NG_SP_T = v;
+                    NG_SP_SSTEP = du;
+                    NG_SP_TSTEP = dv;
+                    SPZ_Z = z;
+                    NG_SP_COUNT = n | SPZ_TEST | SPZ_SEE;
+                    spDirty = true;
+                    z += dz * n;
+                    x += n;
+                    u = u1;
+                    v = v1;
+                    continue;
+                }
                 ColorSW *d = dst + x;
                 uint16  *zq = zp + x;
                 ColorSW *de = d + n;
@@ -962,6 +1027,7 @@ namespace GAPI {
     }
 
     void drawPictureN(const Texture *t, const Index *indices, const Vertex *vertices, int iCount, const mat4 &m) {
+        spSync();
         float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f, u0 = 0, v0 = 0, u1 = 0, v1 = 0;
         for (int i = 0; i < iCount; i++) {
             const Vertex &vx = vertices[indices[i]];
@@ -1122,6 +1188,9 @@ namespace GAPI {
             swGradient[i]     = i;
         }
 
+    #ifdef COLOR_8
+        spSync();
+    #endif
         for (uint32 i = 0; i < 256 * 32; i++) {
             swLightmapNone[i]  = i % 256;
             swLightmapShade[i] = lightmap[i];
