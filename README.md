@@ -1,11 +1,11 @@
-# ZXNEXT-DOSVAULT v0.40
+# ZXNEXT-DOSVAULT v0.41
 
-A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny, Duke Nukem 3D, Theme Park and Quake.
+A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny, Duke Nukem 3D, Theme Park, Quake and Fade to Black.
 
 ## Installing
 
 1. Copy the `machines` and `NEXTDOSVault` folders from this zip to the root of your Next's SD card.
-2. Each game has its own folder inside `NEXTDOSVault`. Put your Doom WAD files in the `doom` folder, with their usual names: `doom1.wad` (shareware), `doom.wad`, `doom2.wad`, `tnt.wad`, `plutonia.wad`, `freedoom1.wad`, `freedoom2.wad`. Heretic's (`heretic.wad`, or `heretic1.wad` for the shareware) goes in the `heretic` folder, and Hexen's (`hexen.wad`) in the `hexen` folder. Strife's two files (`strife1.wad`, and `voices.wad` for the speech) go in the `strife` folder. Wolfenstein 3D's files go in the `wolf3d` folder: all the ones ending in `.wl6` (or `.wl1` for the shareware), and Spear of Destiny's ending in `.sod`, `.sd1`, `.sd2` or `.sd3`. Duke Nukem 3D's file, `duke3d.grp`, goes in the `duke3d` folder. Theme Park's files go in the `themepark` folder: copy everything that is inside the game's `GAME` folder, so that `main.exe` and the `DATA` folder are in `themepark`. Quake's files go in the `quake` folder, inside a folder named `id1`: `id1/pak0.pak` (the shareware's or the full game's) and `id1/pak1.pak` (the full game's). Add-ons go with their game, or in folders inside its folder.
+2. Each game has its own folder inside `NEXTDOSVault`. Put your Doom WAD files in the `doom` folder, with their usual names: `doom1.wad` (shareware), `doom.wad`, `doom2.wad`, `tnt.wad`, `plutonia.wad`, `freedoom1.wad`, `freedoom2.wad`. Heretic's (`heretic.wad`, or `heretic1.wad` for the shareware) goes in the `heretic` folder, and Hexen's (`hexen.wad`) in the `hexen` folder. Strife's two files (`strife1.wad`, and `voices.wad` for the speech) go in the `strife` folder. Wolfenstein 3D's files go in the `wolf3d` folder: all the ones ending in `.wl6` (or `.wl1` for the shareware), and Spear of Destiny's ending in `.sod`, `.sd1`, `.sd2` or `.sd3`. Duke Nukem 3D's file, `duke3d.grp`, goes in the `duke3d` folder. Theme Park's files go in the `themepark` folder: copy everything that is inside the game's `GAME` folder, so that `main.exe` and the `DATA` folder are in `themepark`. Quake's files go in the `quake` folder, inside a folder named `id1`: `id1/pak0.pak` (the shareware's or the full game's) and `id1/pak1.pak` (the full game's). Fade to Black's files go in the `fadeblack` folder: copy the `DATA` folder from the CD (or from the game's folder on a PC where it is installed), and the `TEXT` and `VOICE` folders if they are beside it, so that `fadeblack\DATA\PLAYER.INI` is there. The PC demo's files work too. Add-ons go with their game, or in folders inside its folder.
 3. Choose **NEXTDOSVAULT** from the Next's cores menu.
 
 If you use two SD cards, the `machines` folder goes on the card your Next starts from, and the `NEXTDOSVault` folder can be on either card. Saved games and settings are kept in it.
@@ -110,6 +110,8 @@ Brightness, the volumes, AdLib or General MIDI, add-ons, the mouse and everythin
 
 **Quake:** the cursor keys move, Ctrl fires, Space jumps, Shift runs, Alt strafes, , and . step sideways, A and Z look up and down, D and C swim up and down, 1 to 8 choose a weapon, / and [ go to the next and the one before. The mouse looks around, fires with the left button and walks forward with the right one. - and = make the view smaller and bigger: smaller is quicker. Esc opens the game's own menu; F6 saves and F9 loads quickly; ` (EXTEND + C on the Next's keyboard) opens the console. On the pad, B fires, C jumps, A runs, Y strafes, Z goes to the next weapon and X to the one before.
 
+**Fade to Black:** the cursor keys move Conrad, SYMBOL SHIFT shoots, GRAPH draws and puts away the gun, CAPS SHIFT walks (and steps sideways with the gun out), Space opens doors, presses switches and talks, Enter reloads, J jumps, I shows what you carry, CAPS LOCK changes the group of things and U uses the chosen one; 1 to 5 use the things in the first places. EDIT or BREAK opens the game's own menu, where you save and load. EXTEND + 1 turns the fog off and on, and EXTEND + 2 the shading. On the pad, B shoots, C opens and talks, Z draws the gun, Y jumps, X walks, A reloads, Mode shows what you carry and Start opens the game's menu. The music plays on the AdLib, or on the General MIDI SoundFont if you have chosen one.
+
 **The Next's keyboard:** CAPS SHIFT is Shift, SYMBOL SHIFT is Ctrl, GRAPH is Alt, CAPS LOCK is Tab, EDIT and BREAK are Esc. EXTEND with a number is F1 to F10. EXTEND with V, B, N and M gives / \ [ and ], and EXTEND with C gives ` (which opens Quake's console).
 
 **The Next's buttons:** Drive opens the menu, NMI is Esc, Reset starts the game again (hold it for two seconds to go back to the Next).
@@ -128,6 +130,8 @@ Brightness, the volumes, AdLib or General MIDI, add-ons, the mouse and everythin
 - Theme Park by Bullfrog Productions
 - OpenTP by arthurbleme34: the new program for Theme Park's files that this core runs
 - Quake by id Software, who released its source code (WinQuake, GPL v2): the version of Quake this core runs
+- Fade to Black by Delphine Software
+- f2bgl by Gregory Montoir: the new program for Fade to Black's files that this core runs, used with his permission
 - Chocolate Doom by Simon Howard and others: the version of Doom, Heretic, Hexen and Strife this core runs
 - VexRiscv processor by Charles Papon (SpinalHDL)
 - JTOPL music chip by Jose Tejada (jotego)
@@ -138,4 +142,4 @@ Brightness, the volumes, AdLib or General MIDI, add-ons, the mouse and everythin
 - Pi link: the Pi start-up and pin layout of NEXTAmiga (Retro Port Lab)
 - Cores-screen picture: drawn for this core, with the Retro Port Lab logo
 
-Licence: GPL v3. The Doom, Heretic, Hexen, Strife and Wolfenstein 3D programs: GPL v2 or later. The Duke Nukem 3D program: GPL v2 or later for the game, and Ken Silverman's licence (BUILDLIC.TXT) for its engine, which allows it to be given away over the internet only, free of charge. The Theme Park program: GPL v3. The Quake program: GPL v2.
+Licence: GPL v3. The Doom, Heretic, Hexen, Strife and Wolfenstein 3D programs: GPL v2 or later. The Duke Nukem 3D program: GPL v2 or later for the game, and Ken Silverman's licence (BUILDLIC.TXT) for its engine, which allows it to be given away over the internet only, free of charge. The Theme Park program: GPL v3. The Quake program: GPL v2. The Fade to Black program: f2bgl, used with the permission of its author, Gregory Montoir; the parts made for the Next, GPL v2 or later.

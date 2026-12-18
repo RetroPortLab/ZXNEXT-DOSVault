@@ -1,0 +1,1178 @@
+// NEXTDOSVAULT: Fade to Black's picture, drawn by the CPU into 320 x 200 colour
+// numbers (render.h).  This stands in for f2bgl's render.cpp, which draws with
+// OpenGL; it does what that file asks of OpenGL, the same way:
+//
+// - the same matrices (glFrustum, glTranslate, glRotate, glScale), here in
+//   floats for the FPU, and polygons cut where they would pass the camera
+// - a depth buffer (16 bits a pixel, from 1/w), on and off as the game says
+// - textures drawn with the perspective right (worked out every 16 pixels),
+//   colour 0 seen through (OpenGL's alpha test)
+// - the light (GL_LIGHT0 from above, 0.4 ambient and 0.2 more) on plain
+//   coloured polygons, shaded from corner to corner (Gouraud)
+// - the fog (linear, from 16 to 256 away, to a dark grey)
+// - the see-through colours (red, green, yellow, blue, shadow, light) as
+//   tables of what each colour becomes under them
+//
+// Light and fog are tables too: for each fog step (16) and light step (8),
+// the colour of the palette nearest to what each colour becomes.  They are
+// made as they are needed, again when the palette changes.
+//
+// Based on Gregory Montoir's f2bgl render.cpp (used with his permission).
+// GPL-2.0 or later
+#include <math.h>
+#include "render.h"
+#include "next_f2b.h"
+
+uint8_t g_frame[320 * 200] __attribute__((aligned(32)));      // next_main.cpp shows it
+bool g_paletteChanged = true;
+const uint8_t *g_overlayPalette;        // a film's own colours while it shows (0: the game's)
+
+namespace {
+
+enum { W = 320, H = 200 };
+const int kOverlayWidth = 320;
+const int kOverlayHeight = 200;
+
+uint16_t zbuf[W * H] __attribute__((aligned(32)));
+bool depthTest;                         // GL_DEPTH_TEST
+bool fogOn;                             // GL_FOG as set for this projection
+bool lightOn;                           // GL_LIGHT0 enabled
+
+// ------------------------------------------------------------ matrices (as OpenGL's: by columns)
+struct Mat {
+	float m[16];
+};
+Mat proj, model;
+Mat stack[8];
+int stackN;
+
+void matIdentity(Mat &a) {
+	memset(a.m, 0, sizeof(a.m));
+	a.m[0] = a.m[5] = a.m[10] = a.m[15] = 1;
+}
+
+void matMul(Mat &a, const Mat &b) {       // a = a * b
+	Mat r;
+	for (int c = 0; c < 4; ++c) {
+		for (int row = 0; row < 4; ++row) {
+			r.m[c * 4 + row] = a.m[0 * 4 + row] * b.m[c * 4 + 0] + a.m[1 * 4 + row] * b.m[c * 4 + 1] + a.m[2 * 4 + row] * b.m[c * 4 + 2] + a.m[3 * 4 + row] * b.m[c * 4 + 3];
+		}
+	}
+	a = r;
+}
+
+void translate(Mat &a, float x, float y, float z) {
+	Mat t;
+	matIdentity(t);
+	t.m[12] = x; t.m[13] = y; t.m[14] = z;
+	matMul(a, t);
+}
+
+void scale(Mat &a, float x, float y, float z) {
+	Mat t;
+	matIdentity(t);
+	t.m[0] = x; t.m[5] = y; t.m[10] = z;
+	matMul(a, t);
+}
+
+void rotateY(Mat &a, float deg) {
+	Mat t;
+	matIdentity(t);
+	const float r = deg * 3.14159265f / 180.f;
+	const float c = cosf(r), s = sinf(r);
+	t.m[0] = c; t.m[8] = s;
+	t.m[2] = -s; t.m[10] = c;
+	matMul(a, t);
+}
+
+void frustum(Mat &a, float l, float r, float b, float t, float n, float f) {
+	Mat p;
+	memset(p.m, 0, sizeof(p.m));
+	p.m[0] = 2 * n / (r - l);
+	p.m[5] = 2 * n / (t - b);
+	p.m[8] = (r + l) / (r - l);
+	p.m[9] = (t + b) / (t - b);
+	p.m[10] = -(f + n) / (f - n);
+	p.m[11] = -1;
+	p.m[14] = -2 * f * n / (f - n);
+	matMul(a, p);
+}
+
+void ortho(Mat &a, float l, float r, float b, float t, float n, float f) {
+	Mat p;
+	matIdentity(p);
+	p.m[0] = 2 / (r - l);
+	p.m[5] = 2 / (t - b);
+	p.m[10] = -2 / (f - n);
+	p.m[12] = -(r + l) / (r - l);
+	p.m[13] = -(t + b) / (t - b);
+	p.m[14] = -(f + n) / (f - n);
+	matMul(a, p);
+}
+
+// ------------------------------------------------------------ colours
+uint8_t clut[256 * 3];                  // the colours as they are now
+uint8_t byLuma[256];                    // the colours in order of brightness
+int lumaOf[256];
+bool tablesReady;
+
+enum { FOGS = 16, LIGHTS = 8 };
+uint8_t shadeTab[FOGS * LIGHTS][256];
+bool shadeReady[FOGS * LIGHTS];
+
+int luma(int r, int g, int b) {
+	return r * 30 + g * 59 + b * 11;
+}
+
+void prepareTables() {
+	if (tablesReady) {
+		return;
+	}
+	for (int i = 0; i < 256; ++i) {
+		lumaOf[i] = luma(clut[i * 3], clut[i * 3 + 1], clut[i * 3 + 2]);
+		byLuma[i] = i;
+	}
+	// (an insertion sort: 256 is few)
+	for (int i = 1; i < 256; ++i) {
+		const uint8_t c = byLuma[i];
+		int j = i;
+		while (j > 0 && lumaOf[byLuma[j - 1]] > lumaOf[c]) {
+			byLuma[j] = byLuma[j - 1];
+			--j;
+		}
+		byLuma[j] = c;
+	}
+	memset(shadeReady, 0, sizeof(shadeReady));
+	tablesReady = true;
+}
+
+// the colour nearest to r, g, b (not 0, the see-through one, unless it is black)
+int nearest(int r, int g, int b) {
+	const int y = luma(r, g, b);
+	// where y would be in byLuma
+	int lo = 0, hi = 256;
+	while (lo < hi) {
+		const int mid = (lo + hi) >> 1;
+		if (lumaOf[byLuma[mid]] < y) {
+			lo = mid + 1;
+		} else {
+			hi = mid;
+		}
+	}
+	int best = 0, bestD = 0x7FFFFFFF;
+	// outwards from there, while the brightness alone is nearer than the best
+	for (int up = lo, down = lo - 1; up < 256 || down >= 0; ) {
+		bool any = false;
+		if (up < 256) {
+			const int c = byLuma[up++];
+			const int dy = (lumaOf[c] - y) / 100;
+			if (dy * dy * 3 < bestD) {
+				any = true;
+				const int dr = clut[c * 3] - r, dg = clut[c * 3 + 1] - g, db = clut[c * 3 + 2] - b;
+				const int d = dr * dr * 3 + dg * dg * 4 + db * db * 2;
+				if (d < bestD && (c != 0 || d == 0)) {
+					bestD = d;
+					best = c;
+				}
+			} else {
+				up = 256;
+			}
+		}
+		if (down >= 0) {
+			const int c = byLuma[down--];
+			const int dy = (y - lumaOf[c]) / 100;
+			if (dy * dy * 3 < bestD) {
+				any = true;
+				const int dr = clut[c * 3] - r, dg = clut[c * 3 + 1] - g, db = clut[c * 3 + 2] - b;
+				const int d = dr * dr * 3 + dg * dg * 4 + db * db * 2;
+				if (d < bestD && (c != 0 || d == 0)) {
+					bestD = d;
+					best = c;
+				}
+			} else {
+				down = -1;
+			}
+		}
+		if (!any && up >= 256 && down < 0) {
+			break;
+		}
+	}
+	return best;
+}
+
+const int kFogGrey = 26;                // _fogColor .1, .1, .1
+
+// fog step f (0 none .. FOGS-1 all fog), light step l (0: 0.6 .. LIGHTS-1: 1.0)
+const uint8_t *shade(int f, int l) {
+	const int n = f * LIGHTS + l;
+	if (!shadeReady[n]) {
+		prepareTables();
+		const int light = 154 + l * (256 - 154) / (LIGHTS - 1);         // 0.6 .. 1 in 1/256
+		const int fog = f * 256 / (FOGS - 1);                           // how much is fog, in 1/256
+		uint8_t *t = shadeTab[n];
+		t[0] = 0;
+		for (int c = 1; c < 256; ++c) {
+			int rgb[3];
+			for (int k = 0; k < 3; ++k) {
+				const int v = clut[c * 3 + k] * light >> 8;
+				rgb[k] = (v * (256 - fog) + kFogGrey * fog) >> 8;
+			}
+			t[c] = (f == 0 && l == LIGHTS - 1) ? c : nearest(rgb[0], rgb[1], rgb[2]);
+		}
+		shadeReady[n] = true;
+	}
+	return shadeTab[n];
+}
+
+// what a colour becomes under a see-through one: kFlatColorRed .. kFlatColorLight9,
+// and the overlay's
+struct Tint {
+	int r, g, b, a;                 // a: 0-255
+	uint8_t t[256];
+	bool ready;
+};
+Tint tints[8] = {
+	{ 255, 0, 0, 127 }, { 0, 255, 0, 127 }, { 255, 255, 0, 127 }, { 0, 0, 255, 127 },
+	{ 0, 0, 0, 63 }, { 255, 255, 255, 63 }, { 255, 255, 255, 127 }, { 255, 0, 0, 191 }
+};
+
+const uint8_t *tint(int n) {
+	Tint *t = &tints[n];
+	if (!t->ready) {
+		prepareTables();
+		for (int c = 0; c < 256; ++c) {
+			const int r = (t->r * t->a + clut[c * 3] * (255 - t->a)) / 255;
+			const int g = (t->g * t->a + clut[c * 3 + 1] * (255 - t->a)) / 255;
+			const int b = (t->b * t->a + clut[c * 3 + 2] * (255 - t->a)) / 255;
+			t->t[c] = nearest(r, g, b);
+		}
+		t->ready = true;
+	}
+	return t->t;
+}
+
+void paletteChanged() {
+	tablesReady = false;
+	for (int i = 0; i < 8; ++i) {
+		tints[i].ready = false;
+	}
+	g_paletteChanged = true;
+}
+
+// ------------------------------------------------------------ the viewport
+int vx, vy, vw = W, vh = H;             // in the picture, from its top left
+
+// ------------------------------------------------------------ textures kept by key (the menu's
+// pictures of the saves, the installer's flags): their colour numbers
+struct KeptTexture {
+	int16_t key;
+	int w, h;
+	uint8_t *data;
+};
+enum { KEPT = 16 };
+KeptTexture kept[KEPT];
+
+KeptTexture *findKept(int16_t key) {
+	for (int i = 0; i < KEPT; ++i) {
+		if (kept[i].data && kept[i].key == key) {
+			return &kept[i];
+		}
+	}
+	return 0;
+}
+
+void keep(int16_t key, uint8_t *data, int w, int h) {
+	KeptTexture *k = findKept(key);
+	if (!k) {
+		for (int i = 0; i < KEPT && !k; ++i) {
+			if (!kept[i].data) {
+				k = &kept[i];
+			}
+		}
+	}
+	if (!k) {
+		free(data);
+		return;
+	}
+	free(k->data);
+	k->key = key;
+	k->w = w;
+	k->h = h;
+	k->data = data;
+}
+
+// ------------------------------------------------------------ drawing
+// a corner, after the matrices: clip space, then the screen
+struct Corner {
+	float x, y, z, w;               // clip space
+	float u, v;                     // the texture's, 0..1
+	float light;                    // 0 .. LIGHTS-1
+	float fog;                      // 0 .. FOGS-1
+};
+
+// what one polygon is drawn with
+enum Kind { kSolid, kLit, kTint, kTexture };
+struct Paint {
+	Kind kind;
+	int color;                      // kSolid, kLit: the colour; kTint: the table's
+	const uint8_t *tab;             // kTint: the table
+	const uint8_t *tex;             // kTexture
+	int tw, th;
+	int dither;                     // kTexture: 0 opaque, else 1-255 how much shows
+	bool fog;
+};
+
+const uint8_t bayer4[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
+
+// the light and fog steps of a flat colour, ready for the polygon
+uint8_t litColor[FOGS * LIGHTS];
+
+struct ScreenCorner {
+	float x, y, iw;                 // screen; 1/w
+	float uw, vw;                   // u/w, v/w (in texels)
+	float light, fog;
+};
+
+const float kDepthScale = 8.f * 65535.f;
+
+inline int clampi(int v, int lo, int hi) {
+	return v < lo ? lo : v > hi ? hi : v;
+}
+
+// one triangle, its corners on the screen
+void drawTriangle(const ScreenCorner *a, const ScreenCorner *b, const ScreenCorner *c, const Paint &p) {
+	// sorted by y
+	if (b->y < a->y) { const ScreenCorner *t = a; a = b; b = t; }
+	if (c->y < a->y) { const ScreenCorner *t = a; a = c; c = t; }
+	if (c->y < b->y) { const ScreenCorner *t = b; b = c; c = t; }
+	const float det = (b->x - a->x) * (c->y - a->y) - (c->x - a->x) * (b->y - a->y);
+	if (det == 0.f || c->y - a->y < 1e-4f) {
+		return;
+	}
+	const float idet = 1.f / det;
+#define GRAD(f, dx, dy) \
+	const float dx = ((b->f - a->f) * (c->y - a->y) - (c->f - a->f) * (b->y - a->y)) * idet; \
+	const float dy = ((c->f - a->f) * (b->x - a->x) - (b->f - a->f) * (c->x - a->x)) * idet;
+	GRAD(iw, diwdx, diwdy)
+	GRAD(uw, duwdx, duwdy)
+	GRAD(vw, dvwdx, dvwdy)
+	GRAD(light, dldx, dldy)
+	GRAD(fog, dfdx, dfdy)
+#undef GRAD
+	int y0 = (int)ceilf(a->y - .5f), y1 = (int)ceilf(c->y - .5f);
+	y0 = clampi(y0, vy, vy + vh);
+	y1 = clampi(y1, vy, vy + vh);
+	const float dxac = (c->x - a->x) / (c->y - a->y);
+	const float dxab = (b->y - a->y) > 1e-4f ? (b->x - a->x) / (b->y - a->y) : 0.f;
+	const float dxbc = (c->y - b->y) > 1e-4f ? (c->x - b->x) / (c->y - b->y) : 0.f;
+	const bool longLeft = det > 0;    // the long edge (a to c) is on the left (b on the right)
+	const uint8_t *row0 = 0;
+	if (p.kind == kTexture) {
+		row0 = 0;
+	}
+	for (int y = y0; y < y1; ++y) {
+		const float yc = y + .5f;
+		const float xl0 = a->x + (yc - a->y) * dxac;
+		const float xs = yc < b->y ? a->x + (yc - a->y) * dxab : b->x + (yc - b->y) * dxbc;
+		const float xl = longLeft ? xl0 : xs;
+		const float xr = longLeft ? xs : xl0;
+		int x0 = (int)ceilf(xl - .5f), x1 = (int)ceilf(xr - .5f);
+		x0 = clampi(x0, vx, vx + vw);
+		x1 = clampi(x1, vx, vx + vw);
+		if (x0 >= x1) {
+			continue;
+		}
+		// the values at the first pixel's centre
+		const float px = x0 + .5f - a->x, py = yc - a->y;
+		float iw = a->iw + px * diwdx + py * diwdy;
+		uint8_t *dst = g_frame + y * W;
+		uint16_t *zp = zbuf + y * W;
+		int z = (int)(iw * kDepthScale * 65536.f) ;
+		const int dz = (int)(diwdx * kDepthScale * 65536.f);
+		(void)z;
+		// depth: 16.16, kept below 65535
+		int64_t zz = (int64_t)(iw * kDepthScale * 65536.f);
+		const int64_t dzz = (int64_t)(diwdx * kDepthScale * 65536.f);
+		(void)dz;
+		switch (p.kind) {
+		case kSolid:
+		case kTint: {
+				const int color = p.color;
+				for (int x = x0; x < x1; ++x, zz += dzz) {
+					int zv = (int)(zz >> 16);
+					zv = zv > 65535 ? 65535 : zv < 0 ? 0 : zv;
+					if (depthTest) {
+						if (zv <= zp[x]) {
+							continue;
+						}
+						zp[x] = zv;
+					}
+					dst[x] = p.kind == kSolid ? color : p.tab[dst[x]];
+				}
+			}
+			break;
+		case kLit: {
+				int l = (int)((a->light + px * dldx + py * dldy) * 4096.f);
+				int f = (int)((a->fog + px * dfdx + py * dfdy) * 4096.f);
+				const int dl = (int)(dldx * 4096.f), df = (int)(dfdx * 4096.f);
+				for (int x = x0; x < x1; ++x, zz += dzz, l += dl, f += df) {
+					int zv = (int)(zz >> 16);
+					zv = zv > 65535 ? 65535 : zv < 0 ? 0 : zv;
+					if (depthTest) {
+						if (zv <= zp[x]) {
+							continue;
+						}
+						zp[x] = zv;
+					}
+					const int li = clampi(l >> 12, 0, LIGHTS - 1), fi = clampi(f >> 12, 0, FOGS - 1);
+					dst[x] = litColor[fi * LIGHTS + li];
+				}
+			}
+			break;
+		case kTexture: {
+				float uw = a->uw + px * duwdx + py * duwdy;
+				float vw = a->vw + px * dvwdx + py * dvwdy;
+				int f = (int)((a->fog + px * dfdx + py * dfdy) * 4096.f);
+				const int df = (int)(dfdx * 4096.f);
+				const int umax = (p.tw - 1) << 16, vmax = (p.th - 1) << 16;
+				const uint8_t *tex = p.tex;
+				const int tw = p.tw;
+				int x = x0;
+				float w0 = 1.f / iw;
+				int u = clampi((int)(uw * w0 * 65536.f), 0, umax);
+				int v = clampi((int)(vw * w0 * 65536.f), 0, vmax);
+				while (x < x1) {
+					const int n = x1 - x < 16 ? x1 - x : 16;
+					iw += diwdx * n;
+					uw += duwdx * n;
+					vw += dvwdx * n;
+					const float w1 = 1.f / iw;
+					const int u1 = clampi((int)(uw * w1 * 65536.f), 0, umax);
+					const int v1 = clampi((int)(vw * w1 * 65536.f), 0, vmax);
+					const int du = (u1 - u) / n, dv = (v1 - v) / n;
+					for (int k = 0; k < n; ++k, ++x, zz += dzz, f += df, u += du, v += dv) {
+						const int t = tex[(v >> 16) * tw + (u >> 16)];
+						if (!t) {
+							continue;
+						}
+						if (p.dither && (int)bayer4[(y & 3) * 4 + (x & 3)] * 16 + 8 >= p.dither) {
+							continue;
+						}
+						int zv = (int)(zz >> 16);
+						zv = zv > 65535 ? 65535 : zv < 0 ? 0 : zv;
+						if (depthTest) {
+							if (zv <= zp[x]) {
+								continue;
+							}
+							zp[x] = zv;
+						}
+						dst[x] = p.fog ? shadeTab[clampi(f >> 12, 0, FOGS - 1) * LIGHTS + LIGHTS - 1][t] : t;
+					}
+					u = u1;
+					v = v1;
+				}
+			}
+			break;
+		}
+	}
+	(void)row0;
+}
+
+// the corners through the matrices; texture u, v in 0..1; nx..: the normal (lit polygons)
+float eyeZ(const Vertex &v) {
+	const float *m = model.m;
+	return m[2] * v.x + m[6] * v.y + m[10] * v.z + m[14];
+}
+
+void transform(const Vertex &v, Corner *c) {
+	const float *m = model.m;
+	const float ex = m[0] * v.x + m[4] * v.y + m[8] * v.z + m[12];
+	const float ey = m[1] * v.x + m[5] * v.y + m[9] * v.z + m[13];
+	const float ez = m[2] * v.x + m[6] * v.y + m[10] * v.z + m[14];
+	const float ew = m[3] * v.x + m[7] * v.y + m[11] * v.z + m[15];
+	const float *p = proj.m;
+	c->x = p[0] * ex + p[4] * ey + p[8] * ez + p[12] * ew;
+	c->y = p[1] * ex + p[5] * ey + p[9] * ez + p[13] * ew;
+	c->z = p[2] * ex + p[6] * ey + p[10] * ez + p[14] * ew;
+	c->w = p[3] * ex + p[7] * ey + p[11] * ez + p[15] * ew;
+	c->u = c->v = 0;
+	c->light = LIGHTS - 1;
+	if (fogOn) {
+		// linear, from 16 to 256 (eye distance)
+		const float d = fabsf(ez);
+		const float f = (256.f - d) / (256.f - 16.f);
+		c->fog = (f >= 1.f ? 0.f : f <= 0.f ? 1.f : 1.f - f) * (FOGS - 1);
+	} else {
+		c->fog = 0;
+	}
+}
+
+// GL's light: from above, in the eye's space; the normal through the
+// inverse of the model view's 3 x 3, made one long
+float lightOf(const Vertex &v) {
+	const float *m = model.m;
+	// cofactors: the inverse's transpose, times the determinant (which is > 0 here)
+	const float a = m[0], b = m[4], c = m[8];
+	const float d = m[1], e = m[5], f = m[9];
+	const float g = m[2], h = m[6], i = m[10];
+	const float nx = v.nx, ny = v.ny, nz = v.nz;
+	// row 1 (y) of the cofactor matrix
+	const float cy = -(b * i - c * h) * nx + (a * i - c * g) * ny - (a * h - b * g) * nz;
+	const float cx = (e * i - f * h) * nx - (d * i - f * g) * ny + (d * h - e * g) * nz;
+	const float cz = (b * f - c * e) * nx - (a * f - c * d) * ny + (a * e - b * d) * nz;
+	const float len = sqrtf(cx * cx + cy * cy + cz * cz);
+	float k = .6f;
+	if (len > 0.f && cy > 0.f) {
+		k += cy / len;
+	}
+	if (k > 1.f) {
+		k = 1.f;
+	}
+	return (k - .6f) / .4f * (LIGHTS - 1);
+}
+
+// a polygon in clip space: cut at the near plane (w = 1), onto the screen,
+// then as a fan of triangles
+void drawPolygon(Corner *in, int n, const Paint &p) {
+	Corner buf[2][24];
+	Corner *src = in;
+	int count = n;
+	bool cut = false;
+	for (int i = 0; i < n; ++i) {
+		if (in[i].w < 1.f) {
+			cut = true;
+			break;
+		}
+	}
+	if (cut) {
+		int m = 0;
+		Corner *out = buf[0];
+		for (int i = 0; i < n && m < 22; ++i) {
+			const Corner &s = in[i], &e = in[(i + 1) % n];
+			const bool sIn = s.w >= 1.f, eIn = e.w >= 1.f;
+			if (sIn) {
+				out[m++] = s;
+			}
+			if (sIn != eIn) {
+				const float t = (1.f - s.w) / (e.w - s.w);
+				Corner &o = out[m++];
+				o.x = s.x + (e.x - s.x) * t;
+				o.y = s.y + (e.y - s.y) * t;
+				o.z = s.z + (e.z - s.z) * t;
+				o.w = 1.f;
+				o.u = s.u + (e.u - s.u) * t;
+				o.v = s.v + (e.v - s.v) * t;
+				o.light = s.light + (e.light - s.light) * t;
+				o.fog = s.fog + (e.fog - s.fog) * t;
+			}
+		}
+		if (m < 3) {
+			return;
+		}
+		src = out;
+		count = m;
+	}
+	ScreenCorner sc[24];
+	for (int i = 0; i < count; ++i) {
+		const Corner &c = src[i];
+		const float iw = 1.f / c.w;
+		// clip space -1..1 to the viewport; y up there, down here
+		sc[i].x = vx + (c.x * iw + 1.f) * .5f * vw;
+		sc[i].y = vy + (1.f - c.y * iw) * .5f * vh;
+		sc[i].iw = iw;
+		sc[i].uw = c.u * p.tw * iw;
+		sc[i].vw = c.v * p.th * iw;
+		sc[i].light = c.light;
+		sc[i].fog = c.fog;
+		// (far away, off the screen: no further)
+		if (sc[i].x < -10000.f) sc[i].x = -10000.f; else if (sc[i].x > 10000.f) sc[i].x = 10000.f;
+		if (sc[i].y < -10000.f) sc[i].y = -10000.f; else if (sc[i].y > 10000.f) sc[i].y = 10000.f;
+	}
+	for (int i = 1; i + 1 < count; ++i) {
+		drawTriangle(&sc[0], &sc[i], &sc[i + 1], p);
+	}
+}
+
+// the fog steps this polygon's textures need, made before drawing
+void readyFog(const Corner *c, int n) {
+	float lo = FOGS, hi = 0;
+	for (int i = 0; i < n; ++i) {
+		if (c[i].fog < lo) lo = c[i].fog;
+		if (c[i].fog > hi) hi = c[i].fog;
+	}
+	for (int f = clampi((int)lo, 0, FOGS - 1); f <= clampi((int)hi, 0, FOGS - 1); ++f) {
+		shade(f, LIGHTS - 1);
+	}
+}
+
+void readyLit(const Corner *c, int n, int color) {
+	float flo = FOGS, fhi = 0, llo = LIGHTS, lhi = 0;
+	for (int i = 0; i < n; ++i) {
+		flo = MIN(flo, c[i].fog); fhi = MAX(fhi, c[i].fog);
+		llo = MIN(llo, c[i].light); lhi = MAX(lhi, c[i].light);
+	}
+	for (int f = clampi((int)flo, 0, FOGS - 1); f <= clampi((int)fhi, 0, FOGS - 1); ++f) {
+		for (int l = clampi((int)llo, 0, LIGHTS - 1); l <= clampi((int)lhi, 0, LIGHTS - 1); ++l) {
+			litColor[f * LIGHTS + l] = shade(f, l)[color];
+		}
+	}
+}
+
+int flatTint(int color) {
+	switch (color) {
+	case kFlatColorRed: return 0;
+	case kFlatColorGreen: return 1;
+	case kFlatColorYellow: return 2;
+	case kFlatColorBlue: return 3;
+	case kFlatColorShadow: return 4;
+	case kFlatColorLight: return 5;
+	case kFlatColorLight9: return 6;
+	}
+	return -1;
+}
+
+void drawTextured(const Vertex *v, int n, const float *uv, const uint8_t *tex, int tw, int th, int dither) {
+	if (!tex || tw <= 0 || th <= 0) {
+		return;
+	}
+	Corner c[16];
+	n = MIN(n, 16);
+	for (int i = 0; i < n; ++i) {
+		transform(v[i], &c[i]);
+		c[i].u = uv[i * 2];
+		c[i].v = uv[i * 2 + 1];
+	}
+	Paint p;
+	memset(&p, 0, sizeof(p));
+	p.kind = kTexture;
+	p.tex = tex;
+	p.tw = tw;
+	p.th = th;
+	p.dither = dither >= 255 ? 0 : dither;
+	p.fog = fogOn;
+	if (p.fog) {
+		readyFog(c, n);
+	}
+	drawPolygon(c, n, p);
+}
+
+}
+
+// ------------------------------------------------------------ Render
+static float cameraX, cameraY, cameraZ, cameraPitch;
+
+Render::Render(const RenderParams *params) {
+	memset(_clut, 0, sizeof(_clut));
+	_aspectRatio = 1.;
+	_fov = 0;
+	_screenshotBuf = 0;
+	memset(&_overlay, 0, sizeof(_overlay));
+	_overlay.r = _overlay.g = _overlay.b = 255;
+	_viewport.changed = true;
+	_viewport.wScale = 256;
+	_viewport.hScale = 256;
+	_paletteGreyScale = false;
+	_paletteRgbScale = 256;
+	_fog = params->fog;
+	_lighting = params->gouraud;
+	_drawObjectIgnoreDepth = false;
+	_framesCount = 0;
+	_framesPerSec = 0;
+	_w = W;
+	_h = H;
+	depthTest = false;
+	matIdentity(proj);
+	matIdentity(model);
+}
+
+Render::~Render() {
+	free(_screenshotBuf);
+	free(_overlay.tex);
+}
+
+void Render::flushCachedTextures() {
+	for (int i = 0; i < KEPT; ++i) {
+		free(kept[i].data);
+		kept[i].data = 0;
+	}
+}
+
+void Render::resizeScreen(int w, int h, float *p, int fov) {
+	_w = W;
+	_h = H;
+	_aspectRatio = 1.;
+	_fov = fov / 360.;
+	_viewport.x = 0;
+	_viewport.y = 0;
+	_viewport.w = W;
+	_viewport.h = H;
+	_viewport.changed = true;
+}
+
+void Render::setCameraPos(int x, int y, int z, int shift) {
+	const float div = 1 << shift;
+	cameraX = x / div;
+	cameraZ = z / div;
+	cameraY = y / div;
+}
+
+void Render::setCameraPitch(int ry) {
+	cameraPitch = ry * 360 / 1024.;
+}
+
+bool Render::hasTexture(int16_t key) {
+	return findKept(key) != 0;
+}
+
+void Render::prepareTextureLut(const uint8_t *data, int w, int h, const uint8_t *pal, int16_t texKey) {
+	// in the colours of now: each the nearest of its own palette's
+	uint8_t *d = (uint8_t *)malloc(w * h);
+	if (!d) {
+		return;
+	}
+	prepareTables();
+	uint8_t map[256];
+	map[0] = 0;
+	for (int i = 1; i < 256; ++i) {
+		map[i] = pal ? nearest(pal[i * 3], pal[i * 3 + 1], pal[i * 3 + 2]) : i;
+	}
+	for (int i = 0; i < w * h; ++i) {
+		d[i] = map[data[i]];
+	}
+	keep(texKey, d, w, h);
+}
+
+void Render::prepareTextureRgb(const uint8_t *data, int w, int h, int16_t texKey) {
+	uint8_t *d = (uint8_t *)malloc(w * h);
+	if (!d) {
+		return;
+	}
+	prepareTables();
+	for (int i = 0; i < w * h; ++i, data += 4) {
+		const int c = nearest(data[0], data[1], data[2]);
+		d[i] = c ? c : 1;
+	}
+	keep(texKey, d, w, h);
+}
+
+void Render::releaseTexture(int16_t texKey) {
+	KeptTexture *k = findKept(texKey);
+	if (k) {
+		free(k->data);
+		k->data = 0;
+	}
+}
+
+void Render::drawPolygonFlat(const Vertex *vertices, int verticesCount, int color) {
+	Corner c[16];
+	const int n = MIN(verticesCount, 16);
+	if (n < 3) {
+		return;
+	}
+	Paint p;
+	memset(&p, 0, sizeof(p));
+	const int t = flatTint(color);
+	if (t >= 0) {
+		p.kind = kTint;
+		p.tab = tint(t);
+	} else if (color > 0 && color < 256) {
+		p.kind = (fogOn || (_lighting && lightOn)) ? kLit : kSolid;
+		p.color = color;
+	} else {
+		return;                 // (colour 0: seen through)
+	}
+	for (int i = 0; i < n; ++i) {
+		transform(vertices[i], &c[i]);
+		if (p.kind == kLit && _lighting && lightOn) {
+			c[i].light = lightOf(vertices[i]);
+		}
+	}
+	if (p.kind == kLit) {
+		readyLit(c, n, color);
+	}
+	drawPolygon(c, n, p);
+}
+
+void Render::drawPolygonTexture(const Vertex *vertices, int verticesCount, int primitive, const uint8_t *texData, int texW, int texH, int16_t texKey) {
+	if (!texData) {
+		const KeptTexture *k = findKept(texKey);
+		if (!k) {
+			return;
+		}
+		texData = k->data;
+		texW = k->w;
+		texH = k->h;
+	}
+	switch (primitive) {
+	case 0:
+	case 2: {
+			static const float uv[] = { 0, 0, 1, 0, 1, 1, 0, 1 };
+			drawTextured(vertices, 4, uv, texData, texW, texH, 255);
+		}
+		break;
+	case 1: {
+			static const float uv[] = { .5f, 0, 1, 1, 0, 1 };
+			drawTextured(vertices, 3, uv, texData, texW, texH, 255);
+		}
+		break;
+	case 3:
+	case 5: {
+			static const float uv[] = { 1, 0, 1, 1, 0, 1, 0, 0 };
+			drawTextured(vertices, 4, uv, texData, texW, texH, 255);
+		}
+		break;
+	case 4: {
+			static const float uv[] = { 1, 1, 0, 1, .5f, 0 };
+			drawTextured(vertices, 3, uv, texData, texW, texH, 255);
+		}
+		break;
+	case 6:
+	case 8: {
+			static const float uv[] = { 1, 1, 0, 1, 0, 0, 1, 0 };
+			drawTextured(vertices, 4, uv, texData, texW, texH, 255);
+		}
+		break;
+	case 7: {
+			static const float uv[] = { 0, 1, .5f, 0, 1, 1 };
+			drawTextured(vertices, 3, uv, texData, texW, texH, 255);
+		}
+		break;
+	case 9:
+	case 10: {
+			static const float uv[] = { 0, 0, 0, 1, 1, 1, 1, 0 };
+			drawTextured(vertices, 4, uv, texData, texW, texH, 255);
+		}
+		break;
+	default:
+		warning("Render::drawPolygonTexture() unhandled primitive %d", primitive);
+		break;
+	}
+}
+
+void Render::drawParticle(const Vertex *pos, int color) {
+	Corner c;
+	transform(*pos, &c);
+	if (c.w < 1.f) {
+		return;
+	}
+	const uint8_t *tab = 0;
+	const int t = flatTint(color);
+	if (t >= 0) {
+		tab = tint(t);
+	} else if (color <= 0 || color > 255) {
+		return;
+	} else if (fogOn) {
+		color = shade(clampi((int)(c.fog + .5f), 0, FOGS - 1), LIGHTS - 1)[color];
+	}
+	const float iw = 1.f / c.w;
+	// 4 pixels of a 640 x 480 window: 2 x 2 here
+	const int x = (int)floorf(vx + (c.x * iw + 1.f) * .5f * vw - .5f);
+	const int y = (int)floorf(vy + (1.f - c.y * iw) * .5f * vh - .5f);
+	int zv = (int)(iw * kDepthScale);
+	zv = zv > 65535 ? 65535 : zv;
+	for (int j = y; j < y + 2; ++j) {
+		if (j < vy || j >= vy + vh) {
+			continue;
+		}
+		for (int i = x; i < x + 2; ++i) {
+			if (i < vx || i >= vx + vw) {
+				continue;
+			}
+			const int o = j * W + i;
+			if (depthTest) {
+				if (zv <= zbuf[o]) {
+					continue;
+				}
+				zbuf[o] = zv;
+			}
+			g_frame[o] = tab ? tab[g_frame[o]] : color;
+		}
+	}
+}
+
+void Render::drawSprite(int x, int y, const uint8_t *texData, int texW, int texH, int primitive, int16_t texKey, uint8_t transparentScale) {
+	if (!texData) {
+		const KeptTexture *k = findKept(texKey);
+		if (!k) {
+			return;
+		}
+		texData = k->data;
+	}
+	if (transparentScale == 0) {
+		return;
+	}
+	Vertex v[4];
+	memset(v, 0, sizeof(v));
+	v[0].x = x;        v[0].y = y;
+	v[1].x = x + texW; v[1].y = y;
+	v[2].x = x + texW; v[2].y = y + texH;
+	v[3].x = x;        v[3].y = y + texH;
+	switch (primitive) {
+	case 0: {
+			static const float uv[] = { 0, 0, 1, 0, 1, 1, 0, 1 };
+			drawTextured(v, 4, uv, texData, texW, texH, transparentScale);
+		}
+		break;
+	case 9: {
+			static const float uv[] = { 0, 0, 0, 1, 1, 1, 1, 0 };
+			drawTextured(v, 4, uv, texData, texW, texH, transparentScale);
+		}
+		break;
+	default:
+		warning("Render::drawSprite() unhandled primitive %d", primitive);
+		break;
+	}
+}
+
+void Render::drawRectangle(int x, int y, int w, int h, int color) {
+	if (color <= 0 || color > 255) {
+		return;
+	}
+	Vertex v[4];
+	memset(v, 0, sizeof(v));
+	v[0].x = x;     v[0].y = y;
+	v[1].x = x + w; v[1].y = y;
+	v[2].x = x + w; v[2].y = y + h;
+	v[3].x = x;     v[3].y = y + h;
+	Corner c[4];
+	for (int i = 0; i < 4; ++i) {
+		transform(v[i], &c[i]);
+	}
+	Paint p;
+	memset(&p, 0, sizeof(p));
+	p.kind = kSolid;
+	p.color = color;
+	drawPolygon(c, 4, p);
+}
+
+void Render::copyToOverlay(int x, int y, int w, int h, const uint8_t *data, bool rgb, const uint8_t *pal) {
+	if (rgb) {
+		return;                 // (the PlayStation's films)
+	}
+	_overlay.x = x;
+	_overlay.y = y;
+	_overlay.w = w;
+	_overlay.h = h;
+	if (!_overlay.tex) {
+		_overlay.tex = (Texture *)malloc(kOverlayWidth * kOverlayHeight + 768);
+		if (!_overlay.tex) {
+			return;
+		}
+	}
+	uint8_t *o = (uint8_t *)_overlay.tex;
+	if (w > kOverlayWidth) w = kOverlayWidth;
+	if (h > kOverlayHeight) h = kOverlayHeight;
+	memcpy(o, data, w * h);
+	if (pal) {
+		memcpy(o + kOverlayWidth * kOverlayHeight, pal, 768);
+	}
+	_overlay.rgbTex = false;
+}
+
+void Render::setIgnoreDepth(bool ignoreDepth) {
+	if (_drawObjectIgnoreDepth != ignoreDepth) {
+		depthTest = !ignoreDepth;
+		_drawObjectIgnoreDepth = ignoreDepth;
+	}
+}
+
+void Render::beginObjectDraw(int x, int y, int z, int ry, int shift) {
+	if (stackN < 8) {
+		stack[stackN++] = model;
+	}
+	const float div = 1 << shift;
+	translate(model, x / div, y / div, z / div);
+	rotateY(model, ry * 360 / 1024.f);
+	scale(model, 1 / 8.f, 1 / 2.f, 1 / 8.f);
+}
+
+void Render::endObjectDraw() {
+	if (stackN > 0) {
+		model = stack[--stackN];
+	}
+}
+
+void Render::setOverlayBlendColor(int r, int g, int b) {
+	_overlay.r = r;
+	_overlay.g = g;
+	_overlay.b = b;
+}
+
+void Render::resizeOverlay(int w, int h, bool rgb, int displayWidth, int displayHeight) {
+	if (w == 0 || h == 0) {
+		free(_overlay.tex);
+		_overlay.tex = 0;
+		g_overlayPalette = 0;
+		g_paletteChanged = true;
+	}
+	_overlay.w = w;
+	_overlay.h = h;
+	_overlay.displayWidth  = displayWidth  == 0 ? w : displayWidth;
+	_overlay.displayHeight = displayHeight == 0 ? h : displayHeight;
+}
+
+void Render::setPaletteScale(bool greyScale, int rgbScale) {
+	_paletteGreyScale = greyScale;
+	_paletteRgbScale = rgbScale;
+}
+
+void Render::setPalette(const uint8_t *pal, int offset, int count) {
+	int color = 3 * offset;
+	for (int i = 0; i < count; ++i) {
+		int r = pal[0];
+		int g = pal[1];
+		int b = pal[2];
+		pal += 3;
+		if (_paletteGreyScale) {
+			const int grey = (r * 30 + g * 59 + b * 11) / 100;
+			r = g = b = grey;
+		}
+		if (_paletteRgbScale != 256) {
+			r = CLIP((r * _paletteRgbScale) >> 8, 0, 255);
+			g = CLIP((g * _paletteRgbScale) >> 8, 0, 255);
+			b = CLIP((b * _paletteRgbScale) >> 8, 0, 255);
+		}
+		_clut[color + 0] = r;
+		_clut[color + 1] = g;
+		_clut[color + 2] = b;
+		color += 3;
+	}
+	if (memcmp(clut, _clut, sizeof(clut)) != 0) {
+		memcpy(clut, _clut, sizeof(clut));
+		paletteChanged();
+	}
+}
+
+void Render::clearScreen() {
+	memset(g_frame, 0, sizeof(g_frame));
+	memset(zbuf, 0, sizeof(zbuf));
+	if (_viewport.changed) {
+		_viewport.changed = false;
+		const int w = W * _viewport.wScale >> 8;
+		const int h = H * _viewport.hScale >> 8;
+		vw = CLIP(w, 16, (int)W);
+		vh = CLIP(h, 16, (int)H);
+		vx = (W - vw) / 2;
+		vy = (H - vh) / 2;
+	}
+}
+
+void Render::setupProjection(int mode) {
+	const float aspect = 1.5f * _aspectRatio;
+	stackN = 0;
+	switch (mode) {
+	case kProj2D:
+		matIdentity(proj);
+		ortho(proj, -1. / _aspectRatio, 1. / _aspectRatio, kOverlayHeight, 0, 0, 1);
+		matIdentity(model);
+		translate(model, -1., 0., 0.);
+		scale(model, 2. / kOverlayWidth, 1., 1.);
+		fogOn = false;
+		break;
+	case kProjMenu:
+		matIdentity(proj);
+		frustum(proj, -.5, .5, -aspect / 2, 0., 1., 512.);
+		translate(proj, 0., 0., -20.);
+		matIdentity(model);
+		lightOn = _lighting;
+		scale(model, 1., -.5, 1.);
+		translate(model, 0., 14. * _aspectRatio, -72.);
+		fogOn = false;
+		break;
+	case kProjInstall:
+		matIdentity(proj);
+		frustum(proj, -.5, .5, -aspect / 2, 0., 1., 4096.);
+		translate(proj, 0., 0., -64.);
+		matIdentity(model);
+		lightOn = _lighting;
+		translate(model, 0, -1024., -3092.);
+		fogOn = false;
+		break;
+	case kProjGame:
+		matIdentity(proj);
+		if (_fov != 0.) {
+			const float h = -tanf(_fov * .5f) * 7.5f;
+			const float w = aspect * h / 2;
+			frustum(proj, w, -w, h, 0, 1., 1024);
+		} else {
+			frustum(proj, -.5, .5, -aspect / 2, 0., 1., 1024);
+		}
+		translate(proj, 0., 0., -16.);
+		matIdentity(model);
+		lightOn = _lighting;
+		scale(model, 1., -.5, -1.);
+		rotateY(model, cameraPitch);
+		translate(model, -cameraX, cameraY, -cameraZ);
+		fogOn = _fog;
+		break;
+	}
+}
+
+void Render::drawOverlay() {
+	const bool hasOverlayTexture = (_overlay.tex != 0);
+	const bool hasOverlayColor = (_overlay.r != 255 || _overlay.g != 255 || _overlay.b != 255);
+	if (hasOverlayTexture) {
+		// a film: its picture, in its own colours, the width of the screen
+		const uint8_t *o = (const uint8_t *)_overlay.tex;
+		const int w = MIN(_overlay.w, kOverlayWidth), h = MIN(_overlay.h, kOverlayHeight);
+		const int dh = _overlay.displayHeight ? _overlay.displayHeight : h;
+		memset(g_frame, 0, sizeof(g_frame));
+		for (int y = 0; y < h; ++y) {
+			const int sy = (_overlay.y + y) * H / dh;
+			if (sy < 0 || sy >= H) {
+				continue;
+			}
+			if (w == W) {
+				memcpy(g_frame + sy * W, o + y * w, W);
+			} else {
+				for (int x = 0; x < W; ++x) {
+					g_frame[sy * W + x] = o[y * w + x * w / W];
+				}
+			}
+		}
+		g_overlayPalette = o + kOverlayWidth * kOverlayHeight;
+		g_paletteChanged = true;
+	}
+	if (hasOverlayColor) {
+		tints[7].r = _overlay.r;
+		tints[7].g = _overlay.g;
+		tints[7].b = _overlay.b;
+		tints[7].ready = false;
+		const uint8_t *t = tint(7);
+		for (int y = vy; y < vy + vh; ++y) {
+			uint8_t *p = g_frame + y * W;
+			for (int x = vx; x < vx + vw; ++x) {
+				p[x] = t[p[x]];
+			}
+		}
+		_overlay.r = _overlay.g = _overlay.b = 255;
+	}
+	++_framesCount;
+}
+
+const uint8_t *Render::captureScreen(int *w, int *h) {
+	// RGBA, from the bottom row up (as glReadPixels)
+	if (!_screenshotBuf) {
+		_screenshotBuf = (uint8_t *)malloc(W * H * 4);
+	}
+	if (_screenshotBuf) {
+		uint8_t *d = _screenshotBuf;
+		for (int y = H - 1; y >= 0; --y) {
+			for (int x = 0; x < W; ++x, d += 4) {
+				const int c = g_frame[y * W + x];
+				d[0] = clut[c * 3];
+				d[1] = clut[c * 3 + 1];
+				d[2] = clut[c * 3 + 2];
+				d[3] = 255;
+			}
+		}
+		*w = W;
+		*h = H;
+	}
+	return _screenshotBuf;
+}
+
+// the colours to show: the game's, or a film's
+const uint8_t *renderPalette() {
+	return g_overlayPalette ? g_overlayPalette : clut;
+}

@@ -6,7 +6,7 @@
 
 // ---- the games found (games.c)
 #define GAMES_MAX 24
-#define BINS_MAX  12
+#define BINS_MAX  16
 typedef struct {
 	uint8_t bin;               // its program: bin_name[]
 	uint8_t addons : 1;        // takes add-on files (PWADs)

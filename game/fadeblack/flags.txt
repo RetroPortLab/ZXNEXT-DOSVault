@@ -1,0 +1,1 @@
+-Ifadeblack -U__INT32_TYPE__ -D__INT32_TYPE__=int -U__UINT32_TYPE__ -D__UINT32_TYPE__=unsigned -Ifadeblack/f2bgl -Iduke/shim -DNEXT -fno-strict-aliasing -fsingle-precision-constant -fno-math-errno -Wno-unused -Wno-sign-compare -Wno-misleading-indentation -Wno-format-truncation -Wno-class-memaccess -Wno-stringop-truncation
