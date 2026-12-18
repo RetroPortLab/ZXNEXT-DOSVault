@@ -10,11 +10,11 @@ rem From a card set up before 0.37 it moves the old games folder, pilink.bin and
 rem SoundFont (.sf2) out of the machines folder, and puts both folders' names right.
 rem A SoundFont in sdcard\nextdosvault or sdcard\machines\nextdosvault (.sf2, the instruments for General MIDI
 rem music) goes to the SD card too, but not into the release.
-rem This file is named for the version (build_all_0.41.bat now) and is renamed
+rem This file is named for the version (build_all_0.42.bat now) and is renamed
 rem with every one.
 rem It also makes a release named after the version in fw\main.c:
-rem release\ZXNEXT-DOSVAULT v0.41\ (the files as they go on the SD card) and
-rem release\ZXNEXT-DOSVAULT v0.41.zip.
+rem release\ZXNEXT-DOSVAULT v0.42\ (the files as they go on the SD card) and
+rem release\ZXNEXT-DOSVAULT v0.42.zip.
 rem Vivado's output goes to vivado\build\vivado.log too.
 rem If the build fails, vivado\build\utilization_synth_hier.rpt says how
 rem big each part came out (it is written before placing).
@@ -34,11 +34,11 @@ if not defined VIV (
 )
 echo Vivado: !VIV!
 
-rem ---- the release name: VERSION in fw\main.c ("NEXTDOSVAULT 0.41" -> ZXNEXT-DOSVAULT v0.41)
+rem ---- the release name: VERSION in fw\main.c ("NEXTDOSVAULT 0.42" -> ZXNEXT-DOSVAULT v0.42)
 set REL=
 for /f tokens^=2^ delims^=^" %%V in ('findstr /c:"#define VERSION " "..\fw\main.c"') do set "REL=%%V"
 if not defined REL set "REL=NEXTDOSVAULT 0.0"
-rem ("NEXTDOSVAULT 0.41" -> ZXNEXT-DOSVAULT v0.41: every release zip is ZXNEXT-<Machine> v<version>.zip)
+rem ("NEXTDOSVAULT 0.42" -> ZXNEXT-DOSVAULT v0.42: every release zip is ZXNEXT-<Machine> v<version>.zip)
 for /f "tokens=2" %%A in ("!REL!") do set "VER=%%A"
 set "REL=ZXNEXT-DOSVAULT v!VER!"
 echo Release: !REL!
@@ -111,6 +111,10 @@ for %%L in (D E F G H I J K L M N O P Q R S T U V W X Y Z) do (
 		for %%P in (PAK0 PAK1) do if exist "D:\MSV2 bakcup sd\quake\%%P.PAK" if not exist "%%L:\NEXTDOSVault\quake\id1\%%P.PAK" (
 			if not exist "%%L:\NEXTDOSVault\quake\id1\" mkdir "%%L:\NEXTDOSVault\quake\id1"
 			copy /y "D:\MSV2 bakcup sd\quake\%%P.PAK" "%%L:\NEXTDOSVault\quake\id1\%%P.PAK" >nul && echo   NEXTDOSVault\quake\id1\%%P.PAK
+		)
+		rem (Tyke's own Tomb Raider and Fade to Black files from ..\testdata, for testing on his card only: never in the release)
+		for %%T in (tombraider fadeblack) do if exist "..\..\testdata\%%T\" if not exist "%%L:\NEXTDOSVault\%%T\DATA\" (
+			xcopy /e /i /q /y "..\..\testdata\%%T" "%%L:\NEXTDOSVault\%%T" >nul && echo   NEXTDOSVault\%%T from testdata
 		)
 	)
 ) )

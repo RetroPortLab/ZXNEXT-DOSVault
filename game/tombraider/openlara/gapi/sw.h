@@ -1,0 +1,1031 @@
+#ifndef H_GAPI_SW
+#define H_GAPI_SW
+
+#include "core.h"
+
+#define PROFILE_MARKER(title)
+#define PROFILE_LABEL(id, name, label)
+#define PROFILE_TIMING(time)
+
+//#define DITHER_FILTER
+
+#if defined(_OS_LINUX) || defined(_OS_TNS)
+    #define COLOR_16
+#endif
+
+#if defined(_OS_NEXT)
+    // NEXTDOSVAULT: 320 x 200 colour numbers; the palette is the Next's own
+    // (next_main.cpp: nextPalette), the water's and the grey one put there in turn
+    #define COLOR_8
+    #define CONV_COLOR(r,g,b) 0
+    extern void nextPalette(const uint8 *rgb);
+#elif defined(COLOR_16)
+    #if defined(_OS_LINUX) || defined(_OS_TNS)
+        #define COLOR_FMT_565
+        #define CONV_COLOR(r,g,b) (((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3))
+    #else
+        #define COLOR_FMT_555
+        #define CONV_COLOR(r,g,b) (((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3))
+    #endif
+#else 
+    #define COLOR_FMT_888
+    #define CONV_COLOR(r,g,b) ((r << 16) | (g << 8) | b)
+#endif
+
+#define SW_MAX_DIST  (20.0f * 1024.0f)
+#define SW_FOG_START (12.0f * 1024.0f)
+
+namespace GAPI {
+
+    using namespace Core;
+
+    typedef ::Vertex Vertex;
+
+    #if defined(COLOR_8)
+        typedef uint8 ColorSW;
+    #elif defined(COLOR_16)
+        typedef uint16 ColorSW;
+    #else
+        typedef uint32 ColorSW;
+    #endif
+    typedef uint16 DepthSW;
+
+    uint8   *swLightmap;
+    uint8   swLightmapNone[32 * 256];
+    uint8   swLightmapShade[32 * 256];
+    ColorSW *swPalette;
+    ColorSW swPaletteColor[256];
+    ColorSW swPaletteWater[256];
+    ColorSW swPaletteGray[256];
+    uint8   swGradient[256];
+    Tile8   *curTile;
+
+    uint8 ambient;
+    int32 lightsCount;
+
+    struct LightSW {
+        uint32 intensity;
+        vec3   pos;
+        float  radius;
+    } lights[MAX_LIGHTS], lightsRel[MAX_LIGHTS];
+
+// Shader
+    struct Shader {
+        void init(Pass pass, int type, int *def, int defCount) {}
+        void deinit() {}
+        void bind() {}
+        void setParam(UniformType uType, const vec4  &value, int count = 1) {}
+        void setParam(UniformType uType, const mat4  &value, int count = 1) {}
+    };
+
+// Texture
+    struct Texture {
+        uint8      *memory;
+        int        width, height, origWidth, origHeight;
+        TexFormat  fmt;
+        uint32     opt;
+
+        Texture(int width, int height, int depth, uint32 opt) : memory(0), width(width), height(height), origWidth(width), origHeight(height), fmt(FMT_RGBA), opt(opt) {}
+
+        void init(void *data) {
+            ASSERT((opt & OPT_PROXY) == 0);
+
+            opt &= ~(OPT_CUBEMAP | OPT_MIPMAPS);
+
+            memory = new uint8[width * height * 4];
+            if (data) {
+                update(data);
+            }
+        }
+
+        void deinit() {
+            if (memory) {
+                delete[] memory;
+            }
+        }
+
+        void generateMipMap() {}
+
+        void update(void *data) {
+            memcpy(memory, data, width * height * 4);
+        }
+
+        void bind(int sampler) {
+            Core::active.textures[sampler] = this;
+
+            if (!this || (opt & OPT_PROXY)) return;
+            ASSERT(memory);
+
+            curTile = NULL;
+        }
+
+        void bindTileIndices(Tile8 *tile) {
+            curTile = (Tile8*)tile;
+        }
+
+        void unbind(int sampler) {}
+
+        void setFilterQuality(int value) {
+            if (value > Settings::LOW)
+                opt &= ~OPT_NEAREST;
+            else
+                opt |= OPT_NEAREST;
+        }
+    };
+
+// Mesh
+    struct Mesh {
+        Index        *iBuffer;
+        GAPI::Vertex *vBuffer;
+
+        int          iCount;
+        int          vCount;
+        bool         dynamic;
+
+        Mesh(bool dynamic) : iBuffer(NULL), vBuffer(NULL), dynamic(dynamic) {}
+
+        void init(Index *indices, int iCount, ::Vertex *vertices, int vCount, int aCount) {
+            this->iCount  = iCount;
+            this->vCount  = vCount;
+
+            iBuffer = new Index[iCount];
+            vBuffer = new Vertex[vCount];
+
+            update(indices, iCount, vertices, vCount);
+        }
+
+        void deinit() {
+            delete[] iBuffer;
+            delete[] vBuffer;
+        }
+
+        void update(Index *indices, int iCount, ::Vertex *vertices, int vCount) {
+            if (indices) {
+                memcpy(iBuffer, indices, iCount * sizeof(indices[0]));
+            }
+
+            if (vertices) {
+                memcpy(vBuffer, vertices, vCount * sizeof(vertices[0]));
+            }
+        }
+
+        void bind(const MeshRange &range) const {}
+
+        void initNextRange(MeshRange &range, int &aIndex) const {
+            range.aIndex = -1;
+        }
+    };
+
+
+    int cullMode, blendMode;
+
+    ColorSW *swColor;
+#ifdef COLOR_8
+    uint16 swZ[320 * 200] __attribute__((aligned(32)));
+    bool   swDepthTest = true, swDepthWrite = true;
+#endif
+    DepthSW *swDepth;
+    short4  swClipRect;
+
+    struct VertexSW {
+        int32 x, y, z, w;
+        int32 u, v, l;
+
+        inline VertexSW operator + (const VertexSW &p) const {
+            VertexSW ret;
+            ret.x = x + p.x;
+            ret.y = y;
+            ret.z = z + p.z;
+            ret.w = w + p.w;
+            ret.u = u + p.u;
+            ret.v = v + p.v;
+            ret.l = l + p.l;
+            return ret;
+        }
+
+        inline VertexSW operator - (const VertexSW &p) const {
+            VertexSW ret;
+            ret.x = x - p.x;
+            ret.y = y;
+            ret.z = z - p.z;
+            ret.w = w - p.w;
+            ret.u = u - p.u;
+            ret.v = v - p.v;
+            ret.l = l - p.l;
+            return ret;
+        }
+
+        inline VertexSW operator * (const int32 s) const {
+            VertexSW ret;
+            ret.x = x * s;
+            ret.y = y;
+            ret.z = z * s;
+            ret.w = w * s;
+            ret.u = u * s;
+            ret.v = v * s;
+            ret.l = l * s;
+            return ret;
+        }
+
+        inline VertexSW operator / (const int32 s) const {
+            VertexSW ret;
+            ret.x = x / s;
+            ret.y = y;
+            ret.z = z / s;
+            ret.w = w / s;
+            ret.u = u / s;
+            ret.v = v / s;
+            ret.l = l / s;
+            return ret;
+        }
+    };
+
+    Array<VertexSW> swVertices;
+    Array<Index>    swIndices;
+    Array<int32>    swTriangles;
+    Array<int32>    swQuads;
+
+    void init() {
+        LOG("Renderer : %s\n", "Software");
+        LOG("Version  : %s\n", "0.1");
+        swDepth = NULL;
+    }
+
+    void deinit() {
+        delete[] swDepth;
+        swVertices.clear();
+        swIndices.clear();
+        swTriangles.clear();
+        swQuads.clear();
+    }
+
+    void resize() {
+        delete[] swDepth;
+        //swDepth = new DepthSW[Core::width * Core::height];
+    }
+
+    inline mat4::ProjRange getProjRange() {
+        return mat4::PROJ_ZERO_POS;
+    }
+
+    mat4 ortho(float l, float r, float b, float t, float znear, float zfar) {
+        mat4 m;
+        m.ortho(getProjRange(), l, r, b, t, znear, zfar);
+        return m;
+    }
+
+    mat4 perspective(float fov, float aspect, float znear, float zfar, float eye) {
+        mat4 m;
+        m.perspective(getProjRange(), fov, aspect, znear, zfar, eye);
+        return m;
+    }
+
+    bool beginFrame() {
+        return true;
+    }
+
+    void endFrame() {}
+
+    void resetState() {}
+
+    void bindTarget(Texture *texture, int face) {}
+
+    void discardTarget(bool color, bool depth) {}
+
+    void copyTarget(Texture *dst, int xOffset, int yOffset, int x, int y, int width, int height) {}
+
+    void setVSync(bool enable) {}
+
+    void waitVBlank() {}
+
+    void clear(bool color, bool depth) {
+        if (color) {
+            memset(swColor, 0x00, Core::width * Core::height * sizeof(ColorSW));
+        }
+
+        if (depth) {
+        #ifdef COLOR_8
+            memset(swZ, 0, sizeof(swZ));
+        #endif
+        }
+    }
+
+    void setClearColor(const vec4 &color) {}
+
+    void setViewport(const short4 &v) {}
+
+    void setScissor(const short4 &s) {
+        swClipRect.x = s.x;
+        swClipRect.y = Core::active.viewport.w - (s.y + s.w);
+        swClipRect.z = s.x + s.z;
+        swClipRect.w = Core::active.viewport.w - s.y;
+    }
+
+    void setDepthTest(bool enable) {
+    #ifdef COLOR_8
+        swDepthTest = enable;
+    #endif
+    }
+
+    void setDepthWrite(bool enable) {
+    #ifdef COLOR_8
+        swDepthWrite = enable;
+    #endif
+    }
+
+    void setColorWrite(bool r, bool g, bool b, bool a) {}
+
+    void setAlphaTest(bool enable) {}
+
+    void setCullMode(int rsMask) {}
+
+    void setBlendMode(int rsMask) {}
+
+    void setViewProj(const mat4 &mView, const mat4 &mProj) {}
+
+    void updateLights(vec4 *lightPos, vec4 *lightColor, int count) {
+        ambient = clamp(int32(active.material.y * 255), 0, 255);
+
+        lightsCount = 0;
+        for (int i = 0; i < count; i++) {
+            if (lightColor[i].w >= 1.0f) {
+                continue;
+            }
+            LightSW &light = lights[lightsCount++];
+            vec4 &c = lightColor[i];
+            light.intensity = uint32(((c.x + c.y + c.z) / 3.0f) * 255.0f);
+            light.pos    = lightPos[i].xyz();
+            light.radius = lightColor[i].w;
+        }
+    }
+
+    void setFog(const vec4 &params) {}
+
+    bool checkBackface(const VertexSW *a, const VertexSW *b, const VertexSW *c) {
+        return ((b->x - a->x) >> 16) * (c->y - a->y) -
+               ((c->x - a->x) >> 16) * (b->y - a->y) <= 0;
+    }
+
+    inline void sortVertices(VertexSW *&t, VertexSW *&m, VertexSW *&b) {
+        if (t->y > m->y) swap(t, m);
+        if (t->y > b->y) swap(t, b);
+        if (m->y > b->y) swap(m, b);
+    }
+
+    inline void sortVertices(VertexSW *&t, VertexSW *&m, VertexSW *&b, VertexSW *&o) {
+        if (t->y > m->y) swap(t, m);
+        if (o->y > b->y) swap(o, b);
+        if (t->y > o->y) swap(t, o);
+        if (m->y > b->y) swap(m, b);
+        if (m->y > o->y) swap(m, o);
+    }
+
+    inline void step(VertexSW &v, const VertexSW &d) {
+        //v.w += d.w;
+        v.u += d.u;
+        v.v += d.v;
+        v.l += d.l;
+    }
+
+    inline void step(VertexSW &v, const VertexSW &d, int32 count) {
+        //v.w += d.w * count;
+        v.u += d.u * count;
+        v.v += d.v * count;
+        v.l += d.l * count;
+    }
+
+    // https://www.flipcode.com/archives/Texturing_As_In_Unreal.shtml
+    const int uvDither[8] = {
+        32768, 16384,           0, 49152,   // (xx yy) for (y & 1 == 0)
+        49152,     0,       32768, 16384    // (xx yy) for (y & 1 == 1)
+    };
+
+    void drawLine(const VertexSW &L, const VertexSW &R, int32 y) {
+        int32 x1 = L.x >> 16;
+        int32 x2 = R.x >> 16;
+
+        int32 f = x2 - x1;
+        if (f == 0) return;
+
+        VertexSW dS = (R - L) / f;
+        VertexSW S  = L;
+
+        if (x1 < swClipRect.x) {
+            x1 = swClipRect.x - x1;
+            S.z += dS.z * x1;
+            step(S, dS, x1);
+            x1 = swClipRect.x;
+        }
+        if (x2 > swClipRect.z) x2 = swClipRect.z;
+
+        int32 i = y * Core::width;
+
+    #ifdef DITHER_FILTER
+        const int *dithY = uvDither + ((y & 1) * 4);
+    #endif
+
+        for (int x = i + x1; x < i + x2; x++) {
+            S.z += dS.z;
+
+            DepthSW z = DepthSW(uint32(S.z) >> 16);
+
+            {//if (swDepth[x] >= z) {
+            #ifdef DITHER_FILTER
+                const int *dithX = dithY + (x & 1);
+
+                uint32 u = uint32(S.u + dithX[0]) >> 16;
+                uint32 v = uint32(S.v + dithX[2]) >> 16;
+            #else
+                uint32 u = uint32(S.u) >> 16;
+                uint32 v = uint32(S.v) >> 16;
+            #endif
+
+                uint8 index = curTile->index[(v << 8) + u];
+
+                if (index != 0) {
+                    index = swLightmap[((S.l >> (16 + 3)) << 8) + index];
+
+                    swColor[x] = swPalette[index];
+                    //swDepth[x] = z;
+                }
+            }
+
+            step(S, dS);
+        }
+    }
+
+    void drawPart(const VertexSW &a, const VertexSW &b, const VertexSW &c, const VertexSW &d) {
+        VertexSW L, R, dL, dR;
+        int32 minY, maxY;
+
+        int32 f = c.y - a.y;
+        dL = (c - a) / f;
+        dR = (d - b) / f;
+
+        L = a;
+        R = b;
+
+        minY = a.y;
+        maxY = c.y;
+
+        if (maxY < swClipRect.y || minY >= swClipRect.w) return;
+
+        if (minY < swClipRect.y) {
+            minY = swClipRect.y - minY;
+            L.x += dL.x * minY;
+            L.z += dL.z * minY;
+            R.x += dR.x * minY;
+            R.z += dR.z * minY;
+            step(L, dL, minY);
+            step(R, dR, minY);
+            minY = swClipRect.y;
+        }
+
+        if (maxY > swClipRect.w) maxY = swClipRect.w;
+
+        for (int y = minY; y < maxY; y++) {
+            drawLine(L, R, y);
+            L.x += dL.x;
+            L.z += dL.z;
+            R.x += dR.x;
+            R.z += dR.z;
+            step(L, dL);
+            step(R, dR);
+        }
+    }
+
+    void drawTriangle(Index *indices) {
+    /*
+             t
+            /\ <----- top triangle
+         m /__\/ n
+           \  /\
+             \  \ <-- bottom triangle
+               \ \
+                 \\
+                   \
+                    b
+    */
+        VertexSW _n;
+        VertexSW *t = swVertices.items + indices[0];
+        VertexSW *m = swVertices.items + indices[1];
+        VertexSW *b = swVertices.items + indices[2];
+        VertexSW *n = &_n;
+
+        if (checkBackface(t, m, b))
+            return;
+
+        int32 cx1 = swClipRect.x << 16;
+        int32 cx2 = swClipRect.z << 16;
+
+        if (t->x < cx1 && m->x < cx1 && b->x < cx1)
+            return;
+
+        if (t->x > cx2 && m->x > cx2 && b->x > cx2)
+            return;
+
+        sortVertices(t, m, b);
+
+        if (b->y < swClipRect.y || t->y > swClipRect.w)
+            return;
+
+        *n = ((*b - *t) / (b->y - t->y) * (m->y - t->y)) + *t;
+        n->y = m->y;
+
+        if (m->x > n->x) {
+            swap(m, n);
+        }
+
+        if (m->y != t->y) drawPart(*t, *t, *m, *n);
+        if (m->y != b->y) drawPart(*m, *n, *b, *b);
+    }
+
+    void drawQuad(Index *indices) {
+    /*
+             t
+            /\ <----- top triangle
+         m /__\/ n
+           \  /\
+            \   \ <-- quad
+           p \/__\ o
+             /\  / 
+               \/ <-- bottom triangle
+               b
+    */
+        VertexSW _n;
+        VertexSW _p;
+        VertexSW *t = swVertices.items + indices[0];
+        VertexSW *m = swVertices.items + indices[1];
+        VertexSW *b = swVertices.items + indices[2];
+        VertexSW *o = swVertices.items + indices[3];
+        VertexSW *n = &_n;
+        VertexSW *p = &_p;
+
+        if (checkBackface(t, m, b))
+            return;
+
+        int32 cx1 = swClipRect.x << 16;
+        int32 cx2 = swClipRect.z << 16;
+
+        if (t->x < cx1 && m->x < cx1 && o->x < cx1 && b->x < cx1)
+            return;
+
+        if (t->x > cx2 && m->x > cx2 && o->x > cx2 && b->x > cx2)
+            return;
+
+        sortVertices(t, m, b, o);
+
+        if (b->y < swClipRect.y || t->y > swClipRect.w)
+            return;
+
+        if (checkBackface(t, b, m) == checkBackface(t, b, o)) {
+
+            VertexSW d = (*b - *t) / (b->y - t->y);
+
+            *n = *t + d * (m->y - t->y);
+            *p = *t + d * (o->y - t->y);
+
+            n->y = m->y;
+            p->y = o->y;
+
+        } else {
+
+            if (o->y != t->y) {
+                *n = *t + ((*o - *t) / (o->y - t->y) * (m->y - t->y));
+                n->y = m->y;
+            }
+
+            if (m->y != b->y) {
+                *p = *b + ((*m - *b) / (m->y - b->y) * (o->y - b->y));
+                p->y = o->y;
+            }
+
+        }
+
+        if (o->y != t->y && m->x > n->x) swap(m, n);
+        if (m->y != b->y && p->x > o->x) swap(p, o);
+
+        if (t->y != m->y) drawPart(*t, *t, *m, *n);
+        if (m->y != o->y) drawPart(*m, *n, *p, *o);
+        if (o->y != b->y) drawPart(*p, *o, *b, *b);
+    }
+
+    void applyLighting(VertexSW &result, const Vertex &vertex, float depth) {
+        vec3 coord  = vec3(float(vertex.coord.x), float(vertex.coord.y), float(vertex.coord.z));
+        vec3 normal = vec3(float(vertex.normal.x), float(vertex.normal.y), float(vertex.normal.z)).normal();
+        float lighting = 0.0f;
+        for (int i = 0; i < lightsCount; i++) {
+            LightSW &light = lightsRel[i];
+            vec3 dir = (light.pos - coord) * light.radius;
+            float att = dir.length2();
+            float lum = normal.dot(dir / sqrtf(att));
+            lighting += (max(0.0f, lum) * max(0.0f, 1.0f - att)) * light.intensity;
+        }
+
+        lighting += result.l;
+
+        depth -= SW_FOG_START;
+        if (depth > 0.0f) {
+            lighting *= clamp(1.0f - depth / (SW_MAX_DIST - SW_FOG_START), 0.0f, 1.0f);
+        }
+
+        result.l = (255 - min(255, int32(lighting))) << 16;
+    }
+
+    bool transform(const Index *indices, const Vertex *vertices, int iStart, int iCount, int vStart) {
+        swVertices.reset();
+        swIndices.reset();
+        swTriangles.reset();
+        swQuads.reset();
+
+        mat4 swMatrix;
+        swMatrix.viewport(0.0f, (float)Core::height, (float)Core::width, -(float)Core::height, 0.0f, 1.0f);
+        swMatrix = swMatrix * mViewProj * mModel;
+
+        const bool colored = vertices[vStart + indices[iStart]].color.w == 142;
+        int vIndex = 0;
+        bool isTriangle = false;
+
+        for (int i = 0; i < iCount; i++) {
+            const Index  index   = indices[iStart + i];
+            const Vertex &vertex = vertices[vStart + index];
+
+            vIndex++;
+
+            if (vIndex == 1) {
+                isTriangle = vertex.normal.w == 1;
+            } else {
+                if (vIndex == 4) { // loader splits quads to two triangles with indices 012[02]3, we ignore [02] to make it quad again!
+                    vIndex++;
+                    i++;
+                    continue;
+                }
+            }
+
+            vec4 c;
+            c = swMatrix * vec4(vertex.coord.x, vertex.coord.y, vertex.coord.z, 1.0f);
+
+            if (c.w < 0.0f || c.w > SW_MAX_DIST) { // skip primitive
+                if (isTriangle) {
+                    i += 3 - vIndex;
+                } else {
+                    i += 6 - vIndex;
+                }
+                vIndex = 0;
+                continue;
+            }
+
+            c.x /= c.w;
+            c.y /= c.w;
+            c.z /= c.w;
+            c.x = clamp(c.x, -16384.0f, 16384.0f);
+            c.y = clamp(c.y, -16384.0f, 16384.0f);
+
+            VertexSW result;
+            result.x = int32(c.x) << 16;
+            result.y = int32(c.y);
+            result.z = uint32(clamp(c.z, 0.0f, 1.0f) * 65535.0f) << 16;
+            result.w = int32(c.w);
+
+            if (colored) {
+                result.u = vertex.color.x << 16;
+                result.v = 0;
+            } else {
+                result.u = (vertex.texCoord.x << 16);// / result.w;
+                result.v = (vertex.texCoord.y << 16);// / result.w;
+            }
+            result.w = result.w << 16;
+            result.l = ((vertex.light.x * ambient) >> 8);
+
+            applyLighting(result, vertex, c.w);
+
+            swIndices.push(swVertices.push(result));
+
+            if (isTriangle && vIndex == 3) {
+                swTriangles.push(swIndices.length - 3);
+                vIndex = 0;
+            } else if (vIndex == 6) {
+                swQuads.push(swIndices.length - 4);
+                vIndex = 0;
+            }
+        }
+
+        return colored;
+    }
+
+    void transformLights() {
+        memcpy(lightsRel, lights, sizeof(LightSW) * lightsCount);
+
+        mat4 mModelInv = mModel.inverseOrtho();
+        for (int i = 0; i < lightsCount; i++) {
+            lightsRel[i].pos = mModelInv * lights[i].pos;
+        }
+    }
+
+#ifdef COLOR_8
+    // NEXTDOSVAULT: the polygons drawn with a depth buffer (16 bits of 1/w a
+    // pixel) and their textures with the perspective right (worked out every
+    // 16 pixels), instead of in the order they come and affine.  As
+    // game/fadeblack/next_render.cpp does it.
+    struct CornerN {
+        float x, y, w;              // clip space (x, y: the viewport's), w: the distance
+        float u, v, l;              // texel, light row (0 .. 31)
+    };
+
+    struct ScreenN {
+        float x, y, iw, uw, vw, l;
+    };
+
+
+    const float kNearW = 16.0f;
+    const float kZScale = 16.0f * 65536.0f;          // 1/w to the depth buffer (w >= 16: below 65536)
+
+    inline int32 clampN(int32 v, int32 lo, int32 hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+    void drawTriangleN(const ScreenN *a, const ScreenN *b, const ScreenN *c, const uint8 *tex) {
+        if (b->y < a->y) swap(a, b);
+        if (c->y < a->y) swap(a, c);
+        if (c->y < b->y) swap(b, c);
+        const float det = (b->x - a->x) * (c->y - a->y) - (c->x - a->x) * (b->y - a->y);
+        if (det == 0.0f || c->y - a->y < 1e-4f) return;
+        const float idet = 1.0f / det;
+    #define GRAD(f, dx, dy) \
+        const float dx = ((b->f - a->f) * (c->y - a->y) - (c->f - a->f) * (b->y - a->y)) * idet; \
+        const float dy = ((c->f - a->f) * (b->x - a->x) - (b->f - a->f) * (c->x - a->x)) * idet;
+        GRAD(iw, diwdx, diwdy)
+        GRAD(uw, duwdx, duwdy)
+        GRAD(vw, dvwdx, dvwdy)
+        GRAD(l, dldx, dldy)
+    #undef GRAD
+        const int32 W = Core::width;
+        int32 y0 = clampN((int32)ceilf(a->y - 0.5f), swClipRect.y, swClipRect.w);
+        int32 y1 = clampN((int32)ceilf(c->y - 0.5f), swClipRect.y, swClipRect.w);
+        const float dxac = (c->x - a->x) / (c->y - a->y);
+        const float dxab = (b->y - a->y) > 1e-4f ? (b->x - a->x) / (b->y - a->y) : 0.0f;
+        const float dxbc = (c->y - b->y) > 1e-4f ? (c->x - b->x) / (c->y - b->y) : 0.0f;
+        const bool longLeft = det > 0.0f;
+        const int32 dz = (int32)(diwdx * kZScale);
+        const int32 dl = (int32)(dldx * 65536.0f);
+        const uint8 *lmap = swLightmap;
+        for (int32 y = y0; y < y1; y++) {
+            const float yc = y + 0.5f;
+            const float xl0 = a->x + (yc - a->y) * dxac;
+            const float xs = yc < b->y ? a->x + (yc - a->y) * dxab : b->x + (yc - b->y) * dxbc;
+            const float xl = longLeft ? xl0 : xs;
+            const float xr = longLeft ? xs : xl0;
+            int32 x0 = clampN((int32)ceilf(xl - 0.5f), swClipRect.x, swClipRect.z);
+            int32 x1 = clampN((int32)ceilf(xr - 0.5f), swClipRect.x, swClipRect.z);
+            if (x0 >= x1) continue;
+            const float px = x0 + 0.5f - a->x, py = yc - a->y;
+            float iw = a->iw + px * diwdx + py * diwdy;
+            float uw = a->uw + px * duwdx + py * duwdy;
+            float vw = a->vw + px * dvwdx + py * dvwdy;
+            int32 z = (int32)(iw * kZScale);
+            int32 l = (int32)((a->l + px * dldx + py * dldy) * 65536.0f);
+            ColorSW *dst = swColor + y * W;
+            uint16  *zp  = swZ + y * W;
+            float w0 = 1.0f / iw;
+            int32 u = clampN((int32)(uw * w0 * 65536.0f), 0, 255 << 16);
+            int32 v = clampN((int32)(vw * w0 * 65536.0f), 0, 255 << 16);
+            int32 x = x0;
+            while (x < x1) {
+                const int32 n = x1 - x < 16 ? x1 - x : 16;
+                iw += diwdx * n;
+                uw += duwdx * n;
+                vw += dvwdx * n;
+                const float w1 = 1.0f / iw;
+                const int32 u1 = clampN((int32)(uw * w1 * 65536.0f), 0, 255 << 16);
+                const int32 v1 = clampN((int32)(vw * w1 * 65536.0f), 0, 255 << 16);
+                const int32 du = (u1 - u) / n, dv = (v1 - v) / n;
+                for (int32 k = 0; k < n; k++, x++, z += dz, l += dl, u += du, v += dv) {
+                    const uint8 t = tex[(v >> 16 << 8) | (u >> 16)];
+                    if (!t) continue;
+                    const uint32 zv = (uint32)clampN(z >> 16, 0, 65535);
+                    if (swDepthTest && zv <= zp[x]) continue;
+                    if (swDepthWrite) zp[x] = zv;
+                    dst[x] = lmap[(clampN(l >> 16, 0, 31) << 8) | t];
+                }
+                u = u1;
+                v = v1;
+            }
+        }
+    }
+
+    // a polygon (3 or 4 corners): cut where it passes the camera, onto the screen, as triangles
+    void drawPolyN(CornerN *in, int n, const uint8 *tex) {
+        CornerN buf[8];
+        CornerN *src = in;
+        int count = n;
+        bool cut = false;
+        for (int i = 0; i < n; i++) {
+            if (in[i].w < kNearW) { cut = true; break; }
+        }
+        if (cut) {
+            int m = 0;
+            for (int i = 0; i < n; i++) {
+                const CornerN &s = in[i], &e = in[(i + 1) % n];
+                const bool sIn = s.w >= kNearW, eIn = e.w >= kNearW;
+                if (sIn) buf[m++] = s;
+                if (sIn != eIn) {
+                    const float t = (kNearW - s.w) / (e.w - s.w);
+                    CornerN &o = buf[m++];
+                    o.x = s.x + (e.x - s.x) * t;
+                    o.y = s.y + (e.y - s.y) * t;
+                    o.w = kNearW;
+                    o.u = s.u + (e.u - s.u) * t;
+                    o.v = s.v + (e.v - s.v) * t;
+                    o.l = s.l + (e.l - s.l) * t;
+                }
+            }
+            if (m < 3) return;
+            src = buf;
+            count = m;
+        }
+        ScreenN sc[8];
+        for (int i = 0; i < count; i++) {
+            const CornerN &c = src[i];
+            const float iw = 1.0f / c.w;
+            sc[i].x  = clamp(c.x * iw, -16384.0f, 16384.0f);
+            sc[i].y  = clamp(c.y * iw, -16384.0f, 16384.0f);
+            sc[i].iw = iw;
+            sc[i].uw = c.u * iw;
+            sc[i].vw = c.v * iw;
+            sc[i].l  = c.l;
+        }
+        // the back of it (the screen's y goes down)
+        float area = 0.0f;
+        for (int i = 0; i < count; i++) {
+            const ScreenN &p = sc[i], &q = sc[(i + 1) % count];
+            area += p.x * q.y - q.x * p.y;
+        }
+        if (area >= 0.0f) return;
+        // all off one side of the screen
+        {
+            int left = 0, right = 0, top = 0, bottom = 0;
+            for (int i = 0; i < count; i++) {
+                left   += sc[i].x < swClipRect.x;
+                right  += sc[i].x > swClipRect.z;
+                top    += sc[i].y < swClipRect.y;
+                bottom += sc[i].y > swClipRect.w;
+            }
+            if (left == count || right == count || top == count || bottom == count) return;
+        }
+        for (int i = 1; i + 1 < count; i++) {
+            drawTriangleN(&sc[0], &sc[i], &sc[i + 1], tex);
+        }
+    }
+
+    float lightOfN(const Vertex &vertex, float base, float depth) {
+        float lighting = 0.0f;
+        if (lightsCount) {
+            vec3 coord  = vec3(float(vertex.coord.x), float(vertex.coord.y), float(vertex.coord.z));
+            vec3 normal = vec3(float(vertex.normal.x), float(vertex.normal.y), float(vertex.normal.z)).normal();
+            for (int i = 0; i < lightsCount; i++) {
+                LightSW &light = lightsRel[i];
+                vec3 dir = (light.pos - coord) * light.radius;
+                float att = dir.length2();
+                float lum = normal.dot(dir / sqrtf(att));
+                lighting += (max(0.0f, lum) * max(0.0f, 1.0f - att)) * light.intensity;
+            }
+        }
+        lighting += base;
+        depth -= SW_FOG_START;
+        if (depth > 0.0f) {
+            lighting *= clamp(1.0f - depth / (SW_MAX_DIST - SW_FOG_START), 0.0f, 1.0f);
+        }
+        return (255.0f - min(255.0f, lighting)) * (1.0f / 8.0f);
+    }
+
+    void DIP(Mesh *mesh, const MeshRange &range) {
+        if (curTile == NULL) return;
+
+        transformLights();
+
+        mat4 m;
+        m.viewport(0.0f, (float)Core::height, (float)Core::width, -(float)Core::height, 0.0f, 1.0f);
+        m = m * mViewProj * mModel;
+
+        const Index  *indices  = mesh->iBuffer + range.iStart;
+        const Vertex *vertices = mesh->vBuffer + range.vStart;
+        const bool colored = vertices[indices[0]].color.w == 142;
+        const uint8 *tex = colored ? swGradient : curTile->index;
+
+        CornerN c[4];
+        int i = 0;
+        while (i < range.iCount) {
+            const bool isTriangle = vertices[indices[i]].normal.w == 1;
+            const int n = isTriangle ? 3 : 4;
+            bool skip = false;
+            for (int k = 0; k < n; k++) {
+                // a quad comes as two triangles, 012 and 023: its corners are 0 1 2 5
+                const Vertex &vertex = vertices[indices[i + (k == 3 ? 5 : k)]];
+                const float x = vertex.coord.x, y = vertex.coord.y, z = vertex.coord.z;
+                const float w = m.e30 * x + m.e31 * y + m.e32 * z + m.e33;
+                if (w > SW_MAX_DIST) { skip = true; break; }
+                CornerN &o = c[k];
+                o.x = m.e00 * x + m.e01 * y + m.e02 * z + m.e03;
+                o.y = m.e10 * x + m.e11 * y + m.e12 * z + m.e13;
+                o.w = w;
+                if (colored) {
+                    o.u = vertex.color.x;
+                    o.v = 0.0f;
+                } else {
+                    o.u = vertex.texCoord.x;
+                    o.v = vertex.texCoord.y;
+                }
+                o.l = lightOfN(vertex, float((vertex.light.x * ambient) >> 8), w);
+            }
+            if (!skip) {
+                drawPolyN(c, n, tex);
+            }
+            i += isTriangle ? 3 : 6;
+        }
+    }
+#else
+    void DIP(Mesh *mesh, const MeshRange &range) {
+        if (curTile == NULL) {
+            //uint32 *tex = (uint32*)Core::active.textures[0]->memory; // TODO
+            return;
+        }
+
+        transformLights();
+
+        bool colored = transform(mesh->iBuffer, mesh->vBuffer, range.iStart, range.iCount, range.vStart);
+
+        Tile8 *oldTile = curTile;
+
+        if (colored) {
+            curTile = (Tile8*)swGradient;
+        }
+
+        for (int i = 0; i < swQuads.length; i++) {
+            drawQuad(&swIndices[swQuads[i]]);
+        }
+
+        for (int i = 0; i < swTriangles.length; i++) {
+            drawTriangle(&swIndices[swTriangles[i]]);
+        }
+
+        curTile = oldTile;
+    }
+
+#endif
+
+#ifdef COLOR_8
+    uint8 swRgbColor[768], swRgbWater[768], swRgbGray[768];
+#endif
+
+    void initPalette(Color24 *palette, uint8 *lightmap) {
+        for (uint32 i = 0; i < 256; i++) {
+            const Color24 &p = palette[i];
+        #ifdef COLOR_8
+            swRgbColor[i * 3 + 0] = p.r;
+            swRgbColor[i * 3 + 1] = p.g;
+            swRgbColor[i * 3 + 2] = p.b;
+            swRgbWater[i * 3 + 0] = (uint32(p.r) * 150) >> 8;
+            swRgbWater[i * 3 + 1] = (uint32(p.g) * 230) >> 8;
+            swRgbWater[i * 3 + 2] = (uint32(p.b) * 230) >> 8;
+            swRgbGray[i * 3 + 0] = (i * 57) >> 8;
+            swRgbGray[i * 3 + 1] = (i * 29) >> 8;
+            swRgbGray[i * 3 + 2] = (i * 112) >> 8;
+            swPaletteColor[i] = swPaletteWater[i] = swPaletteGray[i] = i;
+            swGradient[i]     = i;
+            continue;
+        #endif
+            swPaletteColor[i] = CONV_COLOR(p.r, p.g, p.b);
+            swPaletteWater[i] = CONV_COLOR((uint32(p.r) * 150) >> 8, (uint32(p.g) * 230) >> 8, (uint32(p.b) * 230) >> 8);
+            swPaletteGray[i]  = CONV_COLOR((i * 57) >> 8, (i * 29) >> 8, (i * 112) >> 8);
+            swGradient[i]     = i;
+        }
+
+        for (uint32 i = 0; i < 256 * 32; i++) {
+            swLightmapNone[i]  = i % 256;
+            swLightmapShade[i] = lightmap[i];
+        }
+
+        swLightmap = swLightmapShade;
+        swPalette  = swPaletteColor;
+    #ifdef COLOR_8
+        nextPalette(swRgbColor);
+    #endif
+    }
+
+    void setPalette(ColorSW *palette) {
+    #ifdef COLOR_8
+        if (palette != swPalette) {
+            nextPalette(palette == swPaletteWater ? swRgbWater : palette == swPaletteGray ? swRgbGray : swRgbColor);
+        }
+    #endif
+        swPalette = palette;
+    }
+
+    void setShading(bool enabled) {
+        swLightmap = enabled ? swLightmapShade : swLightmapNone;
+    }
+
+    vec4 copyPixel(int x, int y) {
+        return vec4(0.0f); // TODO: read from framebuffer
+    }
+}
+
+#endif

@@ -1,0 +1,4 @@
+Put the files of your Tomb Raider (the PC version, 1996) in this folder: the DATA folder
+from the CD or from the game's folder (GOG and Steam too), so that DATA\GYM.PHD is here.
+The FMV folder can come too. The music: track_02.ogg and so on, in a folder named audio.
+Saved games and the settings are kept here too, in saves.
