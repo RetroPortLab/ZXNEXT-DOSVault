@@ -1118,7 +1118,7 @@ void Render::drawOverlay() {
 		const int dh = _overlay.displayHeight ? _overlay.displayHeight : h;
 		memset(g_frame, 0, sizeof(g_frame));
 		for (int y = 0; y < h; ++y) {
-			const int sy = (_overlay.y + y) * H / dh;
+			const int sy = H - 1 - (_overlay.y + y) * H / dh;   // (rows go up the screen, as in GL)
 			if (sy < 0 || sy >= H) {
 				continue;
 			}
