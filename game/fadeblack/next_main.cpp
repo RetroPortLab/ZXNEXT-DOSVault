@@ -323,7 +323,11 @@ static void pagerStart() {
 	}
 }
 
+void f2b_render_level();
+void f2b_render_sync();
+
 extern "C" void f2b_level_reset(void) {
+	f2b_render_level();
 	_levelNext = (uint8_t *)NG_PAGED;
 }
 
@@ -419,6 +423,7 @@ int main(int argc, char **argv) {
 		readEvents(stub);
 		stub->doTick(now);
 		stub->drawGL();
+		f2b_render_sync();
 		const uint32_t us1 = NG_US;
 		f2b_xmi_poll();
 		Mixer::reap();

@@ -26,6 +26,7 @@
 uint8_t g_frame[320 * 200] __attribute__((aligned(32)));      // next_main.cpp shows it
 bool g_paletteChanged = true;
 uint32_t g_drawUs, g_drawTris, g_drawPixels; // (the speed line: next_main.cpp)
+extern "C" char __heap_end[];         // (the stack is above it)
 const uint8_t *g_overlayPalette;        // a film's own colours while it shows (0: the game's)
 
 namespace {
@@ -38,6 +39,90 @@ uint16_t zbuf[W * H] __attribute__((aligned(32)));
 bool depthTest;                         // GL_DEPTH_TEST
 bool fogOn;                             // GL_FOG as set for this projection
 bool lightOn;                           // GL_LIGHT0 enabled
+
+// ------------------------------------------------------------ the core's drawing unit (0.47)
+// The span engine (next/span_engine.v) draws the runs of plain, lit and opaque
+// textured polygons with the depth test, while the CPU goes on with the next
+// run: the CPU only works out where each run starts and how it steps.  What it
+// reads (textures, colour tables) must be in the SRAM and stay as it is until
+// it is drawn, and the CPU waits for it (spSync) before it reads or draws
+// pixels itself.  The see-through colours, dithered pictures, particles and
+// the overlay are still drawn by the CPU.
+#define SPZ_CMAP   NG_SP(8)
+#define SPZ_MASK   NG_SP(9)
+#define SPZ_STRIDE NG_SP(10)
+#define SPZ_ZDEST  NG_SP(11)
+#define SPZ_Z      NG_SP(12)
+#define SPZ_ZSTEP  NG_SP(13)
+enum { SPZ_TEST = 1 << 17, SPZ_SEE = 1 << 18, SPZ_HAS = 0x800 };
+bool spOn;                              // the engine draws (core 0.47 or later, not "nospan=1")
+bool spDirty;                           // runs went to it since the last spSync
+uint32_t spRuns;                        // runs queued, ever
+uint8_t ident[256];                     // each colour itself: plain polygons' "texture"
+
+inline void spSync() {
+	if (spDirty) {
+		ng_span_finish();
+		spDirty = false;
+	}
+}
+
+inline void spCount(uint32_t v) {
+	NG_SP_COUNT = v;
+	++spRuns;
+	spDirty = true;
+}
+
+// (an old run may still read a table or a texture until 17 more have been queued)
+inline void spFree(uint32_t lastRun) {
+	if (spDirty && spRuns - lastRun < 18) {
+		ng_span_wait();
+	}
+}
+
+// textures the engine can't read where they are (in the Pi's memory, or on the
+// stack): copies in the SRAM, by where they came from, their key and size
+enum { TC_BYTES = 96 * 1024, TC_SLOTS = 256 };
+uint8_t tcBuf[TC_BYTES] __attribute__((aligned(4)));
+struct TcEntry {
+	const uint8_t *src;
+	int key, size;
+	uint32_t off;
+};
+TcEntry tcTab[TC_SLOTS];
+uint32_t tcUsed;
+int texKeyNow;                          // the key of the texture being drawn (drawPolygonTexture, drawSprite)
+
+void tcFlush() {
+	if (spDirty) {
+		ng_span_wait();
+	}
+	memset(tcTab, 0, sizeof(tcTab));
+	tcUsed = 0;
+}
+
+const uint8_t *engineTexture(const uint8_t *src, int size) {
+	if ((uint32_t)src < (uint32_t)NG_PAGED && (const char *)src < __heap_end) {
+		return src;             // (in the SRAM, and kept)
+	}
+	if (size > TC_BYTES) {
+		return 0;
+	}
+	TcEntry &e = tcTab[(((uint32_t)src >> 4) ^ (uint32_t)texKeyNow * 37u ^ (uint32_t)size) & (TC_SLOTS - 1)];
+	if (e.src == src && e.key == texKeyNow && e.size == size) {
+		return tcBuf + e.off;
+	}
+	if (tcUsed + size > TC_BYTES) {
+		tcFlush();
+	}
+	e.src = src;
+	e.key = texKeyNow;
+	e.size = size;
+	e.off = tcUsed;
+	memcpy(tcBuf + tcUsed, src, size);
+	tcUsed += (size + 3) & ~3;
+	return tcBuf + e.off;
+}
 
 // ------------------------------------------------------------ matrices (as OpenGL's: by columns)
 struct Mat {
@@ -253,6 +338,7 @@ const uint8_t *tint(int n) {
 }
 
 void paletteChanged() {
+	spSync();
 	tablesReady = false;
 	for (int i = 0; i < 8; ++i) {
 		tints[i].ready = false;
@@ -288,6 +374,7 @@ KeptTexture *findKept(int16_t key) {
 }
 
 void keep(int16_t key, uint8_t *data, int w, int h) {
+	spSync();
 	KeptTexture *k = findKept(key);
 	if (!k) {
 		for (int i = 0; i < KEPT && !k; ++i) {
@@ -326,12 +413,18 @@ struct Paint {
 	int tw, th;
 	int dither;                     // kTexture: 0 opaque, else 1-255 how much shows
 	bool fog;
+	const uint8_t *etex;            // kTexture: where the engine reads it (0: the CPU draws)
 };
 
 const uint8_t bayer4[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
 
-// the light and fog steps of a flat colour, ready for the polygon
-uint8_t litColor[FOGS * LIGHTS];
+// the light and fog steps of a flat colour, ready for the polygon: a new one
+// for each polygon, as the engine may still be reading the ones before
+enum { LIT_SLOTS = 32 };
+uint8_t litSlots[LIT_SLOTS][FOGS * LIGHTS] __attribute__((aligned(4)));
+uint32_t litLast[LIT_SLOTS];
+int litNow;
+uint8_t *litColor = litSlots[0];
 
 struct ScreenCorner {
 	float x, y, iw;                 // screen; 1/w
@@ -415,9 +508,23 @@ void drawTriangle(const ScreenCorner *a, const ScreenCorner *b, const ScreenCorn
 	const float dxab = (b->y - a->y) > 1e-4f ? (b->x - a->x) / (b->y - a->y) : 0.f;
 	const float dxbc = (c->y - b->y) > 1e-4f ? (c->x - b->x) / (c->y - b->y) : 0.f;
 	const bool longLeft = det > 0;    // the long edge (a to c) is on the left (b on the right)
-	const uint8_t *row0 = 0;
-	if (p.kind == kTexture) {
-		row0 = 0;
+	const bool zt = depthTest;
+	const bool eng = spOn && (p.kind == kSolid || p.kind == kLit || (p.kind == kTexture && p.etex));
+	uint32_t cmNow = ~0u;
+	if (!eng) {
+		spSync();
+	} else if (p.kind == kSolid) {
+		NG_SP_TEX = (uint32_t)(ident + p.color);
+		NG_SP_WIDTH = 0;
+		NG_SP_S = NG_SP_T = NG_SP_SSTEP = NG_SP_TSTEP = 0;
+		SPZ_CMAP = 0;
+	} else if (p.kind == kLit) {
+		NG_SP_TEX = (uint32_t)litColor;
+		NG_SP_WIDTH = LIGHTS;
+		SPZ_CMAP = 0;
+	} else {
+		NG_SP_TEX = (uint32_t)p.etex;
+		NG_SP_WIDTH = p.tw;
 	}
 	for (int y = y0; y < y1; ++y) {
 		const float yc = y + .5f;
@@ -445,7 +552,96 @@ void drawTriangle(const ScreenCorner *a, const ScreenCorner *b, const ScreenCorn
 		runStep(iw, diwdx, n, kDepthScale * 256.f, 0, 65535 << 8, zz, dzz);
 		uint16_t *zq = zp + x0;
 		uint8_t *d = dst + x0;
-		const bool zt = depthTest;
+		if (eng) {
+			NG_SP_DEST = (uint32_t)d;
+			const uint32_t zbit = zt ? SPZ_TEST : 0;
+			if (zt) {
+				SPZ_ZDEST = (uint32_t)zq;
+				SPZ_ZSTEP = (uint32_t)dzz << 8;
+			}
+			if (p.kind == kSolid) {
+				SPZ_Z = (uint32_t)zz << 8;
+				spCount(n | zbit);
+			} else if (p.kind == kLit) {
+				const int lMax = (LIGHTS << 12) - 1, fMax = (FOGS << 12) - 1;
+				const float l0 = a->light + px * dldx + py * dldy, f0 = a->fog + px * dfdx + py * dfdy;
+				int l, dl, f, df;
+				runStep(l0, dldx, n, 4096.f, 0, lMax, l, dl);
+				runStep(f0, dfdx, n, 4096.f, 0, fMax, f, df);
+				NG_SP_S = (uint32_t)l << 4;
+				NG_SP_T = (uint32_t)f << 4;
+				NG_SP_SSTEP = (uint32_t)dl << 4;
+				NG_SP_TSTEP = (uint32_t)df << 4;
+				SPZ_Z = (uint32_t)zz << 8;
+				spCount(n | zbit);
+			} else {
+				// textured, opaque, with the depth test: a run for each 16 pixels
+				// (each with its perspective), cut where the fog steps
+				float uw = a->uw + px * duwdx + py * duwdy;
+				float vw = a->vw + px * dvwdx + py * dvwdy;
+				const int fMax = (FOGS << 12) - 1;
+				const float f0 = a->fog + px * dfdx + py * dfdy;
+				int f, df;
+				runStep(f0, dfdx, n, 4096.f, 0, fMax, f, df);
+				const int umax = (p.tw - 1) << 16, vmax = (p.th - 1) << 16;
+				const uint8_t *fogTab = p.fog ? shadeTab[0] : 0;
+				float w0 = 1.f / iw;
+				int u = clampi((int)(uw * w0 * 65536.f), 0, umax);
+				int v = clampi((int)(vw * w0 * 65536.f), 0, vmax);
+				// (where 1/w changes little along the row, longer runs keep the
+				// perspective as well: under 1/64 of it over the run)
+				const float adw = diwdx < 0 ? -diwdx : diwdx;
+				const int sh = adw * (64 * 64) < iw ? 6 : adw * (32 * 64) < iw ? 5 : 4;
+				const int ch = 1 << sh;
+				for (int x = x0; x < x1; ) {
+					const int m = x1 - x < ch ? x1 - x : ch;
+					iw += diwdx * m;
+					uw += duwdx * m;
+					vw += dvwdx * m;
+					const float w1 = 1.f / iw;
+					const int u1 = clampi((int)(uw * w1 * 65536.f), 0, umax);
+					const int v1 = clampi((int)(vw * w1 * 65536.f), 0, vmax);
+					const int du = m == ch ? (u1 - u) >> sh : (u1 - u) / m, dv = m == ch ? (v1 - v) >> sh : (v1 - v) / m;
+					for (int k = 0; k < m; ) {
+						int len = m - k;
+						uint32_t cm = 0;
+						if (fogTab) {
+							const int fr = f >> 12;
+							if (df != 0 && ((f + df * (len - 1)) >> 12) != fr) {
+								int ff = f + df;
+								len = 1;
+								while (k + len < m && (ff >> 12) == fr) {
+									ff += df;
+									++len;
+								}
+							}
+							if (fr) {
+								cm = (uint32_t)(fogTab + (fr * LIGHTS + LIGHTS - 1) * 256);
+							}
+							f += df * len;
+						}
+						if (cm != cmNow) {
+							SPZ_CMAP = cm;
+							cmNow = cm;
+						}
+						NG_SP_S = u;
+						NG_SP_T = v;
+						NG_SP_SSTEP = du;
+						NG_SP_TSTEP = dv;
+						SPZ_Z = (uint32_t)zz << 8;
+						spCount(len | SPZ_TEST | SPZ_SEE);
+						u += du * len;
+						v += dv * len;
+						zz += dzz * len;
+						k += len;
+					}
+					x += m;
+					u = u1;
+					v = v1;
+				}
+			}
+			continue;
+		}
 		switch (p.kind) {
 		case kSolid: {
 				const uint8_t color = p.color;
@@ -588,7 +784,9 @@ void drawTriangle(const ScreenCorner *a, const ScreenCorner *b, const ScreenCorn
 			break;
 		}
 	}
-	(void)row0;
+	if (eng && p.kind == kLit) {
+		litLast[litNow] = spRuns;
+	}
 }
 
 // the corners through the matrices; texture u, v in 0..1; nx..: the normal (lit polygons)
@@ -730,6 +928,11 @@ void readyFog(const Corner *c, int n) {
 }
 
 void readyLit(const Corner *c, int n, int color) {
+	if (spOn) {
+		litNow = (litNow + 1) % LIT_SLOTS;
+		spFree(litLast[litNow]);
+		litColor = litSlots[litNow];
+	}
 	float flo = FOGS, fhi = 0, llo = LIGHTS, lhi = 0;
 	for (int i = 0; i < n; ++i) {
 		flo = MIN(flo, c[i].fog); fhi = MAX(fhi, c[i].fog);
@@ -774,6 +977,9 @@ void drawTextured(const Vertex *v, int n, const float *uv, const uint8_t *tex, i
 	p.th = th;
 	p.dither = dither >= 255 ? 0 : dither;
 	p.fog = fogOn;
+	if (spOn && depthTest && !p.dither) {
+		p.etex = engineTexture(tex, tw * th);
+	}
 	if (p.fog) {
 		readyFog(c, n);
 	}
@@ -805,6 +1011,16 @@ Render::Render(const RenderParams *params) {
 	_w = W;
 	_h = H;
 	depthTest = false;
+	for (int i = 0; i < 256; ++i) {
+		ident[i] = i;
+	}
+	spOn = ng_span_there() && (NG_SP(0) & SPZ_HAS) && !ng_arg("nospan", 0);
+	if (spOn) {
+		SPZ_MASK = 0x0FFFFFFF;
+		SPZ_STRIDE = 0;
+		SPZ_CMAP = 0;
+		ng_log("Fade to Black: the core's drawing unit draws");
+	}
 	matIdentity(proj);
 	matIdentity(model);
 }
@@ -815,6 +1031,7 @@ Render::~Render() {
 }
 
 void Render::flushCachedTextures() {
+	spSync();
 	for (int i = 0; i < KEPT; ++i) {
 		free(kept[i].data);
 		kept[i].data = 0;
@@ -880,6 +1097,7 @@ void Render::prepareTextureRgb(const uint8_t *data, int w, int h, int16_t texKey
 }
 
 void Render::releaseTexture(int16_t texKey) {
+	spSync();
 	KeptTexture *k = findKept(texKey);
 	if (k) {
 		free(k->data);
@@ -918,6 +1136,7 @@ void Render::drawPolygonFlat(const Vertex *vertices, int verticesCount, int colo
 }
 
 void Render::drawPolygonTexture(const Vertex *vertices, int verticesCount, int primitive, const uint8_t *texData, int texW, int texH, int16_t texKey) {
+	texKeyNow = texKey;
 	if (!texData) {
 		const KeptTexture *k = findKept(texKey);
 		if (!k) {
@@ -974,6 +1193,7 @@ void Render::drawPolygonTexture(const Vertex *vertices, int verticesCount, int p
 }
 
 void Render::drawParticle(const Vertex *pos, int color) {
+	spSync();
 	Corner c;
 	transform(*pos, &c);
 	if (c.w < 1.f) {
@@ -1019,6 +1239,7 @@ void Render::drawParticle(const Vertex *pos, int color) {
 }
 
 void Render::drawSprite(int x, int y, const uint8_t *texData, int texW, int texH, int primitive, int16_t texKey, uint8_t transparentScale) {
+	texKeyNow = texKey;
 	if (!texData) {
 		const KeptTexture *k = findKept(texKey);
 		if (!k) {
@@ -1145,6 +1366,7 @@ void Render::setPaletteScale(bool greyScale, int rgbScale) {
 }
 
 void Render::setPalette(const uint8_t *pal, int offset, int count) {
+	spSync();
 	int color = 3 * offset;
 	for (int i = 0; i < count; ++i) {
 		int r = pal[0];
@@ -1172,6 +1394,7 @@ void Render::setPalette(const uint8_t *pal, int offset, int count) {
 }
 
 void Render::clearScreen() {
+	spSync();
 	memset(g_frame, 0, sizeof(g_frame));
 	memset(zbuf, 0, sizeof(zbuf));
 	if (_viewport.changed) {
@@ -1241,6 +1464,7 @@ void Render::setupProjection(int mode) {
 }
 
 void Render::drawOverlay() {
+	spSync();
 	if (lowUsed) {
 		// each pixel twice: from the right, so nothing is read after it is written
 		for (int y = 0; y < (int)H; ++y) {
@@ -1293,6 +1517,7 @@ void Render::drawOverlay() {
 }
 
 const uint8_t *Render::captureScreen(int *w, int *h) {
+	spSync();
 	// RGBA, from the bottom row up (as glReadPixels)
 	if (!_screenshotBuf) {
 		_screenshotBuf = (uint8_t *)malloc(W * H * 4);
@@ -1317,4 +1542,16 @@ const uint8_t *Render::captureScreen(int *w, int *h) {
 // the colours to show: the game's, or a film's
 const uint8_t *renderPalette() {
 	return g_overlayPalette ? g_overlayPalette : clut;
+}
+
+// the engine's last runs drawn, before the picture is shown (next_main.cpp)
+void f2b_render_sync() {
+	const uint32_t t = NG_US;
+	spSync();
+	g_drawUs += NG_US - t;
+}
+
+// a new level's data may be where the last one's was (next_main.cpp)
+void f2b_render_level() {
+	tcFlush();
 }

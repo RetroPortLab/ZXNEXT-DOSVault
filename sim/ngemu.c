@@ -453,6 +453,10 @@ static uint32_t sp_r[16] = { [9] = 0xFFFFFFFFu };   // (0.36) 8 CMAP, 9 MASK, 10
 static uint64_t sp_done[16], sp_end; static unsigned sp_n;
 static uint64_t sp_runs, sp_pix, sp_full, sp_polls;
 #define SP_ZPIX 3
+#ifndef SP_ZTPIX
+#define SP_ZTPIX 12      // (0.47, estimates until measured) a pixel with the depth test: depth, texel, writes
+#define SP_ZCPIX 16      // and through the colour map
+#endif
 static void sp_count(uint32_t v)
 {
 	uint32_t n = v & 511; if (!n) return;
@@ -468,6 +472,25 @@ static void sp_count(uint32_t v)
 		return;
 	}
 	uint32_t cm = sp_r[8] & 0x3FFFFF, sm = sp_r[9] & 0xFFFF, tm = sp_r[9] >> 16 & 0xFFF, st = sp_r[10] & 0xFFF;
+	if (v & 0x20000) {         // (0.47) the depth test; bit 18: texels 0 not drawn
+		uint32_t zd = sp_r[11] & 0x3FFFFF, z = sp_r[12], drawn = 0;
+		for (uint32_t i = 0; i < n; i++) {
+			uint16_t zb; memcpy(&zb, ram + ((zd + 2 * i) & (MEM - 2)), 2);
+			uint8_t tx8 = ram[(tx + ((uint32_t)s >> 16 & sm) + ((uint32_t)t >> 16 & tm) * w) & (MEM - 1)];
+			if ((z >> 16) > zb && (!(v & 0x40000) || tx8)) {
+				uint16_t zn = z >> 16; memcpy(ram + ((zd + 2 * i) & (MEM - 2)), &zn, 2);
+				ram[(d + i) & (MEM - 1)] = cm ? ram[(cm + tx8) & (MEM - 1)] : tx8;
+				drawn++;
+			}
+			s += sp_r[5]; t += sp_r[6]; z += sp_r[13];
+		}
+		sp_end = (sp_end > clk ? sp_end : clk) + SP_RUN + (cm ? SP_ZCPIX : SP_ZTPIX) * n;
+		sp_done[sp_n++ & 15] = sp_end;
+		sp_r[0] = (d + n) & 0x3FFFFF;
+		sp_r[11] = (zd + 2 * n) & 0x3FFFFF;
+		sp_runs++; sp_pix += n;
+		return;
+	}
 	for (uint32_t i = 0; i < n; i++) {
 		uint8_t px = ram[(tx + ((uint32_t)s >> 16 & sm) + ((uint32_t)t >> 16 & tm) * w) & (MEM - 1)];
 		if (cm) px = ram[(cm + px) & (MEM - 1)];
@@ -489,7 +512,7 @@ static uint32_t io_rd(uint32_t a)
 	if ((a >> 28) == 0xF) {
 		unsigned q = 0; for (int i = 0; i < 16; i++) q += sp_done[i] > clk;
 		if (sp_end > clk) sp_polls++;
-		return 0x53500600u | (sp_end > clk) << 8 | (16 - q);
+		return 0x53500E00u | (sp_end > clk) << 8 | (16 - q);
 	}
 	if ((a >> 28) == 0xE) switch (a >> 2 & 15) {
 		case 0: return pi_there; case 1: return pg_sets ? 0x80000000u | pg_sets : 0;
