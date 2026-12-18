@@ -262,6 +262,11 @@ void paletteChanged() {
 
 // ------------------------------------------------------------ the viewport
 int vx, vy, vw = W, vh = H;             // in the picture, from its top left
+// Low detail (the menu's Game options > Detail): pictures are drawn half as
+// wide, into the left half, and each pixel is doubled before showing them
+bool lowDetail;
+bool lowUsed;                           // (this picture was drawn half as wide)
+int cx0, cx1 = W;                       // the runs' ends: the viewport, halved in low detail
 
 // ------------------------------------------------------------ textures kept by key (the menu's
 // pictures of the saves, the installer's flags): their colour numbers
@@ -351,6 +356,27 @@ inline int clampi(int v, int lo, int hi) {
 	return v < lo ? lo : v > hi ? hi : v;
 }
 
+// a value along a run of n pixels, in fixed point (scale), kept in lo..hi:
+// its step from the gradient when both ends are well inside, else from the ends
+inline void runStep(float v0, float dvdx, int n, float scale, int lo, int hi, int &v, int &dv) {
+	const int a = (int)(v0 * scale);
+	if (n <= 1) {
+		v = clampi(a, lo, hi);
+		dv = 0;
+		return;
+	}
+	const int b = (int)((v0 + dvdx * (n - 1)) * scale);
+	const int d = (int)(dvdx * scale);
+	const int m = n + (d < 0 ? -d : d) / 64 + 2;       // (rounding over the run)
+	if (a >= lo + m && a <= hi - m && b >= lo + m && b <= hi - m) {
+		v = a;
+		dv = d;
+	} else {
+		v = clampi(a, lo, hi);
+		dv = (clampi(b, lo, hi) - v) / (n - 1);
+	}
+}
+
 // one triangle, its corners on the screen
 void drawTriangle(const ScreenCorner *a, const ScreenCorner *b, const ScreenCorner *c, const Paint &p) {
 	++g_drawTris;
@@ -367,10 +393,20 @@ void drawTriangle(const ScreenCorner *a, const ScreenCorner *b, const ScreenCorn
 	const float dx = ((b->f - a->f) * (c->y - a->y) - (c->f - a->f) * (b->y - a->y)) * idet; \
 	const float dy = ((c->f - a->f) * (b->x - a->x) - (b->f - a->f) * (c->x - a->x)) * idet;
 	GRAD(iw, diwdx, diwdy)
-	GRAD(uw, duwdx, duwdy)
-	GRAD(vw, dvwdx, dvwdy)
-	GRAD(light, dldx, dldy)
-	GRAD(fog, dfdx, dfdy)
+	float duwdx = 0, duwdy = 0, dvwdx = 0, dvwdy = 0, dldx = 0, dldy = 0, dfdx = 0, dfdy = 0;
+	if (p.kind == kTexture) {
+		GRAD(uw, tux, tuy)
+		GRAD(vw, tvx, tvy)
+		duwdx = tux; duwdy = tuy; dvwdx = tvx; dvwdy = tvy;
+	}
+	if (p.kind == kLit) {
+		GRAD(light, lx, ly)
+		dldx = lx; dldy = ly;
+	}
+	if (p.kind == kLit || p.kind == kTexture) {
+		GRAD(fog, fx, fy)
+		dfdx = fx; dfdy = fy;
+	}
 #undef GRAD
 	int y0 = ceili(a->y - .5f), y1 = ceili(c->y - .5f);
 	y0 = clampi(y0, vy, vy + vh);
@@ -390,8 +426,8 @@ void drawTriangle(const ScreenCorner *a, const ScreenCorner *b, const ScreenCorn
 		const float xl = longLeft ? xl0 : xs;
 		const float xr = longLeft ? xs : xl0;
 		int x0 = ceili(xl - .5f), x1 = ceili(xr - .5f);
-		x0 = clampi(x0, vx, vx + vw);
-		x1 = clampi(x1, vx, vx + vw);
+		x0 = clampi(x0, cx0, cx1);
+		x1 = clampi(x1, cx0, cx1);
 		if (x0 >= x1) {
 			continue;
 		}
@@ -405,13 +441,8 @@ void drawTriangle(const ScreenCorner *a, const ScreenCorner *b, const ScreenCorn
 		// are kept in range and the pixels between need no checks.
 		const int n = x1 - x0;
 		g_drawPixels += n;
-		const int zMax = 65535 << 8;
-		int zz = clampi((int)(iw * kDepthScale * 256.f), 0, zMax);
-		int dzz = 0;
-		if (n > 1) {
-			const int zEnd = clampi((int)((iw + diwdx * (n - 1)) * kDepthScale * 256.f), 0, zMax);
-			dzz = (zEnd - zz) / (n - 1);
-		}
+		int zz, dzz;
+		runStep(iw, diwdx, n, kDepthScale * 256.f, 0, 65535 << 8, zz, dzz);
 		uint16_t *zq = zp + x0;
 		uint8_t *d = dst + x0;
 		const bool zt = depthTest;
@@ -449,13 +480,9 @@ void drawTriangle(const ScreenCorner *a, const ScreenCorner *b, const ScreenCorn
 				// light and fog in 20.12, their ends kept in the tables
 				const int lMax = (LIGHTS << 12) - 1, fMax = (FOGS << 12) - 1;
 				const float l0 = a->light + px * dldx + py * dldy, f0 = a->fog + px * dfdx + py * dfdy;
-				int l = clampi((int)(l0 * 4096.f), 0, lMax);
-				int f = clampi((int)(f0 * 4096.f), 0, fMax);
-				int dl = 0, df = 0;
-				if (n > 1) {
-					dl = (clampi((int)((l0 + dldx * (n - 1)) * 4096.f), 0, lMax) - l) / (n - 1);
-					df = (clampi((int)((f0 + dfdx * (n - 1)) * 4096.f), 0, fMax) - f) / (n - 1);
-				}
+				int l, dl, f, df;
+				runStep(l0, dldx, n, 4096.f, 0, lMax, l, dl);
+				runStep(f0, dfdx, n, 4096.f, 0, fMax, f, df);
 				if (dl == 0 && df == 0) {
 					const uint8_t color = litColor[(f >> 12) * LIGHTS + (l >> 12)];
 					for (int k = 0; k < n; ++k, zz += dzz) {
@@ -487,11 +514,8 @@ void drawTriangle(const ScreenCorner *a, const ScreenCorner *b, const ScreenCorn
 				float vw = a->vw + px * dvwdx + py * dvwdy;
 				const int fMax = (FOGS << 12) - 1;
 				const float f0 = a->fog + px * dfdx + py * dfdy;
-				int f = clampi((int)(f0 * 4096.f), 0, fMax);
-				int df = 0;
-				if (n > 1) {
-					df = (clampi((int)((f0 + dfdx * (n - 1)) * 4096.f), 0, fMax) - f) / (n - 1);
-				}
+				int f, df;
+				runStep(f0, dfdx, n, 4096.f, 0, fMax, f, df);
 				const int umax = (p.tw - 1) << 16, vmax = (p.th - 1) << 16;
 				const uint8_t *tex = p.tex;
 				const int tw = p.tw;
@@ -674,6 +698,9 @@ void drawPolygonTimed(Corner *in, int n, const Paint &p) {
 		const float iw = 1.f / c.w;
 		// clip space -1..1 to the viewport; y up there, down here
 		sc[i].x = vx + (c.x * iw + 1.f) * .5f * vw;
+		if (lowDetail) {
+			sc[i].x *= .5f;
+		}
 		sc[i].y = vy + (1.f - c.y * iw) * .5f * vh;
 		sc[i].iw = iw;
 		sc[i].uw = c.u * p.tw * iw;
@@ -684,6 +711,7 @@ void drawPolygonTimed(Corner *in, int n, const Paint &p) {
 		if (sc[i].x < -10000.f) sc[i].x = -10000.f; else if (sc[i].x > 10000.f) sc[i].x = 10000.f;
 		if (sc[i].y < -10000.f) sc[i].y = -10000.f; else if (sc[i].y > 10000.f) sc[i].y = 10000.f;
 	}
+	lowUsed |= lowDetail;
 	for (int i = 1; i + 1 < count; ++i) {
 		drawTriangle(&sc[0], &sc[i], &sc[i + 1], p);
 	}
@@ -962,7 +990,11 @@ void Render::drawParticle(const Vertex *pos, int color) {
 	}
 	const float iw = 1.f / c.w;
 	// 4 pixels of a 640 x 480 window: 2 x 2 here
-	const int x = (int)floorf(vx + (c.x * iw + 1.f) * .5f * vw - .5f);
+	int x = (int)floorf(vx + (c.x * iw + 1.f) * .5f * vw - .5f);
+	if (lowDetail) {
+		x >>= 1;
+		lowUsed = true;
+	}
 	const int y = (int)floorf(vy + (1.f - c.y * iw) * .5f * vh - .5f);
 	int zv = (int)(iw * kDepthScale);
 	zv = zv > 65535 ? 65535 : zv;
@@ -970,8 +1002,8 @@ void Render::drawParticle(const Vertex *pos, int color) {
 		if (j < vy || j >= vy + vh) {
 			continue;
 		}
-		for (int i = x; i < x + 2; ++i) {
-			if (i < vx || i >= vx + vw) {
+		for (int i = x; i < x + (lowDetail ? 1 : 2); ++i) {
+			if (i < cx0 || i >= cx1) {
 				continue;
 			}
 			const int o = j * W + i;
@@ -1151,6 +1183,10 @@ void Render::clearScreen() {
 		vx = (W - vw) / 2;
 		vy = (H - vh) / 2;
 	}
+	lowDetail = (NG_SETTINGS & NG_SET_LOWDETAIL) != 0;
+	lowUsed = false;
+	cx0 = lowDetail ? vx >> 1 : vx;
+	cx1 = lowDetail ? (vx + vw + 1) >> 1 : vx + vw;
 }
 
 void Render::setupProjection(int mode) {
@@ -1205,6 +1241,16 @@ void Render::setupProjection(int mode) {
 }
 
 void Render::drawOverlay() {
+	if (lowUsed) {
+		// each pixel twice: from the right, so nothing is read after it is written
+		for (int y = 0; y < (int)H; ++y) {
+			uint8_t *p = g_frame + y * W;
+			for (int x = W - 2; x >= 0; x -= 2) {
+				p[x] = p[x + 1] = p[x >> 1];
+			}
+		}
+		lowUsed = false;
+	}
 	const bool hasOverlayTexture = (_overlay.tex != 0);
 	const bool hasOverlayColor = (_overlay.r != 255 || _overlay.g != 255 || _overlay.b != 255);
 	if (hasOverlayTexture) {
