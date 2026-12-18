@@ -269,7 +269,11 @@ struct SoundDataXa {
 };
 
 static void mix(int16_t *dst, int pcm, int volume) {
+#ifdef NEXT
+	pcm = *dst + ((pcm * volume * 258) >> 15);      // (/ 127 without a divide)
+#else
 	pcm = *dst + pcm * volume / 127;
+#endif
 	*dst = clipS16(pcm);
 }
 
@@ -289,6 +293,42 @@ struct MixerSoundWav : MixerSound {
 		return data.load(f, dataSize, mixerSampleRate);
 	}
 
+#ifdef NEXT
+	// NEXTDOSVAULT: the same, with the volumes as multipliers and the state in registers
+	bool readSamples(int16_t *dst, int len) {
+		const int kL = volumeL * 258, kR = volumeR * 258;      // (x / 127 = x * 258 >> 15)
+		const uint8_t *buf = data._buf;
+		const int size = data._bufSize;
+		int off = readOffset;
+		for (int i = 0; i < len; i += 2) {
+			int sample;
+			if (compressed) {
+				sample = d16Decoder.decode(buf[off++]);
+				if (off == 1) {
+					sample = d16Decoder.decode(buf[off++]);
+				}
+			} else {
+				sample = (int16_t)(buf[off] | (buf[off + 1] << 8));
+				off += 2;
+			}
+			const int l = dst[i] + ((sample * kL) >> 15), r = dst[i + 1] + ((sample * kR) >> 15);
+			dst[i] = l < -32768 ? -32768 : l > 32767 ? 32767 : l;
+			dst[i + 1] = r < -32768 ? -32768 : r > 32767 ? 32767 : r;
+			if (off >= size) {
+				if (--loopsCount <= 0) {
+					readOffset = off;
+					return false;
+				}
+				off = 0;
+				if (compressed) {
+					d16Decoder.reset();
+				}
+			}
+		}
+		readOffset = off;
+		return true;
+	}
+#else
 	bool readSamples(int16_t *dst, int len) {
 		int sample;
 		assert((len & 1) == 0);
@@ -320,6 +360,7 @@ struct MixerSoundWav : MixerSound {
 		}
 		return true;
 	}
+#endif
 };
 
 struct MixerSoundSpu: MixerSound {

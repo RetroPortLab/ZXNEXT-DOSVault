@@ -25,6 +25,7 @@
 
 uint8_t g_frame[320 * 200] __attribute__((aligned(32)));      // next_main.cpp shows it
 bool g_paletteChanged = true;
+bool g_backCull = true;                 // (EXTEND + 5 in next_main.cpp: off and on)
 uint32_t g_drawUs, g_drawTris, g_drawPixels; // (the speed line: next_main.cpp)
 extern "C" char __heap_end[];         // (the stack is above it)
 const uint8_t *g_overlayPalette;        // a film's own colours while it shows (0: the game's)
@@ -133,6 +134,15 @@ Mat proj, model;
 Mat mvp;
 float cof[9];
 bool mvpDirty = true;
+uint32_t mvpGen = 1;                    // (counts the matrices made: the vertex cache's key)
+// vertices through the matrices, kept: an object's polygons share most of theirs
+struct KeptVertex {
+	int x, y, z;
+	uint32_t gen;
+	float cx, cy, cw, fog;
+};
+enum { KEPT_VERTICES = 256 };
+KeptVertex keptVertex[KEPT_VERTICES];
 Mat stack[8];
 int stackN;
 
@@ -856,11 +866,23 @@ void readyMvp() {
 	cof[3] = -(b * i - c * h); cof[4] = a * i - c * g; cof[5] = -(a * h - b * g);  // y
 	cof[6] = b * f - c * e; cof[7] = -(a * f - c * d); cof[8] = a * e - b * d;     // z
 	mvpDirty = false;
+	++mvpGen;
 }
 
 void transform(const Vertex &v, Corner *c) {
 	if (mvpDirty) {
 		readyMvp();
+	}
+	KeptVertex &k = keptVertex[((uint32_t)(v.x * 73856093 ^ v.y * 19349663 ^ v.z * 83492791) >> 13) & (KEPT_VERTICES - 1)];
+	if (k.gen == mvpGen && k.x == v.x && k.y == v.y && k.z == v.z) {
+		c->x = k.cx;
+		c->y = k.cy;
+		c->z = 0;
+		c->w = k.cw;
+		c->u = c->v = 0;
+		c->light = LIGHTS - 1;
+		c->fog = k.fog;
+		return;
 	}
 	const float *m = model.m;
 	const float ez = m[2] * v.x + m[6] * v.y + m[10] * v.z + m[14];
@@ -879,6 +901,14 @@ void transform(const Vertex &v, Corner *c) {
 	} else {
 		c->fog = 0;
 	}
+	k.x = v.x;
+	k.y = v.y;
+	k.z = v.z;
+	k.gen = mvpGen;
+	k.cx = c->x;
+	k.cy = c->y;
+	k.cw = c->w;
+	k.fog = c->fog;
 }
 
 // GL's light: from above, in the eye's space; the normal through the
@@ -971,6 +1001,18 @@ void drawPolygonTimed(Corner *in, int n, const Paint &p) {
 		if (sc[i].y < -10000.f) sc[i].y = -10000.f; else if (sc[i].y > 10000.f) sc[i].y = 10000.f;
 	}
 	lowUsed |= lowDetail;
+	if (g_backCull && (p.kind == kLit || p.kind == kSolid) && depthTest) {
+		// the objects' shaded polygons facing away (their models are closed, wound
+		// one way): hidden behind the front ones anyway, so not drawn
+		float area = 0;
+		for (int i = 0; i < count; ++i) {
+			const ScreenCorner &s0 = sc[i], &s1 = sc[i + 1 < count ? i + 1 : 0];
+			area += s0.x * s1.y - s1.x * s0.y;
+		}
+		if (area < 0.f) {
+			return;
+		}
+	}
 	for (int i = 1; i + 1 < count; ++i) {
 		drawTriangle(&sc[0], &sc[i], &sc[i + 1], p);
 	}
@@ -1002,7 +1044,8 @@ void readyLit(const Corner *c, int n, int color) {
 	}
 	for (int f = clampi((int)flo, 0, FOGS - 1); f <= clampi((int)fhi + 1, 0, FOGS - 1); ++f) {
 		for (int l = clampi((int)llo, 0, LIGHTS - 1); l <= clampi((int)lhi + 1, 0, LIGHTS - 1); ++l) {
-			litColor[f * LIGHTS + l] = shade(f, l)[color];
+			const int k = f * LIGHTS + l;
+			litColor[k] = (shadeReady[k] ? shadeTab[k] : shade(f, l))[color];
 		}
 	}
 }
@@ -1185,9 +1228,28 @@ void Render::drawPolygonFlat(const Vertex *vertices, int verticesCount, int colo
 	} else {
 		return;                 // (colour 0: seen through)
 	}
+	bool allFront = true;
 	for (int i = 0; i < n; ++i) {
 		transform(vertices[i], &c[i]);
-		if (p.kind == kLit && _lighting && lightOn) {
+		allFront &= c[i].w >= 1.f;
+	}
+	if (g_backCull && p.kind != kTint && depthTest && allFront) {
+		// facing away (see drawPolygonTimed): known before the light is worked out.
+		// The screen's y goes down, so away is a positive area here.
+		float area = 0;
+		float px = c[n - 1].x / c[n - 1].w, py = c[n - 1].y / c[n - 1].w;
+		for (int i = 0; i < n; ++i) {
+			const float x = c[i].x / c[i].w, y = c[i].y / c[i].w;
+			area += px * y - x * py;
+			px = x;
+			py = y;
+		}
+		if (area > 0.f) {
+			return;
+		}
+	}
+	if (p.kind == kLit && _lighting && lightOn) {
+		for (int i = 0; i < n; ++i) {
 			c[i].light = lightOf(vertices[i]);
 		}
 	}

@@ -281,6 +281,13 @@ static void readEvents(GameStub *stub) {
 			}
 			continue;
 		}
+		if (code == 0x3F) {                          // F5 (EXTEND + 5): the back faces drawn or not
+			if (!e.down) {
+				extern bool g_backCull;
+				g_backCull = !g_backCull;
+			}
+			continue;
+		}
 		if (code == 0x3D) {                          // F3 (EXTEND + 3): the speed line
 			if (!e.down) {
 				_perfOn = !_perfOn;
