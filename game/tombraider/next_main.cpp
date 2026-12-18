@@ -391,11 +391,9 @@ int main(int argc, char **argv) {
 		}
 		strcat(contentDir, "/");
 	}
-	if ((a = ng_arg("saves", 0))) {
-		snprintf(saveDir, sizeof(saveDir), "%s/", a);
-	} else {
-		snprintf(saveDir, sizeof(saveDir), "%ssaves/", contentDir);
-	}
+	// saves: the game's own saves folder (the firmware's "saves=" was saves/data/gym before 0.44, a
+	// folder it couldn't make)
+	snprintf(saveDir, sizeof(saveDir), "%ssaves/", contentDir);
 	strcpy(cacheDir, saveDir);
 
 	Core::width  = 320;

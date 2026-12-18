@@ -49,7 +49,9 @@ static game_header *header(const char *name)
 // file's extension (wl6)
 static void own_name(char *id, int n, int g, const game_header *h)
 {
-	strlcpy_(id, game[g].id[0] == '*' ? "game" : game[g].id, n);
+	const char *src = game[g].id[0] == '*' ? "game" : game[g].id;
+	const char *slash = strrchr(src, '/');          // (data/gym.phd: gym, not a folder in the name)
+	strlcpy_(id, slash ? slash + 1 : src, n);
 	char *dot = strrchr(id, '.');
 	if (dot && (h->flags & GH_SAVES_BY_EXT)) memmove(id, dot + 1, strlen(dot)); else if (dot) *dot = 0;
 }
