@@ -57,6 +57,27 @@ bool lightOn;                           // GL_LIGHT0 enabled
 #define SPZ_ZSTEP  NG_SP(13)
 enum { SPZ_TEST = 1 << 17, SPZ_SEE = 1 << 18, SPZ_HAS = 0x800 };
 bool spOn;                              // the engine draws (core 0.47 or later, not "nospan=1")
+bool spTri;                             // and its triangle unit (core 0.51 or later, not "notri=1")
+#define SPT_XL   NG_SP(16)
+#define SPT_DXL  NG_SP(17)
+#define SPT_XR   NG_SP(18)
+#define SPT_DXR  NG_SP(19)
+#define SPT_ZR   NG_SP(20)
+#define SPT_ZY   NG_SP(21)
+#define SPT_ZX   NG_SP(22)
+#define SPT_SR   NG_SP(23)
+#define SPT_SY   NG_SP(24)
+#define SPT_TR   NG_SP(25)
+#define SPT_TY   NG_SP(26)
+#define SPT_CLIP NG_SP(27)
+#define SPT_FB   NG_SP(28)
+#define SPT_ZB   NG_SP(29)
+#define SPT_GO   NG_SP(30)
+#define SPT_FR   NG_SP(31)       // textured: fog (20.12) at CX0, its row and x steps
+#define SPT_FY   NG_SP(32)
+#define SPT_FX   NG_SP(33)
+#define SPT_UVMAX NG_SP(34)      // [15:0] the last u, [31:16] the last v
+#define SPT_FOGB NG_SP(35)       // fog step 0's colour table (step f at + 2048 f)
 bool spDirty;                           // runs went to it since the last spSync
 uint32_t spRuns;                        // runs queued, ever
 uint8_t ident[256];                     // each colour itself: plain polygons' "texture"
@@ -434,9 +455,10 @@ const uint8_t bayer4[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 
 
 // the light and fog steps of a flat colour, ready for the polygon: a new one
 // for each polygon, as the engine may still be reading the ones before
-enum { LIT_SLOTS = 32 };
+enum { LIT_SLOTS = 128 };
 uint8_t litSlots[LIT_SLOTS][FOGS * LIGHTS] __attribute__((aligned(4)));
 uint32_t litLast[LIT_SLOTS];
+bool litByTri[LIT_SLOTS];               // (drawn by the triangle unit: wait for all before using it again)
 int litNow;
 uint8_t *litColor = litSlots[0];
 
@@ -584,6 +606,115 @@ void drawTriangle(const ScreenCorner *a, const ScreenCorner *b, const ScreenCorn
 	} else {
 		NG_SP_TEX = (uint32_t)p.etex;
 		NG_SP_WIDTH = p.tw;
+	}
+	if (eng && spTri && p.kind != kTexture && zFast && (p.kind == kSolid || (lFast && fFast))
+	    && dxac > -30000.f && dxac < 30000.f && dxab > -30000.f && dxab < 30000.f && dxbc > -30000.f && dxbc < 30000.f) {
+		// the core's triangle unit walks the rows (two parts: above b and below)
+		if (p.kind == kLit) {
+			NG_SP_SSTEP = (uint32_t)lStep << 4;
+			NG_SP_TSTEP = (uint32_t)fStep << 4;
+		}
+		SPT_CLIP = cx0 | cx1 << 16;
+		SPT_ZX = zStep;
+		const uint32_t go = zt ? 0x80000000u : 0;
+		const float fx = cx0 + .5f;
+		for (int part = 0; part < 2; ++part) {
+			const int ys = part ? (ymid > y0 ? ymid : y0) : y0, ye = part ? y1 : ymid;
+			if (ye <= ys) {
+				continue;
+			}
+			const float yc = ys + .5f;
+			const float xa = a->x + (yc - a->y) * dxac;
+			const float xs = part ? b->x + (yc - b->y) * dxbc : a->x + (yc - a->y) * dxab;
+			const float dxs = part ? dxbc : dxab;
+			SPT_XL = (int)(((longLeft ? xa : xs) - .5f) * 65536.f);
+			SPT_DXL = (int)((longLeft ? dxac : dxs) * 65536.f);
+			SPT_XR = (int)(((longLeft ? xs : xa) - .5f) * 65536.f);
+			SPT_DXR = (int)((longLeft ? dxs : dxac) * 65536.f);
+			const float ox = fx - a->x, oy = yc - a->y;
+			SPT_ZR = (int)((a->iw + ox * diwdx + oy * diwdy) * zs);
+			SPT_ZY = (int)(diwdy * zs);
+			if (p.kind == kLit) {
+				SPT_SR = (int)((a->light + ox * dldx + oy * dldy) * 65536.f) + (512 << 4);
+				SPT_SY = (int)(dldy * 65536.f);
+				SPT_TR = (int)((a->fog + ox * dfdx + oy * dfdy) * 65536.f) + (512 << 4);
+				SPT_TY = (int)(dfdy * 65536.f);
+			} else {
+				SPT_SR = SPT_SY = SPT_TR = SPT_TY = 0;
+			}
+			SPT_GO = go | (uint32_t)(ye - ys) << 16 | ys;
+			++spRuns;
+		}
+		spDirty = true;
+		g_drawPixels += (int)((det < 0 ? -det : det) * .5f);
+		if (p.kind == kLit) {
+			litByTri[litNow] = true;           // (how many runs its rows made isn't known here)
+		}
+		return;
+	}
+	// textured: the unit divides out u and v (u = S x 2^24 / Z, S = u/w x kDepthScale)
+	// at the ends of each run of 16, 32 or 64 pixels.  S and T must stay well inside
+	// 32 bits over the screen, and the texture under 1024 texels a side.
+	if (eng && spTri && p.kind == kTexture && zFast && (!p.fog || fFast) && p.tw <= 1024 && p.th <= 1024
+	    && dxac > -30000.f && dxac < 30000.f && dxab > -30000.f && dxab < 30000.f && dxbc > -30000.f && dxbc < 30000.f) {
+		const float k = kDepthScale, lim = 268435456.f;          // 2^28
+		const float su = MAX(fabsf(a->uw), MAX(fabsf(b->uw), fabsf(c->uw))) * k, sv = MAX(fabsf(a->vw), MAX(fabsf(b->vw), fabsf(c->vw))) * k;
+		if (su < lim && sv < lim && fabsf(duwdx * k) * 640.f < lim && fabsf(dvwdx * k) * 640.f < lim
+		    && fabsf(duwdy * k) * 480.f < lim && fabsf(dvwdy * k) * 480.f < lim) {
+			const float adw = diwdx < 0 ? -diwdx : diwdx;
+			const float iwMin = MIN(a->iw, MIN(b->iw, c->iw));
+			int ln = adw * (64 * 64) < iwMin ? 2 : adw * (32 * 64) < iwMin ? 1 : 0;
+			if (p.fog) {        // (the fog is taken at each run's start: keep runs short where it changes)
+				const int af = fStep < 0 ? -fStep : fStep;
+				while (ln > 0 && af * (16 << ln) >= 4096) {
+					--ln;
+				}
+			}
+			NG_SP_SSTEP = (uint32_t)(int)(duwdx * k);
+			NG_SP_TSTEP = (uint32_t)(int)(dvwdx * k);
+			SPT_CLIP = cx0 | cx1 << 16;
+			SPT_ZX = zStep;
+			SPT_UVMAX = (uint32_t)(p.tw - 1) | (uint32_t)(p.th - 1) << 16;
+			if (p.fog) {
+				SPT_FX = fStep;
+				SPT_FY = (int)(dfdy * 4096.f);
+				SPT_FOGB = (uint32_t)(shadeTab[0] + (LIGHTS - 1) * 256);
+			}
+			const uint32_t go = 0xD0000000u | (p.fog ? 0x20000000u : 0) | (uint32_t)ln << 25;   // depth test, texel 0 skipped, textured
+			const float fx = cx0 + .5f;
+			for (int part = 0; part < 2; ++part) {
+				const int ys = part ? (ymid > y0 ? ymid : y0) : y0, ye = part ? y1 : ymid;
+				if (ye <= ys) {
+					continue;
+				}
+				const float yc = ys + .5f;
+				const float xa = a->x + (yc - a->y) * dxac;
+				const float xs = part ? b->x + (yc - b->y) * dxbc : a->x + (yc - a->y) * dxab;
+				const float dxs = part ? dxbc : dxab;
+				SPT_XL = (int)(((longLeft ? xa : xs) - .5f) * 65536.f);
+				SPT_DXL = (int)((longLeft ? dxac : dxs) * 65536.f);
+				SPT_XR = (int)(((longLeft ? xs : xa) - .5f) * 65536.f);
+				SPT_DXR = (int)((longLeft ? dxs : dxac) * 65536.f);
+				const float ox = fx - a->x, oy = yc - a->y;
+				SPT_ZR = (int)((a->iw + ox * diwdx + oy * diwdy) * zs);
+				SPT_ZY = (int)(diwdy * zs);
+				SPT_SR = (int)((a->uw + ox * duwdx + oy * duwdy) * k);
+				SPT_SY = (int)(duwdy * k);
+				SPT_TR = (int)((a->vw + ox * dvwdx + oy * dvwdy) * k);
+				SPT_TY = (int)(dvwdy * k);
+				if (p.fog) {
+					SPT_FR = (int)((a->fog + ox * dfdx + oy * dfdy) * 4096.f) + 512;
+				}
+				SPT_GO = go | (uint32_t)(ye - ys) << 16 | ys;
+				++spRuns;
+			}
+			spDirty = true;
+			{       // (the area, kept within the box on the screen)
+				const int bx0 = clampi((int)MIN(a->x, MIN(b->x, c->x)), cx0, cx1), bx1 = clampi((int)MAX(a->x, MAX(b->x, c->x)) + 1, cx0, cx1);
+				g_drawPixels += MIN((int)((det < 0 ? -det : det) * .5f), (y1 - y0) * (bx1 - bx0));
+			}
+			return;
+		}
 	}
 	for (int y = y0; y < y1; ++y, xA += dxac, xS += dxS, rIw += diwdy, rUw += duwdy, rVw += dvwdy, rL += dldy, rF += dfdy) {
 		if (y == ymid && y != y0) {
@@ -1034,6 +1165,12 @@ void readyFog(const Corner *c, int n) {
 void readyLit(const Corner *c, int n, int color) {
 	if (spOn) {
 		litNow = (litNow + 1) % LIT_SLOTS;
+		if (litByTri[litNow]) {
+			if (spDirty) {
+				ng_span_wait();
+			}
+			litByTri[litNow] = false;
+		}
 		spFree(litLast[litNow]);
 		litColor = litSlots[litNow];
 	}
@@ -1120,8 +1257,11 @@ Render::Render(const RenderParams *params) {
 		ident[i] = i;
 	}
 	spOn = ng_span_there() && (NG_SP(0) & SPZ_HAS) && !ng_arg("nospan", 0);
+	spTri = spOn && (NG_SP(0) & 0x1000) && !ng_arg("notri", 0);
 	if (spOn) {
 		SPZ_MASK = 0x0FFFFFFF;
+		SPT_FB = (uint32_t)g_frame;
+		SPT_ZB = (uint32_t)zbuf;
 		SPZ_STRIDE = 0;
 		SPZ_CMAP = 0;
 		ng_log("Fade to Black: the core's drawing unit draws");

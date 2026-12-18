@@ -445,7 +445,7 @@ static uint32_t frame_log[200000];
 #define SP_RUN 3
 #define SP_PIX 6
 #define SP_SHARE 6
-static uint32_t sp_r[16] = { [9] = 0xFFFFFFFFu };   // (0.36) 8 CMAP, 9 MASK, 10 STRIDE
+static uint32_t sp_r[64] = { [9] = 0xFFFFFFFFu };   // (0.36) 8 CMAP, 9 MASK, 10 STRIDE; (0.51) 16-35 the triangle unit
 #ifndef SP_CPIX
 #define SP_CPIX 10       // (0.36) a pixel through the colour map, in a line (tb_game spantest: 12800 in ~1350 us)
 #define SP_COLPIX 13     // a pixel of a column (tb_game spantest: 12800 in 1711 us)
@@ -502,6 +502,76 @@ static void sp_count(uint32_t v)
 	sp_r[0] = (d + (st ? st * n : n)) & 0x3FFFFF;
 	sp_runs++; sp_pix += n;
 }
+// (0.51) the triangle unit: a trapezoid's rows, each a run as if the CPU had queued
+// it (the CPU's own registers are left as they were); a write waits until the last
+// one is in the queue
+static uint64_t sp_gen_end;
+#ifndef SP_GROW
+#define SP_GROW 14       // the unit's clocks a row (estimate: edges, 9 for the multiplies, the push)
+#endif
+// the unit's divider: u = A x 2^24 / D (16.16, kept to 0..MAX), a step = A / D (signed)
+static uint32_t sp_divuv(uint32_t a, uint32_t d, uint32_t mx)
+{
+	if (a >> 31) return 0;
+	if ((d >> 26) || (a >> 2) >= d) return 0x3FFFFFFu > mx ? mx : 0x3FFFFFFu;
+	uint32_t q = (uint32_t)(((uint64_t)a << 24) / d) & 0x3FFFFFF;
+	return q > mx ? mx : q;
+}
+static uint32_t sp_divstep(uint32_t a, uint32_t m)
+{
+	uint32_t q = (((a >> 31) ? -a : a) & 0x3FFFFFF) / m;
+	return (a >> 31) ? -q : q;
+}
+static void sp_tri(uint32_t v)
+{
+	uint32_t rows = v >> 16 & 511, y = v & 511, keep[14];
+	if (!rows) return;
+	memcpy(keep, sp_r, sizeof(keep));
+	uint32_t xl = sp_r[16], xr = sp_r[18], zr = sp_r[20], sr = sp_r[23], tr = sp_r[25], fr = sp_r[31];
+	int cx0 = sp_r[27] & 511, cx1 = sp_r[27] >> 16 & 511;
+	uint64_t t0 = clk;
+	for (uint32_t r = 0; r < rows; r++, y++) {
+		int a = (int32_t)(xl + 0xFFFF) >> 16, b = (int32_t)(xr + 0xFFFF) >> 16;
+		int x0 = a < cx0 ? cx0 : a > cx1 ? cx1 : a, x1 = b < cx0 ? cx0 : b > cx1 ? cx1 : b;
+		clk += SP_GROW;
+		if (x1 > x0 && (v >> 28 & 1)) {     // textured: runs of 16 << n, u and v divided out at each end
+			uint32_t m = x0 - cx0, ln = (v >> 25 & 3) > 2 ? 2 : (v >> 25 & 3), len = 16u << ln;
+			uint32_t umax = (sp_r[34] & 0xFFFF) << 16, vmax = sp_r[34] & 0xFFFF0000u;
+			uint32_t cz = zr + m * sp_r[22], cu = sr + m * keep[5], cv = tr + m * keep[6], cf = fr + m * sp_r[33];
+			uint32_t u0 = sp_divuv(cu, cz, umax), v0 = sp_divuv(cv, cz, vmax), x = x0, left = x1 - x0;
+			clk += 60;
+			while (left) {
+				uint32_t n = left >= len ? len : left, u1, v1, su, sv;
+				uint32_t ez = cz + n * sp_r[22], eu = cu + n * keep[5], ev = cv + n * keep[6], ef = cf + n * sp_r[33];
+				u1 = sp_divuv(eu, ez, umax); v1 = sp_divuv(ev, ez, vmax);
+				if (n == len) { su = (int32_t)(u1 - u0) >> (4 + ln); sv = (int32_t)(v1 - v0) >> (4 + ln); clk += 70; }
+				else { su = sp_divstep(u1 - u0, n); sv = sp_divstep(v1 - v0, n); clk += 130; }
+				uint32_t fs = cf >> 12 & 15;
+				sp_r[8] = (!(v >> 29 & 1) || !fs) ? 0 : (sp_r[35] + fs * 2048) & 0x3FFFFF;
+				sp_r[0] = (sp_r[28] + y * 320 + x) & 0x3FFFFF;
+				sp_r[11] = (sp_r[29] + 2 * (y * 320 + x)) & 0x3FFFFF;
+				sp_r[12] = cz << 8; sp_r[13] = sp_r[22] << 8;
+				sp_r[3] = u0; sp_r[4] = v0; sp_r[5] = su; sp_r[6] = sv;
+				sp_count(n | (v >> 31) << 17 | (v >> 30 & 1) << 18);
+				x += n; left -= n; cz = ez; cu = eu; cv = ev; cf = ef; u0 = u1; v0 = v1;
+			}
+		}
+		else if (x1 > x0) {
+			uint32_t m = x0 - cx0;
+			sp_r[0] = (sp_r[28] + y * 320 + x0) & 0x3FFFFF;
+			sp_r[11] = (sp_r[29] + 2 * (y * 320 + x0)) & 0x3FFFFF;
+			sp_r[12] = (zr + m * sp_r[22]) << 8;
+			sp_r[13] = sp_r[22] << 8;
+			sp_r[3] = sr + m * keep[5];
+			sp_r[4] = tr + m * keep[6];
+			sp_count((x1 - x0) | (v >> 31) << 17 | (v >> 30 & 1) << 18);
+		}
+		xl += sp_r[17]; xr += sp_r[19]; zr += sp_r[21]; sr += sp_r[24]; tr += sp_r[26]; fr += sp_r[32];
+	}
+	memcpy(sp_r, keep, sizeof(keep));
+	sp_gen_end = clk;        // (the unit works beside the CPU, which goes on until its next write here)
+	clk = t0;
+}
 
 static uint64_t io_busy;
 static uint32_t io_rd(uint32_t a)
@@ -512,7 +582,7 @@ static uint32_t io_rd(uint32_t a)
 	if ((a >> 28) == 0xF) {
 		unsigned q = 0; for (int i = 0; i < 16; i++) q += sp_done[i] > clk;
 		if (sp_end > clk) sp_polls++;
-		return 0x53500E00u | (sp_end > clk) << 8 | (16 - q);
+		return 0x53501E00u | (sp_end > clk || sp_gen_end > clk) << 8 | (16 - q);
 	}
 	if ((a >> 28) == 0xE) switch (a >> 2 & 15) {
 		case 0: return pi_there; case 1: return pg_sets ? 0x80000000u | pg_sets : 0;
@@ -545,7 +615,7 @@ static void io_wr(uint32_t a, uint32_t v, int n)
 	if ((a >> 28) == 0xA) { memcpy(fb + (a & 0xFFFF), &v, n); return; }
 	if ((a >> 28) == 0xB) { pal[a >> 2 & 255] = v & 0xFFFFFF; return; }
 	if ((a >> 28) == 0xD) { wt_wr(a, v); return; }
-	if ((a >> 28) == 0xF) { if ((a >> 2 & 15) == 7) sp_count(v); else sp_r[a >> 2 & 15] = v; return; }
+	if ((a >> 28) == 0xF) { if (sp_gen_end > clk) clk = sp_gen_end; if ((a >> 2 & 63) == 7) sp_count(v); else if ((a >> 2 & 63) == 30) sp_tri(v); else sp_r[a >> 2 & 63] = v; return; }
 	if ((a >> 28) == 0xE) {
 		if ((a >> 2 & 15) == 1) { pg_sets = v >> 31 && pi_there ? v & 511 : 0; memset(pg_tag, 0, sizeof(pg_tag)); memset(pg_dirty, 0, sizeof(pg_dirty)); if (pg_sets > 256) pg_sets = 256; }
 		return;

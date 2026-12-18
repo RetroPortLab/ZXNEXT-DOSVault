@@ -10,7 +10,7 @@ reg clk = 0, rst = 1;
 always #5 clk = ~clk;
 
 reg         wr = 0;
-reg   [3:0] ra = 0;
+reg   [5:0] ra = 0;
 reg  [31:0] wd = 0;
 wire [31:0] status;
 wire        full, busy;
@@ -61,9 +61,12 @@ always @(posedge clk) begin
 	end
 end
 
-task reg_w(input [3:0] a, input [31:0] v);
+// (as game_sys does: a write waits while the engine says so)
+task reg_w(input [5:0] a, input [31:0] v);
 	begin
-		@(negedge clk); wr = 1; ra = a; wd = v;
+		@(negedge clk); ra = a; wd = v;
+		#1 while (full) @(negedge clk);
+		wr = 1;
 		@(negedge clk); wr = 0;
 	end
 endtask
