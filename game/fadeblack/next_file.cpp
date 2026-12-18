@@ -194,7 +194,8 @@ int fileRead(File *fp, void *buf, int size) {
 			memcpy(to + done, fp->buf + (at - fp->bufAt), k);
 			done += k;
 			fp->pos += k;
-		} else if (size - done >= (int)sizeof(fp->buf)) {
+		} else if (size - done >= (int)sizeof(fp->buf) && (uint32_t)(to + done) < (uint32_t)NG_PAGED) {
+			// (the control CPU writes into the SRAM: the Pi's memory takes it by the buffer)
 			// a big read goes straight to its place
 			const int r = ng_read(fp->h, at, to + done, size - done);
 			if (r <= 0) {

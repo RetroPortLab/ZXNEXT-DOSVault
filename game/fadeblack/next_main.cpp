@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <malloc.h>
 #include "file.h"
 #include "stub.h"
 #include "mixer.h"
@@ -160,6 +161,54 @@ static void readEvents(GameStub *stub) {
 	}
 }
 
+// ------------------------------------------------------------ a level's data
+// A level is 2.5-3.5 MB of models, pictures and sounds: more than the SRAM has
+// room for next to the program.  With the Pi there its memory holds them,
+// behind a 1 MB pool in the SRAM (the pages in use); without, the heap tries.
+#define POOL_SETS 64                     // x 16 KB: 1 MB
+static bool _paged;
+static uint8_t *_levelNext;
+
+static void pagerStart() {
+	if (ng_arg("nopager", 0)) {
+		return;
+	}
+	void *pool = memalign(POOL_SETS * 16384, POOL_SETS * 16384);
+	if (pool && ng_pager_on(pool, POOL_SETS)) {
+		_paged = true;
+		_levelNext = (uint8_t *)NG_PAGED;
+		ng_log("Fade to Black: level data in the Pi's memory");
+	} else {
+		free(pool);
+	}
+}
+
+extern "C" void f2b_level_reset(void) {
+	_levelNext = (uint8_t *)NG_PAGED;
+}
+
+extern "C" void *f2b_level_alloc(uint32_t n) {
+	if (!_paged) {
+		void *p = malloc(n);
+		if (!p) {
+			ng_exit("Out of memory: this level needs the Pi memory pager (a Pi Zero on the Next)");
+		}
+		return p;
+	}
+	uint8_t *p = _levelNext;
+	_levelNext += (n + 15) & ~15u;
+	if (_levelNext > (uint8_t *)NG_PAGED + (NG_PAGED_MB << 20)) {
+		ng_exit("Out of the Pi's memory");
+	}
+	return p;
+}
+
+extern "C" void f2b_level_free(void *p) {
+	if ((uint32_t)p < (uint32_t)NG_PAGED) {
+		free(p);
+	}
+}
+
 // ------------------------------------------------------------ the start
 static char _dataPath[160] = "/nextdosvault/fadeblack";
 static char _savePath[160] = "/nextdosvault/fadeblack/saves";
@@ -181,7 +230,8 @@ int main(int argc, char **argv) {
 	if ((a = ng_arg("saves", 0))) {
 		snprintf(_savePath, sizeof(_savePath), "%s", a);
 	}
-	// the music's memory first, while there is room
+	// the pager's pool and the music's memory first, while there is room
+	pagerStart();
 	f2b_music_start();
 
 	static char dataArg[180], saveArg[180];

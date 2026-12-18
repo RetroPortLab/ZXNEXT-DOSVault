@@ -251,6 +251,25 @@ static const char *host(uint32_t a)
 	snprintf(p, sizeof(p), "%s%s", folder, strncmp(s, "/doom", 5) ? s : s + 5);
 	return p;
 }
+#include <dirent.h>
+#include <strings.h>
+// FatFs ignores case: find each part of the path the same way (keeps the name as given when missing)
+static void ci_path(char *p)
+{
+	char out[400] = "", part[256]; const char *s = p; int first = 1;
+	if (*s == '/') { strcpy(out, "/"); s++; }
+	while (*s) {
+		const char *e = strchr(s, '/'); size_t n = e ? (size_t)(e - s) : strlen(s);
+		if (n >= sizeof(part)) return;
+		memcpy(part, s, n); part[n] = 0;
+		DIR *d = opendir(out[0] ? out : "."); struct dirent *de;
+		if (d) { while ((de = readdir(d))) if (!strcasecmp(de->d_name, part)) { strcpy(part, de->d_name); break; } closedir(d); }
+		if (!first && out[strlen(out) - 1] != '/') strcat(out, "/");
+		strcat(out, part); first = 0;
+		s += n; if (*s == '/') s++;
+	}
+	strcpy(p, out);
+}
 static uint64_t rq_busy;
 static void request(uint32_t a)
 {
@@ -259,7 +278,7 @@ static void request(uint32_t a)
 	uint64_t cost = 300;                       // us
 	switch (op) {
 	case 1: {
-		const char *p = host(mem);
+		char *p = (char *)host(mem); ci_path(p);
 		for (h = 0; h < 8 && fh[h]; h++) ;
 		if (h == 8) break;
 		fh[h] = fopen(p, at == 1 ? "w+b" : at == 2 ? "r+b" : "rb");
@@ -566,6 +585,7 @@ static uint32_t *csr(uint32_t n)
 static void trap(uint32_t cause, uint32_t val)
 {
 	mepc = pc; mcause = cause; mtval = val;
+	if (!(cause >> 31) && getenv("NG_TRAPREGS")) { fprintf(stderr, "trap %u at %08X (%08X):", cause, pc, val); for (int i = 1; i < 32; i++) fprintf(stderr, " x%d=%08X", i, x[i]); fprintf(stderr, "\n"); }
 	mstatus = (mstatus & ~0x88) | (mstatus & 8) << 4;
 	pc = mtvec & ~3;
 	clk += 4;

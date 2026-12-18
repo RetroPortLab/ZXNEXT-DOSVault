@@ -7,6 +7,9 @@
 #include "file.h"
 #include "trigo.h"
 #include "resource.h"
+#ifdef NEXT
+#include "next_f2b.h"
+#endif
 
 static const char *_levelsPsx[] = {
 	"1", "2a", "2b", "2c", "3", "4a", "4b", "4c", "5a", "5b", "5c", "6a", "6b"
@@ -461,6 +464,9 @@ void Resource::loadLevelData(int levelNum) {
 	char filename[32];
 
 	const char *levelName = _levelDescriptionsTable[levelNum].name;
+#ifdef NEXT
+	f2b_level_reset(); // NEXTDOSVAULT: a level's data goes in the Pi's memory when it's there
+#endif
 	for (uint32_t i = 0; i < ARRAYSIZE(_resLoadDataTable); ++i) {
 		snprintf(filename, sizeof(filename), "%s.%s", levelName, _resLoadDataTable[i].ext);
 		int type = _resLoadDataTable[i].type;
@@ -472,7 +478,11 @@ void Resource::loadLevelData(int levelNum) {
 		// free previously loaded data
 		for (uint32_t j = 0; j < _treesTableCount[type]; ++j) {
 			ResTreeNode *node = &_treesTable[type][j];
+#ifdef NEXT
+			f2b_level_free(node->data);
+#else
 			free(node->data);
+#endif
 			memset(node, 0, sizeof(ResTreeNode));
 		}
 		free(_treesTable[type]);
@@ -493,7 +503,11 @@ void Resource::loadLevelData(int levelNum) {
 		for (uint32_t j = 0; j < count; ++j) {
 			ResTreeNode *node = &_treesTable[type][j];
 			if (node->dataSize != 0) {
+#ifdef NEXT
+				node->data = (uint8_t *)f2b_level_alloc(node->dataSize);
+#else
 				node->data = (uint8_t *)malloc(node->dataSize);
+#endif
 				if (node->data) {
 					fileSetPos(fp, node->dataOffset, kFilePosition_SET);
 					fileRead(fp, node->data, node->dataSize);
@@ -543,7 +557,11 @@ void Resource::unload(int type, int16_t key) {
 	assert(key > 0 && key < _treesTableCount[type]);
 	ResTreeNode *node = &_treesTable[type][key];
 	if (node->data) {
+#ifdef NEXT
+		f2b_level_free(node->data);
+#else
 		free(node->data);
+#endif
 		node->data = 0;
 	}
 	node->dataSize = 0;
