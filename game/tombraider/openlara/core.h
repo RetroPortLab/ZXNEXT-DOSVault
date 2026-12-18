@@ -19,6 +19,7 @@
     #define _GAPI_SW     1
     #undef OS_PTHREAD_MT
     #define INV_SINGLE_PLAYER
+    #include "../next_tr.h"     // ngame.h: the card's reads (utils.h's Stream)
 #elif defined(WINAPI_FAMILY) && (WINAPI_FAMILY == WINAPI_FAMILY_PHONE_APP)
     #define _OS_WP8      1
     #define _GAPI_D3D11  1

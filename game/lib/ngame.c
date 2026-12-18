@@ -17,9 +17,13 @@ extern char ng_args[896];
 static game_request rq __attribute__((aligned(32)));
 #define RQ ((volatile game_request *)NG_UNCACHED(&rq))
 
+static struct { int h; uint32_t at; } fd_[8];        // newlib's descriptors 3 .. 10
+static int async_on, async_res;          // a read started by ng_read_start (one at a time)
+
 static int request(int op, int h, uint32_t at, const void *mem, uint32_t n)
 {
 	while (NG_REQUEST & 1) ;
+	if (async_on) { async_res = RQ->result; async_on = 0; }
 	RQ->op = op; RQ->h = h; RQ->at = at; RQ->mem = (uint32_t)mem; RQ->n = n; RQ->result = -1;
 	(void)RQ->result;                     // (read back: the words are in the SRAM)
 	NG_REQUEST = (uint32_t)&rq;
@@ -62,6 +66,30 @@ int ng_read(int h, uint32_t at, void *to, uint32_t n)
 	ng_cache_flush();
 	return r;
 }
+// a read that goes on while the game does (the control CPU reads the card):
+// into the SRAM only, and the game reads it through NG_UNCACHED, or after
+// ng_cache_flush.  Any other request waits for it first.
+int ng_read_start(int h, uint32_t at, void *to, uint32_t n)
+{
+	if (!in_sram(to, n)) return -1;
+	while (NG_REQUEST & 1) ;
+	if (async_on) { async_res = RQ->result; async_on = 0; }
+	RQ->op = RQ_READ; RQ->h = h; RQ->at = at; RQ->mem = (uint32_t)to; RQ->n = n; RQ->result = -1;
+	(void)RQ->result;
+	NG_REQUEST = (uint32_t)&rq;
+	async_on = 1;
+	return 0;
+}
+int ng_read_poll(void)
+{
+	if (async_on) {
+		if (NG_REQUEST & 1) return -2;
+		async_res = RQ->result; async_on = 0;
+	}
+	return async_res;
+}
+int ng_fd_handle(int fd) { return fd >= 3 && fd < 11 && fd_[fd - 3].h ? fd_[fd - 3].h - 1 : -1; }
+
 int ng_write(int h, uint32_t at, const void *from, uint32_t n)
 {
 	if (!in_sram(from, n)) {
@@ -202,7 +230,6 @@ void ng_main(void)
 }
 
 // ------------------------------------------------------------ newlib
-static struct { int h; uint32_t at; } fd_[8];        // descriptors 3 .. 10
 
 int _open(const char *path, int flags, int mode)
 {

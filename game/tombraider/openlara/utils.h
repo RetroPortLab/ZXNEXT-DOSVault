@@ -1715,6 +1715,77 @@ struct Stream {
     int         bufferIndex;
     bool        buffering;
     uint32      baseOffset;
+#ifdef _OS_NEXT
+    // NEXTDOSVAULT: two blocks in the SRAM, the next one read from the card
+    // while the game goes on (the music's 176 KB a second waited for the card)
+    char        *nextMem;       // 2 x STREAM_BUFFER_SIZE
+    int         nextHandle, nextCur, nextAhead;
+    static Stream *nextAsync;   // whose read is under way
+    static void nextWait(Stream *s) { if (nextAsync == s) { while (ng_read_poll() == -2) ; nextAsync = NULL; } }
+
+    // the blocks: a few pairs in the program's own memory (the heap may have
+    // none left by the time the music starts)
+    #define NEXT_SLOTS 3
+    static char nextSlots[NEXT_SLOTS][2 * STREAM_BUFFER_SIZE] __attribute__((aligned(32)));
+    static Stream *nextSlotOf[NEXT_SLOTS];
+    #define NEXT_NONE ((char*)1)    // no pair free: OpenLara's own way
+
+    bool nextBlock(int b) {
+        if (nextMem == NEXT_NONE) {
+            return false;
+        }
+        if (!nextMem) {
+            int i = 0;
+            while (i < NEXT_SLOTS && nextSlotOf[i]) i++;
+            nextHandle = ng_fd_handle(fileno(f));
+            if (i == NEXT_SLOTS || nextHandle < 0) {
+                nextMem = NEXT_NONE;
+                return false;
+            }
+            nextSlotOf[i] = this;
+            nextMem = nextSlots[i];
+            ng_cache_flush();       // (nothing of it in the cache: the card's reads go past it)
+            nextCur = 0;
+            nextAhead = -1;
+        }
+        bool have = false;
+        if (nextAhead == b) {
+            if (nextAsync == this) {
+                int r;
+                while ((r = ng_read_poll()) == -2) ;
+                nextAsync = NULL;
+                have = r >= 0;
+            }
+            if (have) nextCur ^= 1;
+        }
+        nextAhead = -1;
+        nextWait(this);
+        char *cur = nextMem + nextCur * STREAM_BUFFER_SIZE;
+        if (!have) {
+            ng_read(nextHandle, baseOffset + b * STREAM_BUFFER_SIZE, cur, min(STREAM_BUFFER_SIZE, size - b * STREAM_BUFFER_SIZE));
+        }
+        buffer = (char*)NG_UNCACHED(cur);
+        bufferIndex = b;
+
+        const int nb = b + 1;
+        if (nb * STREAM_BUFFER_SIZE < size && !nextAsync) {
+            char *other = nextMem + (nextCur ^ 1) * STREAM_BUFFER_SIZE;
+            if (ng_read_start(nextHandle, baseOffset + nb * STREAM_BUFFER_SIZE, other, min(STREAM_BUFFER_SIZE, size - nb * STREAM_BUFFER_SIZE)) == 0) {
+                nextAsync = this;
+                nextAhead = nb;
+            }
+        }
+        return true;
+    }
+    void nextFree() {
+        if (nextMem && nextMem != NEXT_NONE) {
+            nextWait(this);
+            for (int i = 0; i < NEXT_SLOTS; i++) if (nextSlotOf[i] == this) nextSlotOf[i] = NULL;
+            buffer = NULL;
+        }
+        nextMem = NULL;
+    }
+#endif
 
     struct Pack
     {
@@ -1909,10 +1980,16 @@ private:
 public:
 
     Stream(const char *name, const void *data, int size, Callback *callback = NULL, void *userData = NULL) : callback(callback), userData(userData), f(NULL), data((char*)data), name(NULL), size(size), pos(0), buffer(NULL) {
+    #ifdef _OS_NEXT
+        nextMem = NULL;
+    #endif
         this->name = StrUtils::copy(name);
     }
 
     Stream(const char *name, Callback *callback = NULL, void *userData = NULL) : callback(callback), userData(userData), f(NULL), data(NULL), name(NULL), size(-1), pos(0), buffer(NULL), buffering(true), baseOffset(0) {
+    #ifdef _OS_NEXT
+        nextMem = NULL;
+    #endif
         if (!name && callback) {
             callback(NULL, userData);
             delete this;
@@ -1975,6 +2052,9 @@ public:
 
     ~Stream() {
         delete[] name;
+    #ifdef _OS_NEXT
+        nextFree();
+    #endif
         delete[] buffer;
         if (f) fclose(f);
     }
@@ -2193,6 +2273,30 @@ public:
 
             uint8 *ptr = (uint8*)data;
 
+        #ifdef _OS_NEXT
+            if (count >= 2 * STREAM_BUFFER_SIZE) {      // (a big one: straight from the card)
+                ng_read(ng_fd_handle(fileno(f)), baseOffset + pos, ptr, count);
+                pos += count;
+                return;
+            }
+            while (count > 0 && nextMem != NEXT_NONE) {
+                int bIndex = pos / STREAM_BUFFER_SIZE;
+                if (bufferIndex != bIndex && !nextBlock(bIndex)) {
+                    break;
+                }
+                int bPos   = pos % STREAM_BUFFER_SIZE;
+                int delta  = min(STREAM_BUFFER_SIZE - bPos, count);
+                memcpy(ptr, buffer + bPos, delta);
+                count -= delta;
+                pos   += delta;
+                ptr   += delta;
+            }
+            if (count <= 0) {
+                return;
+            }
+            bufferIndex = -1;           // (OpenLara's own way, from here)
+        #endif
+
             while (count > 0) {
                 int bIndex = pos / STREAM_BUFFER_SIZE;
 
@@ -2317,6 +2421,11 @@ public:
 };
 
 Stream::Pack* Stream::packs[MAX_PACKS];
+#ifdef _OS_NEXT
+Stream *Stream::nextAsync;
+char Stream::nextSlots[NEXT_SLOTS][2 * STREAM_BUFFER_SIZE];
+Stream *Stream::nextSlotOf[NEXT_SLOTS];
+#endif
 Array<char*> Stream::fileList;
 
 #ifdef OS_FILEIO_CACHE

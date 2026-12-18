@@ -268,6 +268,17 @@ namespace Sound {
         virtual int decode(Frame *frames, int count) {
             if (stream->pos - offset >= size) return 0;
 
+        #ifdef _OS_NEXT
+            // NEXTDOSVAULT: CD music (44100 Hz 16-bit stereo WAV) a block at a time, not a frame
+            if (bits == 16 && channels == 2 && freq == 44100) {
+                int n = min(count, (size - (stream->pos - offset)) / 4);
+                if (n > 0) {
+                    stream->raw(frames, n * 4);
+                    return n;
+                }
+            }
+        #endif
+
             // ! in the original game series only 11025 and 22050 Hz single channel samples were used ! //
 
             Frame frame;

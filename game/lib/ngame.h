@@ -142,6 +142,9 @@ static inline void ng_pcm(int l, int r) { NG_PCM = ((uint32_t)l << 16) | (r & 0x
 int  ng_open(const char *path, int mode);      // a handle (0-7), or < 0
 int  ng_size(int h);
 int  ng_read(int h, uint32_t at, void *to, uint32_t n);         // bytes read, or < 0
+int  ng_read_start(int h, uint32_t at, void *to, uint32_t n);   // a read into the SRAM that goes on meanwhile (0.44)
+int  ng_read_poll(void);                                        // -2 while it goes on, then bytes read (or < 0)
+int  ng_fd_handle(int fd);                                      // newlib's file descriptor's handle, or -1
 int  ng_write(int h, uint32_t at, const void *from, uint32_t n);
 void ng_close(int h);
 int  ng_delete(const char *path);
