@@ -335,6 +335,17 @@ struct ScreenCorner {
 
 const float kDepthScale = 8.f * 65535.f;
 
+// ceilf to an int in one instruction (rounding up)
+inline int ceili(float f) {
+#ifdef NEXT
+	int r;
+	asm("fcvt.w.s %0, %1, rup" : "=r"(r) : "f"(f));
+	return r;
+#else
+	return (int)ceilf(f);
+#endif
+}
+
 inline int clampi(int v, int lo, int hi) {
 	return v < lo ? lo : v > hi ? hi : v;
 }
@@ -359,7 +370,7 @@ void drawTriangle(const ScreenCorner *a, const ScreenCorner *b, const ScreenCorn
 	GRAD(light, dldx, dldy)
 	GRAD(fog, dfdx, dfdy)
 #undef GRAD
-	int y0 = (int)ceilf(a->y - .5f), y1 = (int)ceilf(c->y - .5f);
+	int y0 = ceili(a->y - .5f), y1 = ceili(c->y - .5f);
 	y0 = clampi(y0, vy, vy + vh);
 	y1 = clampi(y1, vy, vy + vh);
 	const float dxac = (c->x - a->x) / (c->y - a->y);
@@ -376,7 +387,7 @@ void drawTriangle(const ScreenCorner *a, const ScreenCorner *b, const ScreenCorn
 		const float xs = yc < b->y ? a->x + (yc - a->y) * dxab : b->x + (yc - b->y) * dxbc;
 		const float xl = longLeft ? xl0 : xs;
 		const float xr = longLeft ? xs : xl0;
-		int x0 = (int)ceilf(xl - .5f), x1 = (int)ceilf(xr - .5f);
+		int x0 = ceili(xl - .5f), x1 = ceili(xr - .5f);
 		x0 = clampi(x0, vx, vx + vw);
 		x1 = clampi(x1, vx, vx + vw);
 		if (x0 >= x1) {
@@ -387,87 +398,162 @@ void drawTriangle(const ScreenCorner *a, const ScreenCorner *b, const ScreenCorn
 		float iw = a->iw + px * diwdx + py * diwdy;
 		uint8_t *dst = g_frame + y * W;
 		uint16_t *zp = zbuf + y * W;
-		int z = (int)(iw * kDepthScale * 65536.f) ;
-		const int dz = (int)(diwdx * kDepthScale * 65536.f);
-		(void)z;
-		// depth: 16.16, kept below 65535
-		int64_t zz = (int64_t)(iw * kDepthScale * 65536.f);
-		const int64_t dzz = (int64_t)(diwdx * kDepthScale * 65536.f);
-		(void)dz;
+		// depth: 24.8 (a 32-bit int: the FPU converts it, no library call), kept
+		// below 65535.  Everything here is linear along the run, so its two ends
+		// are kept in range and the pixels between need no checks.
+		const int n = x1 - x0;
+		const int zMax = 65535 << 8;
+		int zz = clampi((int)(iw * kDepthScale * 256.f), 0, zMax);
+		int dzz = 0;
+		if (n > 1) {
+			const int zEnd = clampi((int)((iw + diwdx * (n - 1)) * kDepthScale * 256.f), 0, zMax);
+			dzz = (zEnd - zz) / (n - 1);
+		}
+		uint16_t *zq = zp + x0;
+		uint8_t *d = dst + x0;
+		const bool zt = depthTest;
 		switch (p.kind) {
-		case kSolid:
+		case kSolid: {
+				const uint8_t color = p.color;
+				if (!zt) {
+					memset(d, color, n);
+					break;
+				}
+				for (int k = 0; k < n; ++k, zz += dzz) {
+					const int zv = zz >> 8;
+					if (zv > zq[k]) {
+						zq[k] = zv;
+						d[k] = color;
+					}
+				}
+			}
+			break;
 		case kTint: {
-				const int color = p.color;
-				for (int x = x0; x < x1; ++x, zz += dzz) {
-					int zv = (int)(zz >> 16);
-					zv = zv > 65535 ? 65535 : zv < 0 ? 0 : zv;
-					if (depthTest) {
-						if (zv <= zp[x]) {
+				const uint8_t *tab = p.tab;
+				for (int k = 0; k < n; ++k, zz += dzz) {
+					const int zv = zz >> 8;
+					if (zt) {
+						if (zv <= zq[k]) {
 							continue;
 						}
-						zp[x] = zv;
+						zq[k] = zv;
 					}
-					dst[x] = p.kind == kSolid ? color : p.tab[dst[x]];
+					d[k] = tab[d[k]];
 				}
 			}
 			break;
 		case kLit: {
-				int l = (int)((a->light + px * dldx + py * dldy) * 4096.f);
-				int f = (int)((a->fog + px * dfdx + py * dfdy) * 4096.f);
-				const int dl = (int)(dldx * 4096.f), df = (int)(dfdx * 4096.f);
-				for (int x = x0; x < x1; ++x, zz += dzz, l += dl, f += df) {
-					int zv = (int)(zz >> 16);
-					zv = zv > 65535 ? 65535 : zv < 0 ? 0 : zv;
-					if (depthTest) {
-						if (zv <= zp[x]) {
+				// light and fog in 20.12, their ends kept in the tables
+				const int lMax = (LIGHTS << 12) - 1, fMax = (FOGS << 12) - 1;
+				const float l0 = a->light + px * dldx + py * dldy, f0 = a->fog + px * dfdx + py * dfdy;
+				int l = clampi((int)(l0 * 4096.f), 0, lMax);
+				int f = clampi((int)(f0 * 4096.f), 0, fMax);
+				int dl = 0, df = 0;
+				if (n > 1) {
+					dl = (clampi((int)((l0 + dldx * (n - 1)) * 4096.f), 0, lMax) - l) / (n - 1);
+					df = (clampi((int)((f0 + dfdx * (n - 1)) * 4096.f), 0, fMax) - f) / (n - 1);
+				}
+				if (dl == 0 && df == 0) {
+					const uint8_t color = litColor[(f >> 12) * LIGHTS + (l >> 12)];
+					for (int k = 0; k < n; ++k, zz += dzz) {
+						const int zv = zz >> 8;
+						if (zt) {
+							if (zv <= zq[k]) {
+								continue;
+							}
+							zq[k] = zv;
+						}
+						d[k] = color;
+					}
+					break;
+				}
+				for (int k = 0; k < n; ++k, zz += dzz, l += dl, f += df) {
+					const int zv = zz >> 8;
+					if (zt) {
+						if (zv <= zq[k]) {
 							continue;
 						}
-						zp[x] = zv;
+						zq[k] = zv;
 					}
-					const int li = clampi(l >> 12, 0, LIGHTS - 1), fi = clampi(f >> 12, 0, FOGS - 1);
-					dst[x] = litColor[fi * LIGHTS + li];
+					d[k] = litColor[(f >> 12) * LIGHTS + (l >> 12)];
 				}
 			}
 			break;
 		case kTexture: {
 				float uw = a->uw + px * duwdx + py * duwdy;
 				float vw = a->vw + px * dvwdx + py * dvwdy;
-				int f = (int)((a->fog + px * dfdx + py * dfdy) * 4096.f);
-				const int df = (int)(dfdx * 4096.f);
+				const int fMax = (FOGS << 12) - 1;
+				const float f0 = a->fog + px * dfdx + py * dfdy;
+				int f = clampi((int)(f0 * 4096.f), 0, fMax);
+				int df = 0;
+				if (n > 1) {
+					df = (clampi((int)((f0 + dfdx * (n - 1)) * 4096.f), 0, fMax) - f) / (n - 1);
+				}
 				const int umax = (p.tw - 1) << 16, vmax = (p.th - 1) << 16;
 				const uint8_t *tex = p.tex;
 				const int tw = p.tw;
+				const int dither = p.dither;
+				const uint8_t *fogTab = p.fog ? shadeTab[0] : 0;     // [fog * LIGHTS + LIGHTS - 1][t]
+				const uint8_t *by = bayer4 + (y & 3) * 4;
 				int x = x0;
 				float w0 = 1.f / iw;
 				int u = clampi((int)(uw * w0 * 65536.f), 0, umax);
 				int v = clampi((int)(vw * w0 * 65536.f), 0, vmax);
 				while (x < x1) {
-					const int n = x1 - x < 16 ? x1 - x : 16;
-					iw += diwdx * n;
-					uw += duwdx * n;
-					vw += dvwdx * n;
+					const int m = x1 - x < 16 ? x1 - x : 16;
+					iw += diwdx * m;
+					uw += duwdx * m;
+					vw += dvwdx * m;
 					const float w1 = 1.f / iw;
 					const int u1 = clampi((int)(uw * w1 * 65536.f), 0, umax);
 					const int v1 = clampi((int)(vw * w1 * 65536.f), 0, vmax);
-					const int du = (u1 - u) / n, dv = (v1 - v) / n;
-					for (int k = 0; k < n; ++k, ++x, zz += dzz, f += df, u += du, v += dv) {
-						const int t = tex[(v >> 16) * tw + (u >> 16)];
-						if (!t) {
-							continue;
+					const int du = m == 16 ? (u1 - u) >> 4 : (u1 - u) / m, dv = m == 16 ? (v1 - v) >> 4 : (v1 - v) / m;
+					uint16_t *zr = zp + x;
+					uint8_t *dr = dst + x;
+					const int fa = f >> 12, fb = (f + df * (m - 1)) >> 12;
+					if (!dither && zt && (!fogTab || fa == fb)) {
+						// (the usual case: opaque, and one fog step over the 16 pixels)
+						if (!fogTab || fa == 0) {
+							for (int k = 0; k < m; ++k, zz += dzz, u += du, v += dv) {
+								const int t = tex[(v >> 16) * tw + (u >> 16)];
+								const int zv = zz >> 8;
+								if (t && zv > zr[k]) {
+									zr[k] = zv;
+									dr[k] = t;
+								}
+							}
+						} else {
+							const uint8_t *row = fogTab + (fa * LIGHTS + LIGHTS - 1) * 256;
+							for (int k = 0; k < m; ++k, zz += dzz, u += du, v += dv) {
+								const int t = tex[(v >> 16) * tw + (u >> 16)];
+								const int zv = zz >> 8;
+								if (t && zv > zr[k]) {
+									zr[k] = zv;
+									dr[k] = row[t];
+								}
+							}
 						}
-						if (p.dither && (int)bayer4[(y & 3) * 4 + (x & 3)] * 16 + 8 >= p.dither) {
-							continue;
-						}
-						int zv = (int)(zz >> 16);
-						zv = zv > 65535 ? 65535 : zv < 0 ? 0 : zv;
-						if (depthTest) {
-							if (zv <= zp[x]) {
+						f += df * m;
+					} else {
+						for (int k = 0; k < m; ++k, zz += dzz, f += df, u += du, v += dv) {
+							const int t = tex[(v >> 16) * tw + (u >> 16)];
+							if (!t) {
 								continue;
 							}
-							zp[x] = zv;
+							if (dither && (int)by[(x + k) & 3] * 16 + 8 >= dither) {
+								continue;
+							}
+							const int zv = zz >> 8;
+							if (zt) {
+								if (zv <= zr[k]) {
+									continue;
+								}
+								zr[k] = zv;
+							}
+							dr[k] = fogTab ? fogTab[((f >> 12) * LIGHTS + LIGHTS - 1) * 256 + t] : t;
 						}
-						dst[x] = p.fog ? shadeTab[clampi(f >> 12, 0, FOGS - 1) * LIGHTS + LIGHTS - 1][t] : t;
 					}
+					x += m;
 					u = u1;
 					v = v1;
 				}

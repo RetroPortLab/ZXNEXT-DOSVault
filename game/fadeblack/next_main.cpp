@@ -167,6 +167,7 @@ static void readEvents(GameStub *stub) {
 // behind a 1 MB pool in the SRAM (the pages in use); without, the heap tries.
 #define POOL_SETS 64                     // x 16 KB: 1 MB
 static bool _paged;
+bool g_skipCutscenes;
 static uint8_t *_levelNext;
 
 static void pagerStart() {
@@ -231,6 +232,7 @@ int main(int argc, char **argv) {
 		snprintf(_savePath, sizeof(_savePath), "%s", a);
 	}
 	// the pager's pool and the music's memory first, while there is room
+	g_skipCutscenes = ng_arg("nocin", 0) != 0;   // (for tests)
 	pagerStart();
 	f2b_music_start();
 

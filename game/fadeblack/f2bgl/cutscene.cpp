@@ -4,6 +4,9 @@
  */
 
 #include "cutscene.h"
+#ifdef NEXT
+extern bool g_skipCutscenes;
+#endif
 #include "file.h"
 
 Cutscene::Cutscene(Render *render, Game *g, Sound *snd) {
@@ -47,6 +50,11 @@ bool Cutscene::load(int num) {
 }
 
 bool Cutscene::update(uint32_t ticks) {
+#ifdef NEXT
+	if (g_skipCutscenes) { // NEXTDOSVAULT: (for tests) films end at once
+		return false;
+	}
+#endif
 	return _player->update(ticks);
 }
 
