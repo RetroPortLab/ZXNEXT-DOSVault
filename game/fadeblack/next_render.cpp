@@ -25,6 +25,7 @@
 
 uint8_t g_frame[320 * 200] __attribute__((aligned(32)));      // next_main.cpp shows it
 bool g_paletteChanged = true;
+uint32_t g_drawUs, g_drawTris, g_drawPixels; // (the speed line: next_main.cpp)
 const uint8_t *g_overlayPalette;        // a film's own colours while it shows (0: the game's)
 
 namespace {
@@ -352,6 +353,7 @@ inline int clampi(int v, int lo, int hi) {
 
 // one triangle, its corners on the screen
 void drawTriangle(const ScreenCorner *a, const ScreenCorner *b, const ScreenCorner *c, const Paint &p) {
+	++g_drawTris;
 	// sorted by y
 	if (b->y < a->y) { const ScreenCorner *t = a; a = b; b = t; }
 	if (c->y < a->y) { const ScreenCorner *t = a; a = c; c = t; }
@@ -402,6 +404,7 @@ void drawTriangle(const ScreenCorner *a, const ScreenCorner *b, const ScreenCorn
 		// below 65535.  Everything here is linear along the run, so its two ends
 		// are kept in range and the pixels between need no checks.
 		const int n = x1 - x0;
+		g_drawPixels += n;
 		const int zMax = 65535 << 8;
 		int zz = clampi((int)(iw * kDepthScale * 256.f), 0, zMax);
 		int dzz = 0;
@@ -619,7 +622,14 @@ float lightOf(const Vertex &v) {
 
 // a polygon in clip space: cut at the near plane (w = 1), onto the screen,
 // then as a fan of triangles
+void drawPolygonTimed(Corner *in, int n, const Paint &p);
 void drawPolygon(Corner *in, int n, const Paint &p) {
+	const uint32_t t = NG_US;
+	drawPolygonTimed(in, n, p);
+	g_drawUs += NG_US - t;
+}
+
+void drawPolygonTimed(Corner *in, int n, const Paint &p) {
 	Corner buf[2][24];
 	Corner *src = in;
 	int count = n;

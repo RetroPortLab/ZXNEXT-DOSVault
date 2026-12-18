@@ -80,7 +80,31 @@ extern "C" void mixer_irq(void) {
 	}
 }
 
+// ------------------------------------------------------------ the profiler (EXTEND + 4)
+// Where the processor is, at each sound and music interrupt (a few hundred
+// times a second), counted per 64 bytes of program; EXTEND + 4 again writes
+// prof.bin to the saves folder (sim/hwprof.py reads it, with the program's elf).
+#define PROF_SHIFT 6
+#define PROF_SPAN  0x80000
+#define PROF_BINS  (PROF_SPAN >> PROF_SHIFT)
+static uint16_t _prof[PROF_BINS];
+static volatile uint32_t _profOn, _profN, _profOther;
+static uint32_t _profUs;
+
+static inline void profSample() {
+	const uint32_t pc = ng_irq_pc;
+	if (pc < PROF_SPAN && _prof[pc >> PROF_SHIFT] != 0xFFFF) {
+		++_prof[pc >> PROF_SHIFT];
+	} else {
+		++_profOther;
+	}
+	++_profN;
+}
+
 static __attribute__((noinline)) void irqWork(uint32_t cause) {
+	if (_profOn) {
+		profSample();
+	}
 	if (cause == 7) {
 		NG_TIMER_ACK = 1;
 		opl_tick();
@@ -141,6 +165,109 @@ static int keyOf(int code) {
 	return 0;
 }
 
+// ------------------------------------------------------------ the speed line (EXTEND + 3)
+// Each second: frames a second, and per frame in ms: the game's own work, the
+// drawing of polygons, waiting for the Pi's memory, the rest (copy to the
+// screen, sound, music); and the triangles and pixels drawn.
+extern uint32_t g_drawUs, g_drawTris, g_drawPixels;
+static bool _paged;                  // a level's data is in the Pi's memory
+static bool _perfOn;
+static char _perfLine[64];
+
+static const uint16_t kGlyphs[] = {    // 3 x 5, from the top row
+	0x7B6F, 0x2C97, 0x73E7, 0x73CF, 0x5BC9, 0x79CF, 0x79EF, 0x7249, 0x7BEF, 0x7BCF,
+};
+static uint16_t glyph(char c) {
+	if (c >= '0' && c <= '9') return kGlyphs[c - '0'];
+	switch (c) {
+	case 'A': return 0x2BED; case 'D': return 0x6B6E; case 'E': return 0x79E7; case 'F': return 0x79E4;
+	case 'G': return 0x796F; case 'I': return 0x7497; case 'K': return 0x5BAD; case 'M': return 0x5FED;
+	case 'O': return 0x7B6F; case 'P': return 0x7BE4; case 'R': return 0x7BAD; case 'S': return 0x79CF;
+	case 'T': return 0x7492; case 'W': return 0x5B7D; case 'X': return 0x5AAD; case 'N': return 0x6B6D;
+	case 'U': return 0x5B6F; case 'H': return 0x5BED; case 'L': return 0x4927; case '.': return 0x0002;
+	}
+	return 0;
+}
+
+static void perfDraw(const uint8_t *pal) {
+	int hi = 0, lo = 0, best = -1, worst = 1 << 30;
+	for (int i = 0; i < 256; ++i) {
+		const int v = pal[i * 3] + 2 * pal[i * 3 + 1] + pal[i * 3 + 2];
+		if (v > best) { best = v; hi = i; }
+		if (v < worst) { worst = v; lo = i; }
+	}
+	const int n = strlen(_perfLine);
+	for (int y = 0; y < 9; ++y) {
+		memset(g_frame + y * 320, lo, n * 4 + 3 < 320 ? n * 4 + 3 : 320);
+	}
+	for (int i = 0; i < n; ++i) {
+		const uint16_t g = glyph(_perfLine[i]);
+		for (int r = 0; r < 5; ++r)
+			for (int c = 0; c < 3; ++c)
+				if ((g >> (14 - r * 3 - c)) & 1)
+					g_frame[(2 + r) * 320 + 2 + i * 4 + c] = hi;
+	}
+}
+
+static void perfFrame(uint32_t tickUs, uint32_t frameUs) {
+	static uint32_t t0, frames, tick, draw, all, pi0, tris, px;
+	tick += tickUs;
+	all += frameUs;
+	draw += g_drawUs;
+	tris += g_drawTris;
+	px += g_drawPixels;
+	g_drawUs = g_drawTris = g_drawPixels = 0;
+	++frames;
+	const uint32_t now = NG_MS;
+	if (now - t0 >= 1000) {
+		const uint32_t pi1 = _paged ? NG_PG(6) : 0;
+		const uint32_t piUs = (pi1 - pi0) / 96;                  // (clocks at 96 MHz)
+		const uint32_t f = frames ? frames : 1;
+		const uint32_t game = tick > draw ? tick - draw : 0;
+		snprintf(_perfLine, sizeof(_perfLine), "FPS %u GAME %u DRAW %u PI %u REST %u TRI %u PIX %uK",
+			(unsigned)(frames * 1000 / (now - t0)), (unsigned)(game / f / 1000), (unsigned)(draw / f / 1000),
+			(unsigned)(piUs / f / 1000), (unsigned)((all > tick ? all - tick : 0) / f / 1000),
+			(unsigned)(tris / f), (unsigned)(px / f / 1000));
+		t0 = now;
+		frames = tick = draw = all = tris = px = 0;
+		pi0 = pi1;
+	}
+}
+
+static char _savePath[160] = "/nextdosvault/fadeblack/saves";
+
+static void profToggle() {
+	if (!_profOn) {
+		memset(_prof, 0, sizeof(_prof));
+		_profN = _profOther = 0;
+		_profUs = NG_US;
+		_profOn = 1;
+		ng_log("Profile: on (EXTEND + 4 again to stop)");
+		return;
+	}
+	_profOn = 0;
+	uint32_t hdr[8], sum = 0;
+	for (uint32_t *w = (uint32_t *)0x800; w < (uint32_t *)0x60000; ++w) {
+		sum = sum * 31 + *w;          // which build
+	}
+	hdr[0] = 0x4650514E; hdr[1] = 2; hdr[2] = PROF_SHIFT; hdr[3] = PROF_BINS;
+	hdr[4] = _profN; hdr[5] = _profOther; hdr[6] = sum; hdr[7] = NG_US - _profUs;
+	char path[200];
+	snprintf(path, sizeof(path), "%s/prof.bin", _savePath);
+	const int h = ng_open(path, NG_WR);
+	char msg[80];
+	if (h >= 0) {
+		ng_write(h, 0, hdr, sizeof(hdr));
+		ng_write(h, sizeof(hdr), _prof, sizeof(_prof));
+		ng_close(h);
+		snprintf(msg, sizeof(msg), "Profile: %u samples in saves/prof.bin", (unsigned)_profN);
+	} else {
+		snprintf(msg, sizeof(msg), "Profile: could not write %s", path);
+	}
+	ng_log(msg);
+	snprintf(_perfLine, sizeof(_perfLine), "PROF %u SAVED", (unsigned)_profN);
+}
+
 static void readEvents(GameStub *stub) {
 	ng_event e;
 	while (ng_event_get(&e)) {
@@ -148,6 +275,19 @@ static void readEvents(GameStub *stub) {
 			continue;
 		}
 		const int code = e.code & 0xFF;
+		if (code == 0x3E) {                          // F4 (EXTEND + 4): the profiler
+			if (!e.down) {
+				profToggle();
+			}
+			continue;
+		}
+		if (code == 0x3D) {                          // F3 (EXTEND + 3): the speed line
+			if (!e.down) {
+				_perfOn = !_perfOn;
+				_perfLine[0] = 0;
+			}
+			continue;
+		}
 		if (code == 0x3B || code == 0x3C) {        // F1 F2: as the SDL version, when let go
 			if (!e.down) {
 				stub->queueKeyInput(code == 0x3B ? kKeyCodeToggleFog : kKeyCodeToggleGouraudShading, 1);
@@ -166,7 +306,6 @@ static void readEvents(GameStub *stub) {
 // room for next to the program.  With the Pi there its memory holds them,
 // behind a 1 MB pool in the SRAM (the pages in use); without, the heap tries.
 #define POOL_SETS 64                     // x 16 KB: 1 MB
-static bool _paged;
 bool g_skipCutscenes;
 static uint8_t *_levelNext;
 
@@ -212,8 +351,6 @@ extern "C" void f2b_level_free(void *p) {
 
 // ------------------------------------------------------------ the start
 static char _dataPath[160] = "/nextdosvault/fadeblack";
-static char _savePath[160] = "/nextdosvault/fadeblack/saves";
-
 static const int kTickDuration = 50;
 
 int main(int argc, char **argv) {
@@ -272,16 +409,24 @@ int main(int argc, char **argv) {
 		if ((int32_t)(now - next) > 4 * kTickDuration) {
 			next = now + kTickDuration;          // (far behind: no hurrying to catch up)
 		}
+		const uint32_t us0 = NG_US;
 		readEvents(stub);
 		stub->doTick(now);
 		stub->drawGL();
+		const uint32_t us1 = NG_US;
 		f2b_xmi_poll();
 		Mixer::reap();
 		if (g_paletteChanged) {
 			g_paletteChanged = false;
 			ng_palette(renderPalette());
 		}
+		if (_perfOn) {
+			perfDraw(renderPalette());
+		}
 		ng_show(g_frame, 0);
+		if (_perfOn) {
+			perfFrame(us1 - us0, NG_US - us0);
+		}
 	}
 	return 0;
 }
