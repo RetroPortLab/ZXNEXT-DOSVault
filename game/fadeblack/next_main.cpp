@@ -367,6 +367,12 @@ int main(int argc, char **argv) {
 	}
 	if ((a = ng_arg("saves", 0))) {
 		snprintf(_savePath, sizeof(_savePath), "%s", a);
+		// The menu names saves/<the data file's name>, here saves/data/player,
+		// but it makes only one folder level of that: keep to saves itself
+		char *k = strstr(_savePath, "/saves/");
+		if (k) {
+			k[6] = 0;
+		}
 	}
 	// the pager's pool and the music's memory first, while there is room
 	g_skipCutscenes = ng_arg("nocin", 0) != 0;   // (for tests)
