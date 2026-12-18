@@ -180,7 +180,14 @@ namespace GAPI {
     int cullMode, blendMode;
 
     ColorSW *swColor;
+#ifdef TR_DEBUG
+    int dbgIn, dbgFar, dbgNear, dbgBack, dbgOff, dbgDrawn, dbgFrames;
+#define DBG(x) x
+#else
+#define DBG(x)
+#endif
 #ifdef COLOR_8
+    uint8 swRgbColor[768], swRgbWater[768], swRgbGray[768];
     uint16 swZ[320 * 200] __attribute__((aligned(32)));
     bool   swDepthTest = true, swDepthWrite = true;
 #endif
@@ -299,6 +306,10 @@ namespace GAPI {
     void waitVBlank() {}
 
     void clear(bool color, bool depth) {
+    #ifdef TR_DEBUG
+        if (color && ++dbgFrames % 25 == 0) { LOG("polys %d far %d near %d back %d off %d drawn %d\n", dbgIn, dbgFar, dbgNear, dbgBack, dbgOff, dbgDrawn); }
+        if (color) dbgIn = dbgFar = dbgNear = dbgBack = dbgOff = dbgDrawn = 0;
+    #endif
         if (color) {
             memset(swColor, 0x00, Core::width * Core::height * sizeof(ColorSW));
         }
@@ -738,9 +749,13 @@ namespace GAPI {
 
 
     const float kNearW = 16.0f;
-    const float kZScale = 16.0f * 65536.0f;          // 1/w to the depth buffer (w >= 16: below 65536)
+    const float kZScale = 16.0f * 65535.0f * 65536.0f;  // 1/w to the depth buffer, 16.16 (w >= 16: below 65536)
 
+    int32 swRecip[17];
+    uint32 swPixels;                // covered by triangles (the speed line, EXTEND + 3)
+    void readyRecip() { if (!swRecip[1]) for (int i = 1; i <= 16; i++) swRecip[i] = 65536 / i; }
     inline int32 clampN(int32 v, int32 lo, int32 hi) { return v < lo ? lo : v > hi ? hi : v; }
+    inline int32 ceilN(float f) { const int32 i = (int32)f; return (float)i < f ? i + 1 : i; }    // (ceilf, quicker)
 
     void drawTriangleN(const ScreenN *a, const ScreenN *b, const ScreenN *c, const uint8 *tex) {
         if (b->y < a->y) swap(a, b);
@@ -758,8 +773,8 @@ namespace GAPI {
         GRAD(l, dldx, dldy)
     #undef GRAD
         const int32 W = Core::width;
-        int32 y0 = clampN((int32)ceilf(a->y - 0.5f), swClipRect.y, swClipRect.w);
-        int32 y1 = clampN((int32)ceilf(c->y - 0.5f), swClipRect.y, swClipRect.w);
+        int32 y0 = clampN(ceilN(a->y - 0.5f), swClipRect.y, swClipRect.w);
+        int32 y1 = clampN(ceilN(c->y - 0.5f), swClipRect.y, swClipRect.w);
         const float dxac = (c->x - a->x) / (c->y - a->y);
         const float dxab = (b->y - a->y) > 1e-4f ? (b->x - a->x) / (b->y - a->y) : 0.0f;
         const float dxbc = (c->y - b->y) > 1e-4f ? (c->x - b->x) / (c->y - b->y) : 0.0f;
@@ -767,20 +782,22 @@ namespace GAPI {
         const int32 dz = (int32)(diwdx * kZScale);
         const int32 dl = (int32)(dldx * 65536.0f);
         const uint8 *lmap = swLightmap;
+        readyRecip();
         for (int32 y = y0; y < y1; y++) {
             const float yc = y + 0.5f;
             const float xl0 = a->x + (yc - a->y) * dxac;
             const float xs = yc < b->y ? a->x + (yc - a->y) * dxab : b->x + (yc - b->y) * dxbc;
             const float xl = longLeft ? xl0 : xs;
             const float xr = longLeft ? xs : xl0;
-            int32 x0 = clampN((int32)ceilf(xl - 0.5f), swClipRect.x, swClipRect.z);
-            int32 x1 = clampN((int32)ceilf(xr - 0.5f), swClipRect.x, swClipRect.z);
+            int32 x0 = clampN(ceilN(xl - 0.5f), swClipRect.x, swClipRect.z);
+            int32 x1 = clampN(ceilN(xr - 0.5f), swClipRect.x, swClipRect.z);
             if (x0 >= x1) continue;
+            swPixels += x1 - x0;
             const float px = x0 + 0.5f - a->x, py = yc - a->y;
             float iw = a->iw + px * diwdx + py * diwdy;
             float uw = a->uw + px * duwdx + py * duwdy;
             float vw = a->vw + px * dvwdx + py * dvwdy;
-            int32 z = (int32)(iw * kZScale);
+            uint32 z = (uint32)min(iw * kZScale, 4294900000.0f);
             int32 l = (int32)((a->l + px * dldx + py * dldy) * 65536.0f);
             ColorSW *dst = swColor + y * W;
             uint16  *zp  = swZ + y * W;
@@ -796,14 +813,36 @@ namespace GAPI {
                 const float w1 = 1.0f / iw;
                 const int32 u1 = clampN((int32)(uw * w1 * 65536.0f), 0, 255 << 16);
                 const int32 v1 = clampN((int32)(vw * w1 * 65536.0f), 0, 255 << 16);
-                const int32 du = (u1 - u) / n, dv = (v1 - v) / n;
-                for (int32 k = 0; k < n; k++, x++, z += dz, l += dl, u += du, v += dv) {
-                    const uint8 t = tex[(v >> 16 << 8) | (u >> 16)];
-                    if (!t) continue;
-                    const uint32 zv = (uint32)clampN(z >> 16, 0, 65535);
-                    if (swDepthTest && zv <= zp[x]) continue;
-                    if (swDepthWrite) zp[x] = zv;
-                    dst[x] = lmap[(clampN(l >> 16, 0, 31) << 8) | t];
+                const int32 rn = swRecip[n];   // 65536 / n: no divides
+                const int32 du = (int32)(((int64)(u1 - u) * rn) >> 16), dv = (int32)(((int64)(v1 - v) * rn) >> 16);
+                // the light: one row of the lightmap for these 16 (from their middle)
+                const uint8 *lrow = lmap + (clampN((l + dl * (n >> 1)) >> 16, 0, 31) << 8);
+                l += dl * n;
+                ColorSW *d = dst + x;
+                uint16  *zq = zp + x;
+                ColorSW *de = d + n;
+                x += n;
+                if (swDepthTest && swDepthWrite) {
+                    int32 uu = u, vv = v;
+                    do {
+                        const uint32 zv = z >> 16;
+                        if (zv > *zq) {
+                            const uint8 t = tex[((vv >> 8) & 0xFF00) | ((uint32)uu >> 16)];
+                            if (t) { *zq = zv; *d = lrow[t]; }
+                        }
+                        d++; zq++; z += dz; uu += du; vv += dv;
+                    } while (d < de);
+                } else {
+                    int32 uu = u, vv = v;
+                    do {
+                        const uint8 t = tex[((vv >> 8) & 0xFF00) | ((uint32)uu >> 16)];
+                        const uint32 zv = z >> 16;
+                        if (t && !(swDepthTest && zv <= *zq)) {
+                            if (swDepthWrite) *zq = zv;
+                            *d = lrow[t];
+                        }
+                        d++; zq++; z += dz; uu += du; vv += dv;
+                    } while (d < de);
                 }
                 u = u1;
                 v = v1;
@@ -812,12 +851,14 @@ namespace GAPI {
     }
 
     // a polygon (3 or 4 corners): cut where it passes the camera, onto the screen, as triangles
+    bool swOrtho;                   // the picture's own flat things (w = 1): nothing to cut
+
     void drawPolyN(CornerN *in, int n, const uint8 *tex) {
         CornerN buf[8];
         CornerN *src = in;
         int count = n;
         bool cut = false;
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < n && !swOrtho; i++) {
             if (in[i].w < kNearW) { cut = true; break; }
         }
         if (cut) {
@@ -837,7 +878,7 @@ namespace GAPI {
                     o.l = s.l + (e.l - s.l) * t;
                 }
             }
-            if (m < 3) return;
+            if (m < 3) { DBG(dbgNear++); return; }
             src = buf;
             count = m;
         }
@@ -858,7 +899,10 @@ namespace GAPI {
             const ScreenN &p = sc[i], &q = sc[(i + 1) % count];
             area += p.x * q.y - q.x * p.y;
         }
-        if (area >= 0.0f) return;
+    #ifdef TR_DEBUG
+        { static int n; if (n < 40) { n++; LOG("poly %d: (%d,%d w%d) (%d,%d) (%d,%d) area %d\n", count, (int)sc[0].x, (int)sc[0].y, (int)src[0].w, (int)sc[1].x, (int)sc[1].y, (int)sc[2].x, (int)sc[2].y, (int)area); } }
+    #endif
+        if (area <= 0.0f) { DBG(dbgBack++); return; }   // (as sw.h's checkBackface)
         // all off one side of the screen
         {
             int left = 0, right = 0, top = 0, bottom = 0;
@@ -868,7 +912,8 @@ namespace GAPI {
                 top    += sc[i].y < swClipRect.y;
                 bottom += sc[i].y > swClipRect.w;
             }
-            if (left == count || right == count || top == count || bottom == count) return;
+            if (left == count || right == count || top == count || bottom == count) { DBG(dbgOff++); return; }
+            DBG(dbgDrawn++);
         }
         for (int i = 1; i + 1 < count; i++) {
             drawTriangleN(&sc[0], &sc[i], &sc[i + 1], tex);
@@ -896,8 +941,85 @@ namespace GAPI {
         return (255.0f - min(255.0f, lighting)) * (1.0f / 8.0f);
     }
 
+    // a picture of its own (RGBA: the title's, the films'), flat on the screen:
+    // its colours to the palette's nearest (a table of 15-bit colours)
+    uint8 swNearest[32768];
+    bool  swNearestReady;
+
+    void readyNearest() {
+        const uint8 *pal = swRgbColor;
+        for (int c = 0; c < 32768; c++) {
+            const int r = (c >> 7 & 0xF8) | 4, g = (c >> 2 & 0xF8) | 4, b = (c << 3 & 0xF8) | 4;
+            int best = 0, bestD = 1 << 30;
+            for (int i = 1; i < 256; i++) {
+                const int dr = r - pal[i * 3], dg = g - pal[i * 3 + 1], db = b - pal[i * 3 + 2];
+                const int d = dr * dr * 3 + dg * dg * 4 + db * db * 2;
+                if (d < bestD) { bestD = d; best = i; }
+            }
+            swNearest[c] = best;
+        }
+        swNearestReady = true;
+    }
+
+    void drawPictureN(const Texture *t, const Index *indices, const Vertex *vertices, int iCount, const mat4 &m) {
+        float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f, u0 = 0, v0 = 0, u1 = 0, v1 = 0;
+        for (int i = 0; i < iCount; i++) {
+            const Vertex &vx = vertices[indices[i]];
+            const float cx = vx.coord.x, cy = vx.coord.y, cz = vx.coord.z;
+            const float w = m.e30 * cx + m.e31 * cy + m.e32 * cz + m.e33;
+            const float x = (m.e00 * cx + m.e01 * cy + m.e02 * cz + m.e03) / w;
+            const float y = (m.e10 * cx + m.e11 * cy + m.e12 * cz + m.e13) / w;
+            if (x <= x0 && y <= y0) { u0 = vx.texCoord.x; v0 = vx.texCoord.y; }
+            if (x >= x1 && y >= y1) { u1 = vx.texCoord.x; v1 = vx.texCoord.y; }
+            x0 = min(x0, x); y0 = min(y0, y); x1 = max(x1, x); y1 = max(y1, y);
+        }
+    #ifdef TR_DEBUG
+        { static int n; if (n < 10) { n++; LOG("box %d %d %d %d uv %d %d %d %d\n", (int)x0, (int)y0, (int)x1, (int)y1, (int)u0, (int)v0, (int)u1, (int)v1); } }
+    #endif
+        if (!swNearestReady) readyNearest();
+        const int32 W = Core::width;
+        const int32 sx0 = clampN((int32)x0, swClipRect.x, swClipRect.z), sx1 = clampN((int32)x1, swClipRect.x, swClipRect.z);
+        const int32 sy0 = clampN((int32)y0, swClipRect.y, swClipRect.w), sy1 = clampN((int32)y1, swClipRect.y, swClipRect.w);
+        if (sx0 >= sx1 || sy0 >= sy1 || x1 - x0 < 1.0f || y1 - y0 < 1.0f) return;
+        // texture coordinates: 0 .. 32767 across the picture's width and height
+        const float du = (u1 - u0) / 32767.0f * t->width / (x1 - x0);
+        const float dv = (v1 - v0) / 32767.0f * t->height / (y1 - y0);
+        const float ub = u0 / 32767.0f * t->width + (sx0 + 0.5f - x0) * du;
+        const float vb = v0 / 32767.0f * t->height;
+        const uint8 *mem = t->memory;
+        for (int32 y = sy0; y < sy1; y++) {
+            const int32 ty = clampN((int32)(vb + (y + 0.5f - y0) * dv), 0, t->height - 1);
+            const uint8 *row = mem + ty * t->width * 4;
+            ColorSW *dst = swColor + y * W;
+            int32 u = (int32)(ub * 65536.0f);
+            const int32 dU = (int32)(du * 65536.0f);
+            for (int32 x = sx0; x < sx1; x++, u += dU) {
+                const uint8 *p = row + clampN(u >> 16, 0, t->width - 1) * 4;
+                dst[x] = swNearest[(p[0] >> 3 << 10) | (p[1] >> 3 << 5) | (p[2] >> 3)];
+            }
+        }
+    }
+
     void DIP(Mesh *mesh, const MeshRange &range) {
-        if (curTile == NULL) return;
+    #ifdef TR_DEBUG
+        { static int n; if (n < 30) { n++; LOG("DIP tile %p i%d+%d v%d\n", curTile, range.iStart, range.iCount, range.vStart); } }
+    #endif
+        if (curTile == NULL) {
+            const Texture *t = Core::active.textures[0];
+        #ifdef TR_DEBUG
+            { static int n; if (n < 10) { n++; LOG("pic %p mem %p %dx%d opt %x\n", t, t ? t->memory : 0, t ? t->width : 0, t ? t->height : 0, t ? t->opt : 0); } }
+        #endif
+            if (t && t->memory && !(t->opt & OPT_PROXY)) {
+                mat4 m;
+                m.viewport(0.0f, (float)Core::height, (float)Core::width, -(float)Core::height, 0.0f, 1.0f);
+                m = m * mViewProj;          // (the filter pass's: no model matrix)
+                if (m.e30 == 0.0f && m.e31 == 0.0f && m.e32 == 0.0f) {
+                    // (its first quad: the title's black frame around it is the cleared screen)
+                    drawPictureN(t, mesh->iBuffer + range.iStart, mesh->vBuffer + range.vStart, min(range.iCount, 6), m);
+                }
+            }
+            return;
+        }
 
         transformLights();
 
@@ -908,6 +1030,7 @@ namespace GAPI {
         const Index  *indices  = mesh->iBuffer + range.iStart;
         const Vertex *vertices = mesh->vBuffer + range.vStart;
         const bool colored = vertices[indices[0]].color.w == 142;
+        swOrtho = m.e30 == 0.0f && m.e31 == 0.0f && m.e32 == 0.0f;
         const uint8 *tex = colored ? swGradient : curTile->index;
 
         CornerN c[4];
@@ -921,6 +1044,9 @@ namespace GAPI {
                 const Vertex &vertex = vertices[indices[i + (k == 3 ? 5 : k)]];
                 const float x = vertex.coord.x, y = vertex.coord.y, z = vertex.coord.z;
                 const float w = m.e30 * x + m.e31 * y + m.e32 * z + m.e33;
+            #ifdef TR_DEBUG
+                { static int n; if (n < 20) { n++; LOG("v %d %d %d w %d\n", vertex.coord.x, vertex.coord.y, vertex.coord.z, (int)w); } }
+            #endif
                 if (w > SW_MAX_DIST) { skip = true; break; }
                 CornerN &o = c[k];
                 o.x = m.e00 * x + m.e01 * y + m.e02 * z + m.e03;
@@ -935,9 +1061,10 @@ namespace GAPI {
                 }
                 o.l = lightOfN(vertex, float((vertex.light.x * ambient) >> 8), w);
             }
+            DBG(dbgIn++);
             if (!skip) {
                 drawPolyN(c, n, tex);
-            }
+            } DBG(else dbgFar++;)
             i += isTriangle ? 3 : 6;
         }
     }
@@ -971,9 +1098,6 @@ namespace GAPI {
 
 #endif
 
-#ifdef COLOR_8
-    uint8 swRgbColor[768], swRgbWater[768], swRgbGray[768];
-#endif
 
     void initPalette(Color24 *palette, uint8 *lightmap) {
         for (uint32 i = 0; i < 256; i++) {
@@ -1007,6 +1131,7 @@ namespace GAPI {
         swPalette  = swPaletteColor;
     #ifdef COLOR_8
         nextPalette(swRgbColor);
+        swNearestReady = false;
     #endif
     }
 

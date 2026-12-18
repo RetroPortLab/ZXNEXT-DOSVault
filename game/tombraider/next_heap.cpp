@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <malloc.h>
+#include <stdio.h>
 #include "next_tr.h"
 
 extern "C" char __heap_start[], __heap_end[];
@@ -133,7 +134,13 @@ void *tr_alloc(size_t n) {
 	}
 	void *p = tr_paged_alloc(n);
 	if (!p) {
-		ng_exit(_base ? "Out of memory" : "Out of memory: Tomb Raider needs the Pi memory pager (a Pi Zero on the Next)");
+		static char t[96];
+		if (_base) {
+			snprintf(t, sizeof(t), "Out of memory: %u KB asked, Pi %u KB used, SRAM %u KB", (unsigned)(n >> 10), (unsigned)(_used >> 10), (unsigned)(_sramUsed >> 10));
+		} else {
+			snprintf(t, sizeof(t), "Out of memory (%u KB asked): Tomb Raider needs the Pi memory pager (a Pi Zero on the Next)", (unsigned)(n >> 10));
+		}
+		ng_exit(t);
 	}
 	return p;
 }

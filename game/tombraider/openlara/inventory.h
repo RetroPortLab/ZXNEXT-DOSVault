@@ -715,6 +715,9 @@ struct Inventory {
     }
 
     void init(bool playLogo, bool playVideo) {
+    #ifdef _OS_NEXT
+        playLogo = playVideo = false;   // (the films: too slow from the Pi's memory, for now)
+    #endif
         active    = false;
         phaseRing = 0.0f;
 
