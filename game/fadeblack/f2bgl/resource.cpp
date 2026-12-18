@@ -659,6 +659,15 @@ uint8_t *Resource::getData(int type, int16_t key, const char *name) {
 	if (strcmp(name, "CAMDATA") == 0) {
 		offset = READ_LE_UINT32(data + 12) * 52 + 98368;
 	} else if (data) {
+#ifdef NEXT
+		// NEXTDOSVAULT: the names come as the same few strings: the last found, by where they are
+		static const char *lastName[8];
+		static uint32_t lastOffset[8];
+		const int h = ((uint32_t)name >> 2) & 7;
+		if (lastName[h] == name) {
+			return data + lastOffset[h];
+		}
+#endif
 		for (i = 0; i < ARRAYSIZE(_resDataOffsetTable); ++i) {
 			if (strcmp(_resDataOffsetTable[i].name, name) == 0) {
 				offset = _resDataOffsetTable[i].offset;
@@ -668,6 +677,10 @@ uint8_t *Resource::getData(int type, int16_t key, const char *name) {
 		if (i == ARRAYSIZE(_resDataOffsetTable)) {
 			error("Resource::getData() Unhandled resource data type %d name %s", type, name);
 		}
+#ifdef NEXT
+		lastName[h] = name;
+		lastOffset[h] = offset;
+#endif
 	}
 	debug(kDebug_RESOURCE, "Resource::getData() dataSize %d offset 0x%X", _treesTable[type][key].dataSize, offset);
 	return data + offset;

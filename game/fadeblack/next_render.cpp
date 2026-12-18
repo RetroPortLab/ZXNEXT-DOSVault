@@ -129,6 +129,10 @@ struct Mat {
 	float m[16];
 };
 Mat proj, model;
+// proj x model, and the model's cofactors for the light (lightOf), made again after either changes
+Mat mvp;
+float cof[9];
+bool mvpDirty = true;
 Mat stack[8];
 int stackN;
 
@@ -470,6 +474,30 @@ inline void runStep(float v0, float dvdx, int n, float scale, int lo, int hi, in
 	}
 }
 
+// A value with no pixel able to leave its range takes the triangle's own step
+// on every row, with no checks there: when its corners are inside the range
+// (the pixels' centres are inside the triangle, so their values are between
+// the corners') and its step is small, so the rounding over a row (under one
+// unit a pixel) stays inside the room left at either end.
+inline bool linFast(float v0, float v1, float v2, float dvdx, float scale, int lo, int hi, int &d) {
+	const float a = MIN(v0, MIN(v1, v2)) * scale, b = MAX(v0, MAX(v1, v2)) * scale, ds = dvdx * scale;
+	if (a >= (float)lo && b <= (float)hi && ds > -65536.f && ds < 65536.f) {
+		d = (int)ds;
+		return true;
+	}
+	return false;
+}
+
+// a row's start and step: from the triangle's (fast), else as runStep
+inline void startStep(bool fast, int step, int bias, float v0, float dvdx, int n, float scale, int lo, int hi, int &v, int &dv) {
+	if (fast) {
+		v = (int)(v0 * scale) + bias;
+		dv = step;
+	} else {
+		runStep(v0, dvdx, n, scale, lo, hi, v, dv);
+	}
+}
+
 // one triangle, its corners on the screen
 void drawTriangle(const ScreenCorner *a, const ScreenCorner *b, const ScreenCorner *c, const Paint &p) {
 	++g_drawTris;
@@ -504,10 +532,31 @@ void drawTriangle(const ScreenCorner *a, const ScreenCorner *b, const ScreenCorn
 	int y0 = ceili(a->y - .5f), y1 = ceili(c->y - .5f);
 	y0 = clampi(y0, vy, vy + vh);
 	y1 = clampi(y1, vy, vy + vh);
+	if (y0 >= y1) {
+		return;
+	}
 	const float dxac = (c->x - a->x) / (c->y - a->y);
 	const float dxab = (b->y - a->y) > 1e-4f ? (b->x - a->x) / (b->y - a->y) : 0.f;
 	const float dxbc = (c->y - b->y) > 1e-4f ? (c->x - b->x) / (c->y - b->y) : 0.f;
 	const bool longLeft = det > 0;    // the long edge (a to c) is on the left (b on the right)
+	// depth (24.8; at least 4 above 0, as it has no bias), light and fog (20.12)
+	const float zs = kDepthScale * 256.f;
+	int zStep = 0, lStep = 0, fStep = 0;
+	const bool zFast = linFast(a->iw, b->iw, c->iw, diwdx, zs, 1024, (65535 << 8) - 2048, zStep);
+	const bool lFast = p.kind == kLit && linFast(a->light, b->light, c->light, dldx, 4096.f, 0, (LIGHTS << 12) - 2048, lStep);
+	const bool fFast = (p.kind == kLit || p.kind == kTexture) && linFast(a->fog, b->fog, c->fog, dfdx, 4096.f, 0, (FOGS << 12) - 2048, fStep);
+	// the edges and the values at x = 0 of each row, stepped down the rows
+	const float yc0 = y0 + .5f;
+	const int ymid = clampi(ceili(b->y - .5f), y0, y1);
+	float xA = a->x + (yc0 - a->y) * dxac;
+	float xS = y0 < ymid ? a->x + (yc0 - a->y) * dxab : b->x + (yc0 - b->y) * dxbc;
+	float dxS = y0 < ymid ? dxab : dxbc;
+	const float ox = .5f - a->x, oy = yc0 - a->y;
+	float rIw = a->iw + ox * diwdx + oy * diwdy;
+	float rUw = a->uw + ox * duwdx + oy * duwdy;
+	float rVw = a->vw + ox * dvwdx + oy * dvwdy;
+	float rL = a->light + ox * dldx + oy * dldy;
+	float rF = a->fog + ox * dfdx + oy * dfdy;
 	const bool zt = depthTest;
 	const bool eng = spOn && (p.kind == kSolid || p.kind == kLit || (p.kind == kTexture && p.etex));
 	uint32_t cmNow = ~0u;
@@ -526,12 +575,13 @@ void drawTriangle(const ScreenCorner *a, const ScreenCorner *b, const ScreenCorn
 		NG_SP_TEX = (uint32_t)p.etex;
 		NG_SP_WIDTH = p.tw;
 	}
-	for (int y = y0; y < y1; ++y) {
-		const float yc = y + .5f;
-		const float xl0 = a->x + (yc - a->y) * dxac;
-		const float xs = yc < b->y ? a->x + (yc - a->y) * dxab : b->x + (yc - b->y) * dxbc;
-		const float xl = longLeft ? xl0 : xs;
-		const float xr = longLeft ? xs : xl0;
+	for (int y = y0; y < y1; ++y, xA += dxac, xS += dxS, rIw += diwdy, rUw += duwdy, rVw += dvwdy, rL += dldy, rF += dfdy) {
+		if (y == ymid && y != y0) {
+			xS = b->x + (y + .5f - b->y) * dxbc;
+			dxS = dxbc;
+		}
+		const float xl = longLeft ? xA : xS;
+		const float xr = longLeft ? xS : xA;
 		int x0 = ceili(xl - .5f), x1 = ceili(xr - .5f);
 		x0 = clampi(x0, cx0, cx1);
 		x1 = clampi(x1, cx0, cx1);
@@ -539,8 +589,8 @@ void drawTriangle(const ScreenCorner *a, const ScreenCorner *b, const ScreenCorn
 			continue;
 		}
 		// the values at the first pixel's centre
-		const float px = x0 + .5f - a->x, py = yc - a->y;
-		float iw = a->iw + px * diwdx + py * diwdy;
+		const float fx = (float)x0;
+		float iw = rIw + fx * diwdx;
 		uint8_t *dst = g_frame + y * W;
 		uint16_t *zp = zbuf + y * W;
 		// depth: 24.8 (a 32-bit int: the FPU converts it, no library call), kept
@@ -549,7 +599,7 @@ void drawTriangle(const ScreenCorner *a, const ScreenCorner *b, const ScreenCorn
 		const int n = x1 - x0;
 		g_drawPixels += n;
 		int zz, dzz;
-		runStep(iw, diwdx, n, kDepthScale * 256.f, 0, 65535 << 8, zz, dzz);
+		startStep(zFast, zStep, 0, iw, diwdx, n, zs, 0, 65535 << 8, zz, dzz);
 		uint16_t *zq = zp + x0;
 		uint8_t *d = dst + x0;
 		if (eng) {
@@ -564,10 +614,10 @@ void drawTriangle(const ScreenCorner *a, const ScreenCorner *b, const ScreenCorn
 				spCount(n | zbit);
 			} else if (p.kind == kLit) {
 				const int lMax = (LIGHTS << 12) - 1, fMax = (FOGS << 12) - 1;
-				const float l0 = a->light + px * dldx + py * dldy, f0 = a->fog + px * dfdx + py * dfdy;
+				const float l0 = rL + fx * dldx, f0 = rF + fx * dfdx;
 				int l, dl, f, df;
-				runStep(l0, dldx, n, 4096.f, 0, lMax, l, dl);
-				runStep(f0, dfdx, n, 4096.f, 0, fMax, f, df);
+				startStep(lFast, lStep, 512, l0, dldx, n, 4096.f, 0, lMax, l, dl);
+				startStep(fFast, fStep, 512, f0, dfdx, n, 4096.f, 0, fMax, f, df);
 				NG_SP_S = (uint32_t)l << 4;
 				NG_SP_T = (uint32_t)f << 4;
 				NG_SP_SSTEP = (uint32_t)dl << 4;
@@ -577,12 +627,12 @@ void drawTriangle(const ScreenCorner *a, const ScreenCorner *b, const ScreenCorn
 			} else {
 				// textured, opaque, with the depth test: a run for each 16 pixels
 				// (each with its perspective), cut where the fog steps
-				float uw = a->uw + px * duwdx + py * duwdy;
-				float vw = a->vw + px * dvwdx + py * dvwdy;
+				float uw = rUw + fx * duwdx;
+				float vw = rVw + fx * dvwdx;
 				const int fMax = (FOGS << 12) - 1;
-				const float f0 = a->fog + px * dfdx + py * dfdy;
+				const float f0 = rF + fx * dfdx;
 				int f, df;
-				runStep(f0, dfdx, n, 4096.f, 0, fMax, f, df);
+				startStep(fFast, fStep, 512, f0, dfdx, n, 4096.f, 0, fMax, f, df);
 				const int umax = (p.tw - 1) << 16, vmax = (p.th - 1) << 16;
 				const uint8_t *fogTab = p.fog ? shadeTab[0] : 0;
 				float w0 = 1.f / iw;
@@ -675,10 +725,10 @@ void drawTriangle(const ScreenCorner *a, const ScreenCorner *b, const ScreenCorn
 		case kLit: {
 				// light and fog in 20.12, their ends kept in the tables
 				const int lMax = (LIGHTS << 12) - 1, fMax = (FOGS << 12) - 1;
-				const float l0 = a->light + px * dldx + py * dldy, f0 = a->fog + px * dfdx + py * dfdy;
+				const float l0 = rL + fx * dldx, f0 = rF + fx * dfdx;
 				int l, dl, f, df;
-				runStep(l0, dldx, n, 4096.f, 0, lMax, l, dl);
-				runStep(f0, dfdx, n, 4096.f, 0, fMax, f, df);
+				startStep(lFast, lStep, 512, l0, dldx, n, 4096.f, 0, lMax, l, dl);
+				startStep(fFast, fStep, 512, f0, dfdx, n, 4096.f, 0, fMax, f, df);
 				if (dl == 0 && df == 0) {
 					const uint8_t color = litColor[(f >> 12) * LIGHTS + (l >> 12)];
 					for (int k = 0; k < n; ++k, zz += dzz) {
@@ -706,12 +756,12 @@ void drawTriangle(const ScreenCorner *a, const ScreenCorner *b, const ScreenCorn
 			}
 			break;
 		case kTexture: {
-				float uw = a->uw + px * duwdx + py * duwdy;
-				float vw = a->vw + px * dvwdx + py * dvwdy;
+				float uw = rUw + fx * duwdx;
+				float vw = rVw + fx * dvwdx;
 				const int fMax = (FOGS << 12) - 1;
-				const float f0 = a->fog + px * dfdx + py * dfdy;
+				const float f0 = rF + fx * dfdx;
 				int f, df;
-				runStep(f0, dfdx, n, 4096.f, 0, fMax, f, df);
+				startStep(fFast, fStep, 512, f0, dfdx, n, 4096.f, 0, fMax, f, df);
 				const int umax = (p.tw - 1) << 16, vmax = (p.th - 1) << 16;
 				const uint8_t *tex = p.tex;
 				const int tw = p.tw;
@@ -795,23 +845,36 @@ float eyeZ(const Vertex &v) {
 	return m[2] * v.x + m[6] * v.y + m[10] * v.z + m[14];
 }
 
-void transform(const Vertex &v, Corner *c) {
+void readyMvp() {
+	mvp = proj;
+	matMul(mvp, model);
 	const float *m = model.m;
-	const float ex = m[0] * v.x + m[4] * v.y + m[8] * v.z + m[12];
-	const float ey = m[1] * v.x + m[5] * v.y + m[9] * v.z + m[13];
+	const float a = m[0], b = m[4], c = m[8];
+	const float d = m[1], e = m[5], f = m[9];
+	const float g = m[2], h = m[6], i = m[10];
+	cof[0] = e * i - f * h; cof[1] = -(d * i - f * g); cof[2] = d * h - e * g;     // x
+	cof[3] = -(b * i - c * h); cof[4] = a * i - c * g; cof[5] = -(a * h - b * g);  // y
+	cof[6] = b * f - c * e; cof[7] = -(a * f - c * d); cof[8] = a * e - b * d;     // z
+	mvpDirty = false;
+}
+
+void transform(const Vertex &v, Corner *c) {
+	if (mvpDirty) {
+		readyMvp();
+	}
+	const float *m = model.m;
 	const float ez = m[2] * v.x + m[6] * v.y + m[10] * v.z + m[14];
-	const float ew = m[3] * v.x + m[7] * v.y + m[11] * v.z + m[15];
-	const float *p = proj.m;
-	c->x = p[0] * ex + p[4] * ey + p[8] * ez + p[12] * ew;
-	c->y = p[1] * ex + p[5] * ey + p[9] * ez + p[13] * ew;
-	c->z = p[2] * ex + p[6] * ey + p[10] * ez + p[14] * ew;
-	c->w = p[3] * ex + p[7] * ey + p[11] * ez + p[15] * ew;
+	const float *p = mvp.m;
+	c->x = p[0] * v.x + p[4] * v.y + p[8] * v.z + p[12];
+	c->y = p[1] * v.x + p[5] * v.y + p[9] * v.z + p[13];
+	c->z = 0;                       // (not needed: the depth is from 1/w)
+	c->w = p[3] * v.x + p[7] * v.y + p[11] * v.z + p[15];
 	c->u = c->v = 0;
 	c->light = LIGHTS - 1;
 	if (fogOn) {
 		// linear, from 16 to 256 (eye distance)
 		const float d = fabsf(ez);
-		const float f = (256.f - d) / (256.f - 16.f);
+		const float f = (256.f - d) * (1.f / (256.f - 16.f));
 		c->fog = (f >= 1.f ? 0.f : f <= 0.f ? 1.f : 1.f - f) * (FOGS - 1);
 	} else {
 		c->fog = 0;
@@ -821,16 +884,14 @@ void transform(const Vertex &v, Corner *c) {
 // GL's light: from above, in the eye's space; the normal through the
 // inverse of the model view's 3 x 3, made one long
 float lightOf(const Vertex &v) {
-	const float *m = model.m;
+	if (mvpDirty) {
+		readyMvp();
+	}
 	// cofactors: the inverse's transpose, times the determinant (which is > 0 here)
-	const float a = m[0], b = m[4], c = m[8];
-	const float d = m[1], e = m[5], f = m[9];
-	const float g = m[2], h = m[6], i = m[10];
 	const float nx = v.nx, ny = v.ny, nz = v.nz;
-	// row 1 (y) of the cofactor matrix
-	const float cy = -(b * i - c * h) * nx + (a * i - c * g) * ny - (a * h - b * g) * nz;
-	const float cx = (e * i - f * h) * nx - (d * i - f * g) * ny + (d * h - e * g) * nz;
-	const float cz = (b * f - c * e) * nx - (a * f - c * d) * ny + (a * e - b * d) * nz;
+	const float cx = cof[0] * nx + cof[1] * ny + cof[2] * nz;
+	const float cy = cof[3] * nx + cof[4] * ny + cof[5] * nz;
+	const float cz = cof[6] * nx + cof[7] * ny + cof[8] * nz;
 	const float len = sqrtf(cx * cx + cy * cy + cz * cz);
 	float k = .6f;
 	if (len > 0.f && cy > 0.f) {
@@ -876,7 +937,7 @@ void drawPolygonTimed(Corner *in, int n, const Paint &p) {
 				Corner &o = out[m++];
 				o.x = s.x + (e.x - s.x) * t;
 				o.y = s.y + (e.y - s.y) * t;
-				o.z = s.z + (e.z - s.z) * t;
+				o.z = 0;
 				o.w = 1.f;
 				o.u = s.u + (e.u - s.u) * t;
 				o.v = s.v + (e.v - s.v) * t;
@@ -922,7 +983,8 @@ void readyFog(const Corner *c, int n) {
 		if (c[i].fog < lo) lo = c[i].fog;
 		if (c[i].fog > hi) hi = c[i].fog;
 	}
-	for (int f = clampi((int)lo, 0, FOGS - 1); f <= clampi((int)hi, 0, FOGS - 1); ++f) {
+	// (one step more at the top: the rows' rounding allowance, see linFast)
+	for (int f = clampi((int)lo, 0, FOGS - 1); f <= clampi((int)hi + 1, 0, FOGS - 1); ++f) {
 		shade(f, LIGHTS - 1);
 	}
 }
@@ -938,8 +1000,8 @@ void readyLit(const Corner *c, int n, int color) {
 		flo = MIN(flo, c[i].fog); fhi = MAX(fhi, c[i].fog);
 		llo = MIN(llo, c[i].light); lhi = MAX(lhi, c[i].light);
 	}
-	for (int f = clampi((int)flo, 0, FOGS - 1); f <= clampi((int)fhi, 0, FOGS - 1); ++f) {
-		for (int l = clampi((int)llo, 0, LIGHTS - 1); l <= clampi((int)lhi, 0, LIGHTS - 1); ++l) {
+	for (int f = clampi((int)flo, 0, FOGS - 1); f <= clampi((int)fhi + 1, 0, FOGS - 1); ++f) {
+		for (int l = clampi((int)llo, 0, LIGHTS - 1); l <= clampi((int)lhi + 1, 0, LIGHTS - 1); ++l) {
 			litColor[f * LIGHTS + l] = shade(f, l)[color];
 		}
 	}
@@ -1333,12 +1395,14 @@ void Render::beginObjectDraw(int x, int y, int z, int ry, int shift) {
 	translate(model, x / div, y / div, z / div);
 	rotateY(model, ry * 360 / 1024.f);
 	scale(model, 1 / 8.f, 1 / 2.f, 1 / 8.f);
+	mvpDirty = true;
 }
 
 void Render::endObjectDraw() {
 	if (stackN > 0) {
 		model = stack[--stackN];
 	}
+	mvpDirty = true;
 }
 
 void Render::setOverlayBlendColor(int r, int g, int b) {
@@ -1415,6 +1479,7 @@ void Render::clearScreen() {
 void Render::setupProjection(int mode) {
 	const float aspect = 1.5f * _aspectRatio;
 	stackN = 0;
+	mvpDirty = true;
 	switch (mode) {
 	case kProj2D:
 		matIdentity(proj);

@@ -1,4 +1,4 @@
-# ZXNEXT-DOSVAULT v0.48
+# ZXNEXT-DOSVAULT v0.49
 
 A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny, Duke Nukem 3D, Theme Park, Quake, Fade to Black and Tomb Raider.
 

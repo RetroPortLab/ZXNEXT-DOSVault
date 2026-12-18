@@ -61,7 +61,7 @@ char *stringNextToken(char **p) {
 	return token;
 }
 
-void debug(int debugChannel, const char *msg, ...) {
+void (debug)(int debugChannel, const char *msg, ...) {
 	if (g_utilDebugMask & debugChannel) {
 		char buf[1024];
 		va_list va;

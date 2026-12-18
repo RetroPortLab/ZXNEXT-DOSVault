@@ -35,6 +35,10 @@ void stringToUpperCase(char *p);
 char *stringTrimLeft(char *p);
 char *stringNextToken(char **p);
 void debug(int debugChannel, const char *msg, ...);
+#ifdef NEXT
+// NEXTDOSVAULT: the channel checked here, not in a call (it is off, and costly on a hot path)
+#define debug(ch, ...) do { if (g_utilDebugMask & (ch)) (debug)((ch), __VA_ARGS__); } while (0)
+#endif
 void warning(const char *msg, ...);
 void error(const char *msg, ...);
 uint32_t getStringHash(const char *s);
