@@ -31,6 +31,16 @@ static inline int fixedMul(int a, int b, int c) {
 }
 
 static inline int fixedDiv(int a, int b, int c) {
+#ifdef NEXT
+	// NEXTDOSVAULT: the CPU's own 32-bit divide when a << b fits (the same result),
+	// not the library's 64-bit one
+	if (c != 0 && b < 31) {
+		const int lim = 1 << (30 - b);
+		if (a < lim && a > -lim) {
+			return (a * (1 << b)) / c;
+		}
+	}
+#endif
 	int64_t r = a;
 	r <<= b;
 	r /= c;

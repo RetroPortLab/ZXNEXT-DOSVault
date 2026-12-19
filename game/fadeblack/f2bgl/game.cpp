@@ -40,6 +40,7 @@ Game::Game(Render *render, const GameParams *params)
 	memset(_sceneTextureImagesBuffer, 0, sizeof(_sceneTextureImagesBuffer));
 	memset(_sceneObjectsTable, 0, sizeof(_sceneObjectsTable));
 	memset(_sceneCellMap, 0, sizeof(_sceneCellMap));
+	memset(_cellDrawRows, 0, sizeof(_cellDrawRows));
 	memset(_playerMessagesTable, 0, sizeof(_playerMessagesTable));
 
 	memset(_saveLoadTextureIdTable, 0, sizeof(_saveLoadTextureIdTable));
@@ -3464,10 +3465,12 @@ bool Game::redrawSceneGridCell(int x, int z, CellMap *cell) {
 
 void Game::redrawSceneGroundWalls() {
 	_decorTexture = 0;
+	// NEXTDOSVAULT: only the cells marked since the last time (see markCellDraw)
 	for (int x = 0; x < kMapSizeX; ++x) {
-		for (int z = 0; z < kMapSizeZ; ++z) {
-			_sceneCellMap[x][z].draw = 0;
+		for (uint64_t b = _cellDrawRows[x]; b; b &= b - 1) {
+			_sceneCellMap[x][__builtin_ctzll(b)].draw = 0;
 		}
+		_cellDrawRows[x] = 0;
 	}
 	rayCastWall(_xPosObserver << 1, _zPosObserver << 1);
 	_render->clearScreen();
@@ -3490,7 +3493,8 @@ void Game::redrawSceneGroundWalls() {
 	_render->setupProjection(kProjGame);
 	_render->setIgnoreDepth(false);
 	for (int x = 0; x < kMapSizeX; ++x) {
-		for (int z = 0; z < kMapSizeZ; ++z) {
+		for (uint64_t b = _cellDrawRows[x]; b; b &= b - 1) {
+			const int z = __builtin_ctzll(b);
 			CellMap *cell = &_sceneCellMap[x][z];
 			if (cell->draw != 0) {
 				redrawSceneGridCell(x, z, cell);

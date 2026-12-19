@@ -32,6 +32,7 @@ reg [15:0] rq [0:15];
 reg  [3:0] rq_w = 0, rq_r = 0;
 reg  [2:0] rq_age [0:15];
 integer seed = 1;
+initial if ($value$plusargs("seed=%d", seed)) ;
 reg [2:0] wait_n = 0;
 
 always @(posedge clk) begin

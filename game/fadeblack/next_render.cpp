@@ -1053,10 +1053,14 @@ float lightOf(const Vertex &v) {
 	const float cx = cof[0] * nx + cof[1] * ny + cof[2] * nz;
 	const float cy = cof[3] * nx + cof[4] * ny + cof[5] * nz;
 	const float cz = cof[6] * nx + cof[7] * ny + cof[8] * nz;
-	const float len = sqrtf(cx * cx + cy * cy + cz * cz);
+	const float len2 = cx * cx + cy * cy + cz * cz;
 	float k = .6f;
-	if (len > 0.f && cy > 0.f) {
-		k += cy / len;
+	if (len2 > 0.f && cy > 0.f) {
+		// cy / |c|: 1/sqrt by its bits and one Newton step (0.2%: far under a light step)
+		union { float f; uint32_t i; } r = { len2 };
+		r.i = 0x5f3759dfu - (r.i >> 1);
+		const float is = r.f * (1.5f - .5f * len2 * r.f * r.f);
+		k += cy * is;
 	}
 	if (k > 1.f) {
 		k = 1.f;
@@ -1377,9 +1381,11 @@ void Render::drawPolygonFlat(const Vertex *vertices, int verticesCount, int colo
 		// facing away (see drawPolygonTimed): known before the light is worked out.
 		// The screen's y goes down, so away is a positive area here.
 		float area = 0;
-		float px = c[n - 1].x / c[n - 1].w, py = c[n - 1].y / c[n - 1].w;
+		const float iwl = 1.f / c[n - 1].w;
+		float px = c[n - 1].x * iwl, py = c[n - 1].y * iwl;
 		for (int i = 0; i < n; ++i) {
-			const float x = c[i].x / c[i].w, y = c[i].y / c[i].w;
+			const float iw = 1.f / c[i].w;
+			const float x = c[i].x * iw, y = c[i].y * iw;
 			area += px * y - x * py;
 			px = x;
 			py = y;

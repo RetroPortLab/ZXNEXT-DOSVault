@@ -739,7 +739,7 @@ int Game::rayCast(GameObject *o, int xStartRay, RayCastCallbackType callback, in
 			}
 			CellMap *cellMap = getCellMap(rayxex, rayxez);
 			if (type == kRayCastWall) {
-				cellMap->draw |= kCellMapDrawGround;
+				markCellDraw(cellMap, kCellMapDrawGround);
 				if (cellMap->type == 20) {
 					_decorTexture = cellMap->texture[0];
 				}
@@ -749,7 +749,7 @@ int Game::rayCast(GameObject *o, int xStartRay, RayCastCallbackType callback, in
 					const int num = (_dzRay > 0) ? cellMap->south : cellMap->north;
 					if (num) {
 						if (type == kRayCastWall) {
-							cellMap->draw |= kCellMapDrawWall;
+							markCellDraw(cellMap, kCellMapDrawWall);
 						}
 						xray = 1;
 						break;
@@ -768,14 +768,14 @@ int Game::rayCast(GameObject *o, int xStartRay, RayCastCallbackType callback, in
 					}
 					if ((type == kRayCastCamera) || testRayX(xStartRay, cellMap, _resXRayX, _resZRayX, rayxex, rayxez, type)) {
 						if (type == kRayCastWall) {
-							cellMap->draw |= kCellMapDrawWall;
+							markCellDraw(cellMap, kCellMapDrawWall);
 						}
 						xray = 2;
 						break;
 					}
 					if (_xTransparent) {
 						if (type == kRayCastWall) {
-							cellMap->draw |= kCellMapDrawWall;
+							markCellDraw(cellMap, kCellMapDrawWall);
 						}
 					}
 				}
@@ -813,7 +813,7 @@ int Game::rayCast(GameObject *o, int xStartRay, RayCastCallbackType callback, in
 			}
 			CellMap *cellMap = getCellMap(rayzex, rayzez);
 			if (type == kRayCastWall) {
-				cellMap->draw |= kCellMapDrawGround;
+				markCellDraw(cellMap, kCellMapDrawGround);
 				if (cellMap->type == 20) {
 					_decorTexture = cellMap->texture[0];
 				}
@@ -823,7 +823,7 @@ int Game::rayCast(GameObject *o, int xStartRay, RayCastCallbackType callback, in
 					const int num = (_dxRay > 0) ? cellMap->west : cellMap->east;
 					if (num) {
 						if (type == kRayCastWall) {
-							cellMap->draw |= kCellMapDrawWall;
+							markCellDraw(cellMap, kCellMapDrawWall);
 						}
 						zray = 1;
 						break;
@@ -842,14 +842,14 @@ int Game::rayCast(GameObject *o, int xStartRay, RayCastCallbackType callback, in
 					}
 					if ((type == kRayCastCamera) || testRayZ(xStartRay, cellMap, _resXRayZ, _resZRayZ, rayzex, rayzez, type)) {
 						if (type == kRayCastWall) {
-							cellMap->draw |= kCellMapDrawWall;
+							markCellDraw(cellMap, kCellMapDrawWall);
 						}
 						zray = 2;
 						break;
 					}
 					if (_zTransparent) {
 						if (type == kRayCastWall) {
-							cellMap->draw |= kCellMapDrawWall;
+							markCellDraw(cellMap, kCellMapDrawWall);
 						}
 					}
 				}
@@ -954,7 +954,7 @@ void Game::rayCastWall(int x, int z) {
 	}
 	if (rayxex < kMapSizeX && rayxez < kMapSizeZ) {
 		CellMap *cellMap = getCellMap(rayxex, rayxez);
-		cellMap->draw |= kCellMapDrawGround;
+		markCellDraw(cellMap, kCellMapDrawGround);
 		if (cellMap->colSlot && cellMap->rayCastCounter != _rayCastCounter) {
 			switch (cellMap->type) {
 			case 0:

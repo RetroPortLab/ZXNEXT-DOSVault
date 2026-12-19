@@ -502,6 +502,13 @@ struct Game {
 	int16_t _mapKey;
 	int16_t _palKeysTable[kPalKeysTableSize];
 	CellMap _sceneCellMap[kMapSizeX][kMapSizeZ];
+	// NEXTDOSVAULT: the cells marked for drawing, a bit each (so a frame visits only those)
+	uint64_t _cellDrawRows[kMapSizeX];
+	void markCellDraw(CellMap *c, int k) {
+		c->draw |= k;
+		const int i = c - &_sceneCellMap[0][0];
+		_cellDrawRows[i >> 6] |= 1ull << (i & 63);
+	}
 	int32_t _sceneGroundMap[kMapSizeX][kMapSizeZ];
 	int _sceneCamerasCount;
 	CameraPosMap _sceneCameraPosTable[256];

@@ -472,33 +472,48 @@ static void sp_count(uint32_t v)
 		return;
 	}
 	uint32_t cm = sp_r[8] & 0x3FFFFF, sm = sp_r[9] & 0xFFFF, tm = sp_r[9] >> 16 & 0xFFF, st = sp_r[10] & 0xFFF;
-	if (v & 0x20000) {         // (0.47) the depth test; bit 18: texels 0 not drawn
-		uint32_t zd = sp_r[11] & 0x3FFFFF, z = sp_r[12], drawn = 0;
-		for (uint32_t i = 0; i < n; i++) {
-			uint16_t zb; memcpy(&zb, ram + ((zd + 2 * i) & (MEM - 2)), 2);
-			uint8_t tx8 = ram[(tx + ((uint32_t)s >> 16 & sm) + ((uint32_t)t >> 16 & tm) * w) & (MEM - 1)];
-			if ((z >> 16) > zb && (!(v & 0x40000) || tx8)) {
-				uint16_t zn = z >> 16; memcpy(ram + ((zd + 2 * i) & (MEM - 2)), &zn, 2);
-				ram[(d + i) & (MEM - 1)] = cm ? ram[(cm + tx8) & (MEM - 1)] : tx8;
-				drawn++;
+	// (0.52) the time, a group (the pixels of one word, or up to 4 of a column) at a
+	// time: its reads go back to back (2 clocks each), a texel or map byte in the
+	// halfword read just before is not read again; fitted to sim/tb_perf-style runs
+	// through sram_arb: depths and texels max(2 (z + t) + 5, 19), map bytes 2 c + 8,
+	// then the writes, 2 clocks an access
+	int zt = (v & 0x20000) != 0, k0 = (v & 0x40000) != 0;
+	uint32_t zd = sp_r[11] & 0x3FFFFF, z = sp_r[12];
+	uint64_t cost = SP_RUN;
+	uint32_t i = 0;
+	while (i < n) {
+		uint32_t room = st ? 4 : 4 - ((d + i) & 3), k = n - i < room ? n - i : room;
+		uint32_t lastT = ~0u, lastC = ~0u, t_n = 0, c_n = 0, wmask = 0;
+		uint8_t px[4];
+		for (uint32_t j = 0; j < k; j++, i++) {
+			uint32_t ta = (tx + ((uint32_t)s >> 16 & sm) + ((uint32_t)t >> 16 & tm) * w) & (MEM - 1);
+			if ((ta >> 1) != lastT) { t_n++; lastT = ta >> 1; }
+			uint8_t tx8 = ram[ta], p8 = tx8;
+			if (cm) { uint32_t ca = (cm + tx8) & (MEM - 1); if ((ca >> 1) != lastC) { c_n++; lastC = ca >> 1; } p8 = ram[ca]; }
+			int ok = 1;
+			if (zt) {
+				uint16_t zb; memcpy(&zb, ram + ((zd + 2 * i) & (MEM - 2)), 2);
+				ok = (z >> 16) > zb && (!k0 || tx8);
+				if (ok) { uint16_t zn = z >> 16; memcpy(ram + ((zd + 2 * i) & (MEM - 2)), &zn, 2); }
+				z += sp_r[13];
 			}
-			s += sp_r[5]; t += sp_r[6]; z += sp_r[13];
+			if (ok) { ram[(d + (st ? st * i : i)) & (MEM - 1)] = p8; wmask |= 1u << j; }
+			s += sp_r[5]; t += sp_r[6];
 		}
-		sp_end = (sp_end > clk ? sp_end : clk) + SP_RUN + (cm ? SP_ZCPIX : SP_ZTPIX) * n;
-		sp_done[sp_n++ & 15] = sp_end;
-		sp_r[0] = (d + n) & 0x3FFFFF;
-		sp_r[11] = (zd + 2 * n) & 0x3FFFFF;
-		sp_runs++; sp_pix += n;
-		return;
+		uint32_t rd = zt ? (2 * (k + t_n) + 5 > 19 ? 2 * (k + t_n) + 5 : 19) : (2 * t_n + 5 > 9 ? 2 * t_n + 5 : 9);
+		if (cm) rd += 2 * c_n + 8;
+		uint32_t wr = 0;
+		if (st) wr = 3 * k;                                     // (a column: a byte write each)
+		else {
+			uint32_t lo = 0, hi = 0;
+			for (uint32_t j = 0; j < k; j++) if (wmask >> j & 1) { if ((((d + i - k + j) & 3)) < 2) lo = 1; else hi = 1; }
+			wr = 2 * (lo + hi) + (zt ? 2 * (uint32_t)__builtin_popcount(wmask) : 0);
+		}
+		cost += rd + wr;
 	}
-	for (uint32_t i = 0; i < n; i++) {
-		uint8_t px = ram[(tx + ((uint32_t)s >> 16 & sm) + ((uint32_t)t >> 16 & tm) * w) & (MEM - 1)];
-		if (cm) px = ram[(cm + px) & (MEM - 1)];
-		ram[(d + (st ? st * i : i)) & (MEM - 1)] = px;
-		s += sp_r[5]; t += sp_r[6];
-	}
-	sp_end = (sp_end > clk ? sp_end : clk) + SP_RUN + (st ? SP_COLPIX : cm ? SP_CPIX : SP_PIX) * n;
+	sp_end = (sp_end > clk ? sp_end : clk) + cost;
 	sp_done[sp_n++ & 15] = sp_end;
+	if (zt) sp_r[11] = (zd + 2 * n) & 0x3FFFFF;
 	sp_r[0] = (d + (st ? st * n : n)) & 0x3FFFFF;
 	sp_runs++; sp_pix += n;
 }
