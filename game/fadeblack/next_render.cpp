@@ -1254,10 +1254,22 @@ inline void pgFence() {
 	(void)*(volatile uint32_t *)NG_UNCACHED(&piCmd[piN ? piN - 1 : 0]);
 }
 
+// (core 0.53: while the pager sends or lets go of a page it shares the SRAM with the CPU's
+// own accesses without telling them apart: one of the CPU's (the stack, the sound's
+// interrupt) then goes wrong and a wrong word goes to the Pi. So a page step is waited
+// for here with interrupts off, the CPU touching nothing but the pager's registers.)
 inline void pgCmd(uint32_t v) {
 	pgFence();
 	while (NG_PG(0) & 4) ;
+	if ((v >> 30) == 3) {
+		NG_PG(7) = v;           // (a ring: no SRAM)
+		return;
+	}
+	uint32_t ms;
+	__asm__ volatile("csrrci %0, mstatus, 8" : "=r"(ms));
 	NG_PG(7) = v;
+	while (NG_PG(0) & 4) ;
+	__asm__ volatile("csrw mstatus, %0" :: "r"(ms));
 }
 
 inline uint32_t pgRing(uint32_t v) {
