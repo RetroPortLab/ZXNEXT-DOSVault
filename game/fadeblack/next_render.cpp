@@ -1232,7 +1232,15 @@ int piLocals;
 // colour c's light x fog steps at litFull[c]
 uint8_t litFull[256][FOGS * LIGHTS] __attribute__((aligned(4)));
 
+// (a write to the Pi's memory can still be on its way to the pager when register 7 is written:
+// the pager then starts the step under it, the write's answer goes to the pager's own read of
+// the page and the CPU waits for ever. A read through the pager waits for every write before it.)
+inline void pgFence() {
+	(void)*(volatile uint32_t *)NG_UNCACHED(&piCmd[piN ? piN - 1 : 0]);
+}
+
 inline void pgCmd(uint32_t v) {
+	pgFence();
 	while (NG_PG(0) & 4) ;
 	NG_PG(7) = v;
 }
@@ -1485,7 +1493,25 @@ void piFinish() {
 	for (uint32_t i = 0; i < cmdPages; ++i) {
 		pgCmd(1u << 30 | ((GEO_CMD >> 12) + i));        // (sent now if written)
 	}
-	const uint32_t ans = pgRing(piN);
+	uint32_t ans = pgRing(piN);
+	if ((ans & GEO_ANSWER_BAD) && ((ans >> 12 & 7) == 4 || (ans >> 12 & 7) == 5) && !(NG_PG(0) & NG_PG_FAILED)) {
+		// the Pi's copy not as written: the pages marked written again and sent once more
+		static int resent;
+		if (resent < 8) {
+			char m[96];
+			snprintf(m, sizeof(m), "Fade to Black: batch sent again (answer %x, %u words)", (unsigned)ans, (unsigned)piN);
+			ng_log(m);
+		}
+		++resent;
+		for (uint32_t i = 0; i < cmdPages; ++i) {
+			volatile uint32_t *w = (volatile uint32_t *)NG_UNCACHED(piCmd + i * 1024);
+			*w = *w;
+		}
+		for (uint32_t i = 0; i < cmdPages; ++i) {
+			pgCmd(1u << 30 | ((GEO_CMD >> 12) + i));
+		}
+		ans = pgRing(piN);
+	}
 	const uint32_t t1 = NG_US;
 	g_piUs += t1 - t0;
 	g_drawUs += t1 - t0;            // (in both: the drawing waits for the Pi)
