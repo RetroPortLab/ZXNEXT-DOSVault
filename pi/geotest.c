@@ -38,7 +38,7 @@ int main(uint32_t *sp)
 	long fd = sys6(5, (long)argv[1], 0, 0, 0, 0, 0);
 	if (fd < 0) return 3;
 	for (uint32_t at = 0; at < size; ) { long r = sys6(3, fd, (long)(store + at), size - at, 0, 0, 0); if (r <= 0) break; at += r; }
-	const uint32_t pages = geo_pi_run(store, size - 1, num(argv[2]));
+	const uint32_t pages = geo_pi_run(store, size - 1, num(argv[2]), 0);
 	fd = sys6(5, (long)argv[3], 01 | 0100 | 01000, 0644, 0, 0, 0);
 	if (fd < 0) return 4;
 	if (!(pages & GEO_ANSWER_BAD)) sys6(4, fd, (long)(store + GEO_RES), pages * 4096, 0, 0, 0);

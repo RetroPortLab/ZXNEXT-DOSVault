@@ -34,6 +34,11 @@
 // and the report is how many 4 KB pages of results there are.  A ring with 0
 // is answered 0x4753 (GEO_HELLO) if this program can (the Pi's FPU is there).
 //
+// The overlap (Fade to Black, still 0.53): the ring's [23:22] (geo_pi.h): 1
+// starts a batch ([21] which of two) and is answered at once; the batch is then
+// worked out here while the pager's steps are still answered (pi_service,
+// between polygons); 2 waits for it (its report held until it is done).
+//
 // Ctrl-C (the firmware sends one when the test page closes) ends it; so do
 // ten minutes without a step, unless the pager has used the store.
 //
@@ -58,6 +63,8 @@ void __aeabi_memclr(void *d, size_t n) { memset(d, 0, n); }
 void __aeabi_memclr4(void *d, size_t n) { memset(d, 0, n); }
 void __aeabi_memclr8(void *d, size_t n) { memset(d, 0, n); }
 
+static void pi_service(void);
+#define GEO_SERVICE() pi_service()
 #define GEO_PI_RUN
 #include "../game/fadeblack/geo_pi.h"
 static int has_fpu;                              // (the kernel says the VFP is there: AT_HWCAP)
@@ -144,6 +151,128 @@ static uint32_t wait_step(void)
 
 static const uint8_t gap_reads[8] = { 0, 1, 2, 3, 4, 6, 8, 12 };
 
+static uint32_t job_on, job_n, job_buf, job_ans, wait_held, quit;  // (the overlap: the batch started)
+static int report(uint32_t bad);
+// the report: MODE 3 and REQ != ACK; then the last step
+static int report(uint32_t bad)
+{
+	uint32_t l;
+	for (;;) {
+		l = wait_step(); if (!l) return 0;
+		if (((l >> 16) & 3) == 3) break;
+	}
+	ad_out();
+	put(bad > 0xFFFF ? 0xFFFF : bad);   // (a page step's report too)
+	ack_toggle();
+	if (!wait_step()) return 0;
+	ad_in();
+	ack_toggle();
+	return 1;
+}
+
+// one run of steps, its first step's pin levels l; 0: the program is to end
+static int transact(uint32_t l)
+{
+	uint32_t n = ad_val(l);
+	ack_toggle();
+	l = wait_step(); if (!l) return 0;
+	n |= (ad_val(l) & 0xFF) << 16;
+	uint32_t mode = (l >> 16) & 3, gap = ((l >> 18) & 7) == 7 ? 0xFF : gap_reads[(l >> 18) & 7];
+	ack_toggle();
+	uint32_t w = 0x1234, bad = 0;
+	if (((l >> 18) & 7) == 6 && mode == 0) {
+		// a ring: the 3D maths (or, with 0, whether this program does it)
+		const uint32_t op = n >> 22 & 3, buf = n >> 21 & 1, words = n & 0xFFFF;
+		paged = 1;
+		if (!store || !has_fpu) bad = n ? GEO_ANSWER_BAD : 0;
+		else if (op == 3) bad = GEO_OVERLAP;
+		else if (op == 2) {
+			if (job_on) { wait_held = 1; return 1; }   // (the report when the batch is done)
+			bad = job_ans;
+		}
+		else if (op == 1) {
+			bad = geo_pi_check((uint8_t *)store, store_pages * 4096 - 1, words, buf);
+			if (!bad && !job_on) { job_on = 1; job_n = words; job_buf = buf; job_ans = GEO_ANSWER_BAD; bad = GEO_STARTED; }
+			else if (!bad) bad = GEO_ANSWER_BAD;         // (one at a time)
+		}
+		else if (!n) bad = GEO_HELLO;
+		else if (job_on) bad = GEO_ANSWER_BAD;          // (not while one is worked out)
+		else bad = geo_pi_run((uint8_t *)store, store_pages * 4096 - 1, n, 0);
+	}
+	else if (gap == 0xFF) {
+		// a page step (GAP 7)
+		uint32_t pg = n, sum = 0x5AA5 + pg;
+		uint16_t *pw = store + (pg & (store_pages - 1)) * 2048;   // (store_pages: a power of two)
+		paged = 1;
+		if (mode == 0) {
+			for (uint32_t i = 0; i < store_pages * 2048; i++) store[i] = 0;
+			bad = store_pages >> 4;              // the report: the size in 64 KB
+		}
+		else if (mode == 1) {
+			if (!wait_step()) return 0;
+			ad_out();
+			for (uint32_t i = 0; i < 2049; i++) {
+				uint32_t v = i < 2048 ? (store ? pw[i] : 0) : (sum & 0xFFFF);
+				sum += v;
+				put(v);
+				ack_toggle();
+			}
+		}
+		else if (mode == 2) {
+			static uint16_t buf[2048];
+			for (uint32_t i = 0; i < 2049; i++) {
+				l = wait_step(); if (!l) return 0;
+				uint32_t v = ad_val(l);
+				if (i < 2048) { buf[i] = v; sum += v; }
+				else bad = ((sum & 0xFFFF) != v);
+				ack_toggle();
+			}
+			if (!bad && store) for (int i = 0; i < 2048; i++) pw[i] = buf[i];
+		}
+	}
+	else if (mode == 0) {
+		for (uint32_t i = 0; i < n; i++) {
+			if (!wait_step()) return 0;
+			if (!i) ad_out();
+			// the word first, then ACK in a write of its own: a pause
+			// between the two must not show the core an old word
+			put(w);
+			ack_toggle();
+			w = (w + 0x9E37) & 0xFFFF;
+		}
+	}
+	else if (mode == 1) {
+		if (!wait_step()) return 0;
+		ad_out();
+		for (uint32_t i = 0; i < n; i++) {
+			put(w);
+			for (uint32_t k = 0; k < gap; k++) (void)GPLEV0;
+			ack_toggle();
+			for (uint32_t k = 0; k < gap; k++) (void)GPLEV0;
+			w = (w + 0x9E37) & 0xFFFF;
+		}
+	}
+	else if (mode == 2) {
+		for (uint32_t i = 0; i < n; i++) {
+			l = wait_step(); if (!l) return 0;
+			if (ad_val(l) != w) bad++;
+			ack_toggle();
+			w = (w + 0x9E37) & 0xFFFF;
+		}
+	}
+	return report(bad);
+}
+
+// (the overlap) while a batch is worked out: a step waiting is answered
+static void pi_service(void)
+{
+	if (wait_held || quit) return;
+	const uint32_t l = GPLEV0;
+	if (((l & PIN_REQ) ? PIN_ACK : 0) == ack) return;
+	if (!transact(l)) quit = 1;
+	idle_since = now_s();
+}
+
 int main(uint32_t *sp)
 {
 	// the aux vector, after the arguments and the environment: AT_HWCAP (16), HWCAP_VFP (64)
@@ -200,95 +329,19 @@ int main(uint32_t *sp)
 
 	idle_since = now_s();
 	for (;;) {
+		if (quit) break;
+		if (job_on) {
+			job_ans = geo_pi_run((uint8_t *)store, store_pages * 4096 - 1, job_n, job_buf);
+			job_on = 0;
+			if (quit) break;
+			if (wait_held) { wait_held = 0; if (!report(job_ans)) break; }
+			idle_since = now_s();
+			continue;
+		}
 		uint32_t l = wait_step(); if (!l) break;
-		uint32_t n = ad_val(l);
-		ack_toggle();
-		l = wait_step(); if (!l) break;
-		n |= (ad_val(l) & 0xFF) << 16;
-		uint32_t mode = (l >> 16) & 3, gap = ((l >> 18) & 7) == 7 ? 0xFF : gap_reads[(l >> 18) & 7];
-		ack_toggle();
-		uint32_t w = 0x1234, bad = 0;
-		if (((l >> 18) & 7) == 6 && mode == 0) {
-			// a ring: the 3D maths (or, with 0, whether this program does it)
-			paged = 1;
-			if (!n) bad = has_fpu ? GEO_HELLO : 0;
-			else bad = (store && has_fpu) ? geo_pi_run((uint8_t *)store, store_pages * 4096 - 1, n) : GEO_ANSWER_BAD;
-		}
-		else if (gap == 0xFF) {
-			// a page step (GAP 7)
-			uint32_t pg = n, sum = 0x5AA5 + pg;
-			uint16_t *pw = store + (pg & (store_pages - 1)) * 2048;   // (store_pages: a power of two)
-			paged = 1;
-			if (mode == 0) {
-				for (uint32_t i = 0; i < store_pages * 2048; i++) store[i] = 0;
-				bad = store_pages >> 4;              // the report: the size in 64 KB
-			}
-			else if (mode == 1) {
-				if (!wait_step()) goto out;
-				ad_out();
-				for (uint32_t i = 0; i < 2049; i++) {
-					uint32_t v = i < 2048 ? (store ? pw[i] : 0) : (sum & 0xFFFF);
-					sum += v;
-					put(v);
-					ack_toggle();
-				}
-			}
-			else if (mode == 2) {
-				static uint16_t buf[2048];
-				for (uint32_t i = 0; i < 2049; i++) {
-					l = wait_step(); if (!l) goto out;
-					uint32_t v = ad_val(l);
-					if (i < 2048) { buf[i] = v; sum += v; }
-					else bad = ((sum & 0xFFFF) != v);
-					ack_toggle();
-				}
-				if (!bad && store) for (int i = 0; i < 2048; i++) pw[i] = buf[i];
-			}
-		}
-		else if (mode == 0) {
-			for (uint32_t i = 0; i < n; i++) {
-				if (!wait_step()) goto out;
-				if (!i) ad_out();
-				// the word first, then ACK in a write of its own: a pause
-				// between the two must not show the core an old word
-				put(w);
-				ack_toggle();
-				w = (w + 0x9E37) & 0xFFFF;
-			}
-		}
-		else if (mode == 1) {
-			if (!wait_step()) goto out;
-			ad_out();
-			for (uint32_t i = 0; i < n; i++) {
-				put(w);
-				for (uint32_t k = 0; k < gap; k++) (void)GPLEV0;
-				ack_toggle();
-				for (uint32_t k = 0; k < gap; k++) (void)GPLEV0;
-				w = (w + 0x9E37) & 0xFFFF;
-			}
-		}
-		else if (mode == 2) {
-			for (uint32_t i = 0; i < n; i++) {
-				l = wait_step(); if (!l) goto out;
-				if (ad_val(l) != w) bad++;
-				ack_toggle();
-				w = (w + 0x9E37) & 0xFFFF;
-			}
-		}
-		// the report: MODE 3 and REQ != ACK
-		for (;;) {
-			l = wait_step(); if (!l) goto out;
-			if (((l >> 16) & 3) == 3) break;
-		}
-		ad_out();
-		put(bad > 0xFFFF ? 0xFFFF : bad);   // (a page step's report too)
-		ack_toggle();
-		if (!wait_step()) goto out;
-		ad_in();
-		ack_toggle();
+		if (!transact(l)) break;
 		idle_since = now_s();
 	}
-out:
 	ad_in();
 	let_go();
 	say("PILINK end\n");

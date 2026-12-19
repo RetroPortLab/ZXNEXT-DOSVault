@@ -96,8 +96,11 @@ inline void spSyncEngine() {
 // (the Pi's batch of polygons first, if one is being written: see piFinish)
 bool piRec;
 void piFinish();
+void piChunk();
+extern int piPend;
+bool piReplaying;                       // (a batch's results being drawn: the next waits its turn)
 inline void spSync() {
-	if (piRec) {
+	if ((piRec || piPend >= 0) && !piReplaying) {
 		piFinish();
 	}
 	spSyncEngine();
@@ -139,7 +142,7 @@ MeshSeen meshSeen[MESH_SEEN];
 
 void tcFlush() {
 	memset(meshSeen, 0, sizeof(meshSeen));  // (a new level's data may be where the last one's was)
-	if (piRec) {
+	if (piRec || piPend >= 0) {
 		piFinish();             // (its textures are in the cache)
 	}
 	if (spDirty) {
@@ -1215,7 +1218,18 @@ bool piTextured(const Vertex *v, int n, const float *uv, const uint8_t *tex, int
 // them out and the drawing unit's registers come back: geo_pi.h.  "nopi=1":
 // the Next does it all, as before.
 int piState;                            // 0 not known yet, 1 the Pi does it, 2 not
-uint32_t *const piCmd = (uint32_t *)((uint8_t *)NG_PAGED + GEO_CMD);
+// (0.53 overlap) two batches: the Pi works one out while the Next writes the next
+// and draws the one before ("nooverlap=1": one at a time)
+inline uint32_t *piCmdOf(uint32_t b) {
+	return (uint32_t *)((uint8_t *)NG_PAGED + GEO_CMD + b * GEO_CMD_BUF);
+}
+uint32_t *piCmd = (uint32_t *)((uint8_t *)NG_PAGED + GEO_CMD);           // the batch being written
+uint32_t piBuf;                         // (which)
+bool piAsync;                           // the Pi's program can overlap
+int piPend = -1;                        // the batch the Pi is working on (its buffer), or none
+uint32_t piPendN;
+int piPendLocals;
+uint32_t piChunkWords = GEO_CMD_MAX - 256;  // a batch goes when this long
 uint32_t piN;                           // the batch's words so far
 uint32_t piMatsGen;                     // the matrices the Pi has (mvpGen)
 // what the CPU draws itself, in its place in the batch: particles
@@ -1226,7 +1240,8 @@ struct PiLocal {
 	const uint8_t *tab;
 };
 enum { PI_LOCALS = 1024 };
-PiLocal piLocal[PI_LOCALS];
+PiLocal piLocalBuf[2][PI_LOCALS];
+PiLocal *piLocal = piLocalBuf[0];
 int piLocals;
 // the lit colours' tables, all of them (the Pi only says which colour):
 // colour c's light x fog steps at litFull[c]
@@ -1259,6 +1274,13 @@ bool piReady() {
 			if (pgRing(0) == GEO_HELLO) {
 				piState = 1;
 				ng_log("Fade to Black: the Pi does the 3D maths");
+				if (pgRing(3u << 22) == GEO_OVERLAP && !ng_arg("nooverlap", 0)) {
+					piAsync = true;
+					const char *c = ng_arg("pichunk", 0);
+					piChunkWords = c ? (uint32_t)atoi(c) : 768;
+					piChunkWords = piChunkWords < 512 ? 512 : piChunkWords > GEO_CMD_MAX - 256 ? GEO_CMD_MAX - 256 : piChunkWords;
+					ng_log("Fade to Black: the Pi works while the Next draws");
+				}
 			}
 		}
 	}
@@ -1398,8 +1420,8 @@ void piFlat(const Vertex *v, int n, Kind kind, int color, bool light) {
 			}
 		}
 	}
-	if (piN > GEO_CMD_MAX - 256) {
-		piFinish();
+	if (piN > piChunkWords) {
+		piChunk();
 	}
 }
 
@@ -1427,8 +1449,8 @@ void piTex(const Vertex *v, int n, const float *uv, const uint8_t *tex, const ui
 			piPut((q.z & 0xFFFF) | u << 16 | w << 24);
 		}
 	}
-	if (piN > GEO_CMD_MAX - 256) {
-		piFinish();
+	if (piN > piChunkWords) {
+		piChunk();
 	}
 }
 
@@ -1480,22 +1502,25 @@ void piTriangle(uint32_t h, const uint32_t *cmd, const ScreenCorner *sc) {
 	drawTriangle(&sc[0], &sc[1], &sc[2], p);
 }
 
-// the batch to the Pi, and what comes back to the drawing unit
-void piFinish() {
+// the batch written: closed and its pages sent
+void piClose() {
 	piRec = false;
-	const uint32_t t0 = NG_US;
 	piPut(C_END);
 	piPut(piSum);
 	// (the batch's last write has reached the pager's pool before the pages are sent:
-	// reading it back through it waits for that)
-	(void)*(volatile uint32_t *)NG_UNCACHED(&piCmd[piN - 1]);
+	// pgCmd reads it back through it, which waits for that)
 	const uint32_t cmdPages = (piN * 4 + 4095) >> 12;
 	for (uint32_t i = 0; i < cmdPages; ++i) {
-		pgCmd(1u << 30 | ((GEO_CMD >> 12) + i));        // (sent now if written)
+		pgCmd(1u << 30 | (((GEO_CMD + piBuf * GEO_CMD_BUF) >> 12) + i));    // (sent now if written)
 	}
-	uint32_t ans = pgRing(piN);
+}
+
+// the Pi rung for it (op: 0 do it now, 1 start it): its answer; a batch not as
+// written there (a page not as sent) is sent once more
+uint32_t piLaunch(uint32_t op) {
+	const uint32_t v = op << 22 | piBuf << 21 | piN;
+	uint32_t ans = pgRing(v);
 	if ((ans & GEO_ANSWER_BAD) && ((ans >> 12 & 7) == 4 || (ans >> 12 & 7) == 5) && !(NG_PG(0) & NG_PG_FAILED)) {
-		// the Pi's copy not as written: the pages marked written again and sent once more
 		static int resent;
 		if (resent < 8) {
 			char m[96];
@@ -1503,42 +1528,133 @@ void piFinish() {
 			ng_log(m);
 		}
 		++resent;
+		const uint32_t cmdPages = (piN * 4 + 4095) >> 12;
 		for (uint32_t i = 0; i < cmdPages; ++i) {
 			volatile uint32_t *w = (volatile uint32_t *)NG_UNCACHED(piCmd + i * 1024);
 			*w = *w;
 		}
 		for (uint32_t i = 0; i < cmdPages; ++i) {
-			pgCmd(1u << 30 | ((GEO_CMD >> 12) + i));
+			pgCmd(1u << 30 | (((GEO_CMD + piBuf * GEO_CMD_BUF) >> 12) + i));
 		}
-		ans = pgRing(piN);
+		ans = pgRing(v);
 	}
-	const uint32_t t1 = NG_US;
-	g_piUs += t1 - t0;
-	g_drawUs += t1 - t0;            // (in both: the drawing waits for the Pi)
-	if (ans & GEO_ANSWER_BAD) {
-		// (this batch is lost: a picture with things missing; after 8 the Next does it all)
-		static int fails;
-		char m[96];
-		snprintf(m, sizeof(m), "Fade to Black: the Pi didn't do the 3D maths: answer %x, %u words, pager %x",
-		         (unsigned)ans, (unsigned)piN, (unsigned)NG_PG(0));
-		if (fails < 8) {
-			ng_log(m);
-		}
-		if (++fails >= 8 || (NG_PG(0) & NG_PG_FAILED)) {
-			ng_log("Fade to Black: the Next does the 3D maths");
-			piState = 2;
-		}
-		piLocals = 0;
-		piN = 0;
+	return ans;
+}
+
+// a refused batch: true (it is lost: a picture with things missing; after 8 the Next does it all)
+bool piRefused(uint32_t ans, uint32_t n) {
+	if (!(ans & GEO_ANSWER_BAD)) {
+		return false;
+	}
+	static int fails;
+	char m[96];
+	snprintf(m, sizeof(m), "Fade to Black: the Pi didn't do the 3D maths: answer %x, %u words, pager %x",
+	         (unsigned)ans, (unsigned)n, (unsigned)NG_PG(0));
+	if (fails < 8) {
+		ng_log(m);
+	}
+	if (++fails >= 8 || (NG_PG(0) & NG_PG_FAILED)) {
+		ng_log("Fade to Black: the Next does the 3D maths");
+		piState = 2;
+	}
+	return true;
+}
+
+inline uint32_t piWaitRing() {
+	const uint32_t t0 = NG_US;
+	const uint32_t ans = pgRing(2u << 22);
+	const uint32_t t = NG_US - t0;
+	g_piUs += t;
+	g_drawUs += t;                  // (in both: the drawing waits for the Pi)
+	return ans;
+}
+
+void piReplay(uint32_t b, uint32_t ans, uint32_t cmdN, const PiLocal *loc, int nLoc);
+
+// the next to be written in the other buffer
+void piSwap() {
+	piBuf ^= 1;
+	piCmd = piCmdOf(piBuf);
+	piLocal = piLocalBuf[piBuf];
+	piLocals = 0;
+	piN = 0;
+}
+
+// (the overlap) the batch so far to the Pi; the one it did before drawn while it works
+void piChunk() {
+	if (!piAsync) {
+		piFinish();
 		return;
 	}
+	const uint32_t t0 = NG_US;
+	piClose();
+	const int prev = piPend;
+	const uint32_t prevN = piPendN;
+	const int prevLocals = piPendLocals;
+	uint32_t prevAns = 0;
+	const uint32_t t1 = NG_US;
+	g_piUs += t1 - t0;
+	g_drawUs += t1 - t0;
+	if (prev >= 0) {
+		prevAns = piWaitRing();
+	}
+	const uint32_t t2 = NG_US;
+	const uint32_t ans = piLaunch(1);
+	piPend = -1;
+	if (ans == GEO_STARTED) {
+		piPend = piBuf;
+		piPendN = piN;
+		piPendLocals = piLocals;
+	} else {
+		piRefused(GEO_ANSWER_BAD | ans, piN);   // (lost)
+	}
+	g_piUs += NG_US - t2;
+	g_drawUs += NG_US - t2;
+	if (prev >= 0) {
+		piReplay(prev, prevAns, prevN, piLocalBuf[prev], prevLocals);
+	}
+	piSwap();
+}
+
+// the batch to the Pi, and all that comes back to the drawing unit
+void piFinish() {
+	if (piRec) {
+		if (piAsync && piState == 1) {
+			piChunk();
+		} else {
+			const uint32_t t0 = NG_US;
+			piClose();
+			const uint32_t ans = piLaunch(0);
+			g_piUs += NG_US - t0;
+			g_drawUs += NG_US - t0;
+			piReplay(piBuf, ans, piN, piLocal, piLocals);
+			piLocals = 0;
+			piN = 0;
+		}
+	}
+	if (piPend >= 0) {
+		const int b = piPend;
+		piPend = -1;
+		const uint32_t ans = piWaitRing();
+		piReplay(b, ans, piPendN, piLocalBuf[b], piPendLocals);
+	}
+}
+
+// batch b's results (ans: its answer) to the drawing unit
+void piReplay(uint32_t b, uint32_t ans, uint32_t cmdN, const PiLocal *loc, int nLoc) {
+	if (piRefused(ans, cmdN)) {
+		return;
+	}
+	const uint32_t t1 = NG_US;
+	const uint32_t resAt = b ? GEO_RES1 : GEO_RES;
+	const uint32_t *cmd = piCmdOf(b);
 	for (uint32_t i = 0; i < ans; ++i) {
-		pgCmd(2u << 30 | ((GEO_RES >> 12) + i));        // (the old copies let go)
+		pgCmd(2u << 30 | ((resAt >> 12) + i));          // (the old copies let go)
 	}
 	while (NG_PG(0) & 4) ;
 	ng_cache_flush();
 	// the results, checked first: a wrong one could send the drawing unit anywhere
-	const uint32_t *r = (const uint32_t *)((uint8_t *)NG_PAGED + GEO_RES);
+	const uint32_t *r = (const uint32_t *)((uint8_t *)NG_PAGED + resAt);
 	{
 		const uint32_t n = r[0];
 		uint32_t sum = 0;
@@ -1559,13 +1675,13 @@ void piFinish() {
 				ng_log("Fade to Black: the Next does the 3D maths");
 				piState = 2;
 			}
-			piLocals = 0;
 			return;
 		}
 		r += 2;
 	}
 	const bool dt = depthTest;
 	readyView();
+	piReplaying = true;
 	for (bool more = true; more; ) {
 		const uint32_t h = *r++;
 		switch (h & 0xFF) {
@@ -1584,7 +1700,7 @@ void piFinish() {
 			}
 			break;
 		case R_TRI: {
-				if (!(h >> 8 & 1) && r[0] >= piN) {
+				if (!(h >> 8 & 1) && r[0] >= cmdN) {
 					more = false;
 					break;
 				}
@@ -1593,14 +1709,14 @@ void piFinish() {
 				if (h >> 8 & 1) {
 					piTriangle(r[0], 0, sc);        // (an object's polygon: its paint in a C_FLAT header)
 				} else {
-					piTriangle(piCmd[r[0]], piCmd + r[0], sc);
+					piTriangle(cmd[r[0]], cmd + r[0], sc);
 				}
 				r += 1 + 21;
 			}
 			break;
 		case R_LOCAL:
-			if ((h >> 8) < (uint32_t)piLocals) {
-				drawLocal(piLocal[h >> 8]);
+			if ((h >> 8) < (uint32_t)nLoc) {
+				drawLocal(loc[h >> 8]);
 			}
 			break;
 		case R_END:
@@ -1616,7 +1732,7 @@ void piFinish() {
 	}
 	depthTest = dt;
 	geoView.depthTest = dt;
-	piLocals = 0;
+	piReplaying = false;
 	g_drawUs += NG_US - t1;
 }
 
@@ -1850,8 +1966,8 @@ void Render::meshRun(const uint8_t *p, int count) {
 	if (count <= 0) {
 		return;
 	}
-	if (piN > GEO_CMD_MAX - 256) {
-		piFinish();
+	if (piN > piChunkWords) {
+		piChunk();
 	}
 	piPolygon();
 	if (meshBatch != piBatch) {

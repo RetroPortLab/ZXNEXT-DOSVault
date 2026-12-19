@@ -58,6 +58,16 @@ enum { R_BLOCK = 0x40, R_TRI, R_LOCAL, R_END };
                                        // 5 the batch's sum wrong (a page not as written)
                                        // 0 no store or no FPU)
 #define GEO_HELLO 0x4753u              // (the answer to a ring with 0: this program does the 3D maths)
+// (0.53 overlap) a ring's [23:22]: 0 do the batch now and answer; 1 start it (two batches and
+// result areas: [21] which) and answer GEO_STARTED, the Pi answering the pager while it works;
+// 2 wait for the batch started, then its answer; 3 GEO_OVERLAP if this program can do that
+#define GEO_STARTED 0x4153u
+#define GEO_OVERLAP 0x4154u
+#define GEO_CMD_BUF (512u << 10)       // the second batch: GEO_CMD + this
+#define GEO_RES1  (63u << 20)          // the second batch's results (1 MB; the first's 2 MB)
+#ifndef GEO_SERVICE
+#define GEO_SERVICE()                  // (the Pi: the pager answered while a batch is worked on)
+#endif
 
 #ifdef GEO_PI_RUN
 // ---- the Pi's side (and the emulator's)
@@ -235,6 +245,7 @@ static void geo_meshRun(GeoState *st, const uint8_t *p, const uint8_t *pend, uin
 		if (!count) {
 			return;
 		}
+		GEO_SERVICE();
 		int color = p[0] | p[1] << 8;
 		p += 2;
 		const int big = !(count & 0x40);
@@ -291,11 +302,27 @@ static void geo_meshRun(GeoState *st, const uint8_t *p, const uint8_t *pend, uin
 	}
 }
 
-// The batch of cmdWords words at GEO_CMD in the store (mask: its size - 1),
-// done: the answer is how many 4 KB pages of results there are.
-static uint32_t geo_pi_run(uint8_t *store, uint32_t mask, uint32_t cmdWords) {
-	const uint32_t *cmd = (const uint32_t *)(store + (GEO_CMD & mask));
-	uint32_t *res = (uint32_t *)(store + (GEO_RES & mask));
+// The batch's checks (buf: which of the two): 0 if it is as written
+static uint32_t geo_pi_check(uint8_t *store, uint32_t mask, uint32_t cmdWords, uint32_t buf) {
+	const uint32_t *cmd = (const uint32_t *)(store + ((GEO_CMD + buf * GEO_CMD_BUF) & mask));
+	if (cmdWords > GEO_CMD_MAX + 64) {
+		return GEO_ANSWER_BAD | 0x1000;
+	}
+	if (cmdWords < 2 || cmd[cmdWords - 2] != C_END) {
+		return GEO_ANSWER_BAD | 0x4000;     // (not all of it here: a page not sent?)
+	}
+	uint32_t sum = 0;
+	for (uint32_t k = 0; k + 1 < cmdWords; ++k) {
+		sum += cmd[k];
+	}
+	return sum != cmd[cmdWords - 1] ? GEO_ANSWER_BAD | 0x5000 : 0;
+}
+
+// The batch of cmdWords words at GEO_CMD (or the second) in the store (mask: its
+// size - 1), done: the answer is how many 4 KB pages of results there are.
+static uint32_t geo_pi_run(uint8_t *store, uint32_t mask, uint32_t cmdWords, uint32_t buf) {
+	const uint32_t *cmd = (const uint32_t *)(store + ((GEO_CMD + buf * GEO_CMD_BUF) & mask));
+	uint32_t *res = (uint32_t *)(store + ((buf ? GEO_RES1 : GEO_RES) & mask));
 	static GeoState st;
 	const GeoView gv0 = { 0, 0, 320, 200, 0, 320, 0, 0, 1, 0 };
 	st.gv = gv0;
@@ -303,7 +330,7 @@ static uint32_t geo_pi_run(uint8_t *store, uint32_t mask, uint32_t cmdWords) {
 	st.meshV = 0;
 	st.meshN = 0;
 	geo_o.w = res + 2;
-	geo_o.end = res + GEO_RES_BYTES / 4 - 8;
+	geo_o.end = res + (buf ? GEO_RES_BYTES / 2 : GEO_RES_BYTES) / 4 - 8;
 	geo_o.full = 0;
 	geo_o.fall[0] = geo_o.fall[1] = geo_o.fall[2] = geo_o.fall[3] = 0;
 	geo_o.tris = geo_o.pixels = 0;
@@ -313,19 +340,10 @@ static uint32_t geo_pi_run(uint8_t *store, uint32_t mask, uint32_t cmdWords) {
 		st.xf.proj.m[i] = st.xf.model.m[i] = (i % 5) == 0;
 	}
 	geo_readyMvp(&st.xf);
-	if (cmdWords > GEO_CMD_MAX + 64) {
-		return GEO_ANSWER_BAD | 0x1000;
-	}
-	if (cmdWords < 2 || cmd[cmdWords - 2] != C_END) {
-		return GEO_ANSWER_BAD | 0x4000;     // (not all of it here: a page not sent?)
-	}
 	{
-		uint32_t sum = 0;
-		for (uint32_t k = 0; k + 1 < cmdWords; ++k) {
-			sum += cmd[k];
-		}
-		if (sum != cmd[cmdWords - 1]) {
-			return GEO_ANSWER_BAD | 0x5000;
+		const uint32_t bad = geo_pi_check(store, mask, cmdWords, buf);
+		if (bad) {
+			return bad;
 		}
 	}
 	// (a Next address in the paged window to here, and the end of the level's data)
@@ -334,6 +352,7 @@ static uint32_t geo_pi_run(uint8_t *store, uint32_t mask, uint32_t cmdWords) {
 	uint32_t i = 0;
 	geo_polys = 0;
 	while (i < cmdWords && !geo_o.full) {
+		GEO_SERVICE();
 		const uint32_t h = cmd[i];
 		const uint32_t op = h & 15;
 		if (op == C_END) {

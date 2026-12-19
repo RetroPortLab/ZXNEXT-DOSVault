@@ -108,9 +108,19 @@ static void pg_cmd(uint32_t v)
 {
 	uint32_t op = v >> 30, page = v & 0x3FFF, set = page % pg_sets, w;
 	if (op == 3) {
-		uint32_t n = v & 0xFFFFFF;
+		uint32_t n = v & 0xFFFF, rop = v >> 22 & 3, buf = v >> 21 & 1;
 		uint64_t c = 9600;                                  // (the step and Linux waking: 0.1 ms)
-		if (!n) pg_bell = GEO_HELLO;
+		static uint64_t piDone;                             // (overlap: when the Pi is done with the batch started)
+		static uint32_t piAns;
+		if (getenv("NG_PISYNC") && rop) rop = 4;          // (NG_PISYNC=1: as the old program, no overlap)
+		if (rop == 3) pg_bell = GEO_OVERLAP;
+		else if (rop == 4) pg_bell = GEO_ANSWER_BAD | 0x1000;
+		else if (rop == 2) {
+			if (piDone > clk) { pg_ringClk += piDone - clk; clk = piDone; }
+			pg_bell = piAns;
+		}
+		else if (!n) pg_bell = GEO_HELLO;
+		else if (rop == 1 && geo_pi_check(paged, PG_SIZE - 1, n, buf)) pg_bell = geo_pi_check(paged, PG_SIZE - 1, n, buf);
 		else {
 			static int pp = -1, pt;
 			if (pp < 0) { pp = getenv("NG_PIPOLY") ? atoi(getenv("NG_PIPOLY")) : 2500; pt = getenv("NG_PITRI") ? atoi(getenv("NG_PITRI")) : 1500; }
@@ -120,9 +130,11 @@ static void pg_cmd(uint32_t v)
 				FILE *f = fopen("pistore.bin", "wb"); fwrite(paged, 1, PG_SIZE, f); fclose(f);
 				f = fopen("piring.txt", "w"); fprintf(f, "%u\n", n); fclose(f);
 			}
-			pg_bell = geo_pi_run(paged, PG_SIZE - 1, n);
-			if ((int)pg_rings == dumpAt) { FILE *f = fopen("pires.bin", "wb"); fwrite(paged + GEO_RES, 1, pg_bell * 4096, f); fclose(f); }
-			c += ((uint64_t)geo_polys * pp + (uint64_t)geo_o.tris * pt) * 96 / 1000;
+			pg_bell = geo_pi_run(paged, PG_SIZE - 1, n, buf);
+			if ((int)pg_rings == dumpAt) { FILE *f = fopen("pires.bin", "wb"); fwrite(paged + (buf ? GEO_RES1 : GEO_RES), 1, pg_bell * 4096, f); fclose(f); }
+			const uint64_t work = ((uint64_t)geo_polys * pp + (uint64_t)geo_o.tris * pt) * 96 / 1000;
+			if (rop == 1) { piAns = pg_bell; pg_bell = GEO_STARTED; piDone = clk + c + work; }
+			else c += work;
 			if (getenv("NG_PIDBG") && pg_rings % 20 == 0) printf("ring: %u cmd words, %u polys, %u tris, %u result pages, out %u in %u; left solid %u lit %u tint %u tex %u\n", n, geo_polys, geo_o.tris, pg_bell, pg_out, pg_in, geo_o.fall[0], geo_o.fall[1], geo_o.fall[2], geo_o.fall[3]);
 		}
 		clk += c; pg_held += 0; pg_rings++; pg_ringClk += c;
