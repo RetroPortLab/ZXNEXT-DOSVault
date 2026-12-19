@@ -1287,7 +1287,9 @@ void readyLitFull(int c) {
 	litFullReady[c] = true;
 }
 
+uint32_t piSum;                         // (the batch's words added up: the Pi checks them)
 inline void piPut(uint32_t v) {
+	piSum += v;
 	piCmd[piN++] = v;
 }
 
@@ -1297,6 +1299,7 @@ uint32_t meshHdr[3];                    // the object being drawn: its C_MESH (R
 void piBegin() {
 	piRec = true;
 	++piBatch;
+	piSum = 0;
 	piN = 0;
 	piMatsGen = 0;
 	piPut(C_CTX);
@@ -1321,9 +1324,16 @@ void piPolygon() {
 	}
 	if (piMatsGen != mvpGen) {
 		piPut(C_MATS);
-		memcpy(piCmd + piN, proj.m, 64);
-		memcpy(piCmd + piN + 16, model.m, 64);
-		piN += 32;
+		for (int i = 0; i < 16; ++i) {
+			uint32_t u;
+			memcpy(&u, &proj.m[i], 4);
+			piPut(u);
+		}
+		for (int i = 0; i < 16; ++i) {
+			uint32_t u;
+			memcpy(&u, &model.m[i], 4);
+			piPut(u);
+		}
 		piMatsGen = mvpGen;
 	}
 	lowUsed |= lowDetail;
@@ -1467,6 +1477,7 @@ void piFinish() {
 	piRec = false;
 	const uint32_t t0 = NG_US;
 	piPut(C_END);
+	piPut(piSum);
 	// (the batch's last write has reached the pager's pool before the pages are sent:
 	// reading it back through it waits for that)
 	(void)*(volatile uint32_t *)NG_UNCACHED(&piCmd[piN - 1]);
@@ -1500,14 +1511,45 @@ void piFinish() {
 	}
 	while (NG_PG(0) & 4) ;
 	ng_cache_flush();
-	// the results: the registers, in blocks
+	// the results, checked first: a wrong one could send the drawing unit anywhere
+	const uint32_t *r = (const uint32_t *)((uint8_t *)NG_PAGED + GEO_RES);
+	{
+		const uint32_t n = r[0];
+		uint32_t sum = 0;
+		if (n + 2 <= ans * 1024) {
+			for (uint32_t i = 0; i < n; ++i) {
+				sum += r[2 + i];
+			}
+		}
+		if (n + 2 > ans * 1024 || sum != r[1] || n < 3 || r[2 + n - 3] != R_END) {
+			static int bad;
+			if (bad < 8) {
+				char m[96];
+				snprintf(m, sizeof(m), "Fade to Black: the Pi's answer not as sent: %u pages, %u words, sum %x not %x",
+				         (unsigned)ans, (unsigned)n, (unsigned)sum, (unsigned)r[1]);
+				ng_log(m);
+			}
+			if (++bad >= 8) {
+				ng_log("Fade to Black: the Next does the 3D maths");
+				piState = 2;
+			}
+			piLocals = 0;
+			return;
+		}
+		r += 2;
+	}
 	const bool dt = depthTest;
 	readyView();
-	const uint32_t *r = (const uint32_t *)((uint8_t *)NG_PAGED + GEO_RES);
 	for (bool more = true; more; ) {
 		const uint32_t h = *r++;
 		switch (h & 0xFF) {
 		case R_BLOCK: {
+				const uint32_t first = h >> 16, n = h >> 8 & 0xFF;
+				if (first == 0 || first + n > 36 || (first <= 29 && first + n > 28)) {
+					ng_log("Fade to Black: the Pi's answer has a wrong register");
+					more = false;
+					break;
+				}
 				volatile uint32_t *d = &NG_SP(h >> 16);
 				for (uint32_t n = h >> 8 & 0xFF; n; --n) {
 					*d++ = *r++;
@@ -1516,6 +1558,10 @@ void piFinish() {
 			}
 			break;
 		case R_TRI: {
+				if (!(h >> 8 & 1) && r[0] >= piN) {
+					more = false;
+					break;
+				}
 				ScreenCorner sc[3];
 				memcpy(sc, r + 1, sizeof(sc));
 				if (h >> 8 & 1) {

@@ -30,8 +30,9 @@
 //   C_MRUN  [31:4] k; where: the next k polygons of the object's list
 //           (Game::drawSceneObjectMesh's), the plain coloured ones drawn
 //           from its data here (the game sends the textured ones itself)
-//   C_END
-// Results (from GEO_RES): a header's [7:0]
+//   C_END   then the sum of all the words before it and itself (a check)
+// Results (from GEO_RES): the number of words after these two, their sum
+// (a check), then each a header's [7:0]
 //   R_BLOCK [15:8] n [31:16] register: n values for the registers from there
 //   R_TRI   [8] 0: the polygon's command (word index), 1: a C_FLAT header
 //           as its paint; 3 x 7 floats (ScreenCorner): a triangle for the
@@ -54,6 +55,7 @@ enum { R_BLOCK = 0x40, R_TRI, R_LOCAL, R_END };
 #define GEO_ANSWER_BAD 0x8000u         // (the answer: result pages, or this, with why in [14:12]:
                                        // 1 too many words, 2 not a command (at word [11:0] x 8),
                                        // 3 results too many, 4 the batch's last word not C_END,
+                                       // 5 the batch's sum wrong (a page not as written)
                                        // 0 no store or no FPU)
 #define GEO_HELLO 0x4753u              // (the answer to a ring with 0: this program does the 3D maths)
 
@@ -300,7 +302,7 @@ static uint32_t geo_pi_run(uint8_t *store, uint32_t mask, uint32_t cmdWords) {
 	st.litFull = st.ident = 0;
 	st.meshV = 0;
 	st.meshN = 0;
-	geo_o.w = res;
+	geo_o.w = res + 2;
 	geo_o.end = res + GEO_RES_BYTES / 4 - 8;
 	geo_o.full = 0;
 	geo_o.fall[0] = geo_o.fall[1] = geo_o.fall[2] = geo_o.fall[3] = 0;
@@ -314,8 +316,17 @@ static uint32_t geo_pi_run(uint8_t *store, uint32_t mask, uint32_t cmdWords) {
 	if (cmdWords > GEO_CMD_MAX + 64) {
 		return GEO_ANSWER_BAD | 0x1000;
 	}
-	if (!cmdWords || cmd[cmdWords - 1] != C_END) {
+	if (cmdWords < 2 || cmd[cmdWords - 2] != C_END) {
 		return GEO_ANSWER_BAD | 0x4000;     // (not all of it here: a page not sent?)
+	}
+	{
+		uint32_t sum = 0;
+		for (uint32_t k = 0; k + 1 < cmdWords; ++k) {
+			sum += cmd[k];
+		}
+		if (sum != cmd[cmdWords - 1]) {
+			return GEO_ANSWER_BAD | 0x5000;
+		}
 	}
 	// (a Next address in the paged window to here, and the end of the level's data)
 #define GEO_AT(a) (store + (((a) - 0x01000000u) & mask))
@@ -444,6 +455,14 @@ static uint32_t geo_pi_run(uint8_t *store, uint32_t mask, uint32_t cmdWords) {
 	geo_put(R_END);
 	geo_put(geo_o.tris);
 	geo_put(geo_o.pixels);
+	{
+		uint32_t sum = 0;
+		for (uint32_t *p = res + 2; p < geo_o.w; ++p) {
+			sum += *p;
+		}
+		res[0] = (uint32_t)(geo_o.w - (res + 2));
+		res[1] = sum;
+	}
 	return (uint32_t)(((uint8_t *)geo_o.w - (uint8_t *)res + 4095) >> 12);
 }
 #endif
