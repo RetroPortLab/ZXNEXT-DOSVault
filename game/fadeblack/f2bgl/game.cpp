@@ -3094,8 +3094,30 @@ void Game::drawSceneObjectMesh(SceneObject *so, int flags) {
 		const int shadowPolySize = -(int8_t)polygonsData[0];
 		polygonsData += shadowPolySize;
 	}
+#ifdef NEXT
+	// NEXTDOSVAULT (0.53): the Pi draws the plain coloured polygons from the object's
+	// data, which it holds (the level's data is in its memory); here only the textured
+	// ones, in their places between
+	const bool piMesh = !(flags & 0x40000) && so->o != _objectsPtrTable[kObjPtrSaveloadOption]
+		&& _render->meshBegin(polygonsData, verticesData, verticesCount, _level == 4 && strncmp(so->o->name, "bassin", 6) == 0);
+	const uint8_t *piRun = polygonsData;
+	int piRunN = 0;
+#endif
 	int count = *polygonsData++;
 	while (count != 0) {
+#ifdef NEXT
+		if (piMesh) {
+			const int fill0 = (READ_LE_UINT16(polygonsData) >> 8) & 31;
+			if (fill0 != 8 && fill0 != 11 && fill0 != 12) {
+				polygonsData += 2 + ((count & 0x40) ? 1 : 2) * ((count & 15) + 1);
+				++piRunN;
+				count = *polygonsData++;
+				continue;
+			}
+			_render->meshRun(piRun, piRunN);
+			piRunN = 0;             // (the next run starts after this one: piRun below)
+		}
+#endif
 		int color = READ_LE_UINT16(polygonsData); polygonsData += 2;
 		Vertex polygonPoints[16];
 		if (count & 0x40) {
@@ -3202,8 +3224,19 @@ void Game::drawSceneObjectMesh(SceneObject *so, int flags) {
 				_render->drawPolygonFlat(polygonPoints, count + 1, color);
 			}
 		}
+#ifdef NEXT
+		if (piMesh) {
+			piRun = polygonsData;
+		}
+#endif
 		count = *polygonsData++;
 	}
+#ifdef NEXT
+	if (piMesh) {
+		_render->meshRun(piRun, piRunN);
+		_render->meshEnd();
+	}
+#endif
 }
 
 void Game::redrawScene() {

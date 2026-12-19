@@ -25,6 +25,11 @@
 //   1 W [8:0] sets (1, 2, 4 .. 256: the pool is sets x 16 KB), [31] on (clears the store and the pool)
 //   2 R the store's size, in 64 KB (1024: 64 MB)
 //   3 R pages in      4 R pages out      5 R checksums that failed      6 R clocks the CPU was held
+//   7 W (0.53) [31:30] 1: page [13:0] to the Pi now if it was written (it stays, clean);
+//       2: page [13:0] let go (to the Pi first if it was written), so the next use fetches
+//       it again; 3: ring the Pi with [23:0] (a step with GAP 6, MODE 0: the Pi's program
+//       answers in the report).  Busy (register 0 [2]) until done.
+//     R the last ring's answer
 //
 // GPL-3.0
 
@@ -74,6 +79,10 @@ reg  [9:0] pool_pg = 0;                // the pool's first 4 KB page in the SRAM
 reg [10:0] store64 = 0;
 reg [31:0] n_in = 0, n_out = 0, n_bad = 0, n_held = 0;
 reg        failed = 0;
+reg  [1:0] cmd = 0;                    // (0.53) register 7's request, waiting
+reg [23:0] cmd_v = 0;
+reg [15:0] bell_q = 0;
+reg        c_op = 0;                   // the page step is register 7's (not a miss's)
 
 (* ASYNC_REG = "TRUE" *) reg [2:0] armed_s = 0;
 always @(posedge clk) armed_s <= {armed_s[1:0], armed};
@@ -135,8 +144,8 @@ assign pi_oe  = own ? {{2{ad_oe}}, 2'b00, 1'b1, 2'b00, 5'h1F, 2'b00, {14{ad_oe}}
 localparam P_IDLE = 5'd0, P_LOOK = 5'd1, P_CMP = 5'd2, P_DIRTY = 5'd3, P_WB_RD = 5'd4, P_WB_LO = 5'd5,
            P_WB_HI = 5'd6, P_WB_SUM = 5'd7, P_IN = 5'd8, P_IN_WR = 5'd9, P_REP = 5'd10, P_REP_T = 5'd11,
            P_REL = 5'd12, P_DONE = 5'd13, P_CNT0 = 5'd14, P_CNT1 = 5'd15, P_STEP = 5'd16, P_WAIT = 5'd17,
-           P_CLR = 5'd18, P_CLRT = 5'd19, P_TOUT = 5'd20;
-localparam L_CLR = 2'd0, L_IN = 2'd1, L_OUT = 2'd2;
+           P_CLR = 5'd18, P_CLRT = 5'd19, P_TOUT = 5'd20, P_CLOOK = 5'd21, P_CCMP = 5'd22;
+localparam L_CLR = 2'd0, L_IN = 2'd1, L_OUT = 2'd2, L_BELL = 2'd3;
 reg  [4:0] st = P_IDLE, ret = P_IDLE;
 reg  [1:0] op = L_CLR;                 // the page step being made
 reg  [4:0] wait_n = 0;
@@ -196,6 +205,7 @@ always @(posedge clk) begin
 
 	// registers
 	if (r_wr && r_a == 3'd0) pool_pg <= r_d[21:12];
+	if (r_wr && r_a == 3'd7) begin cmd <= r_d[31:30]; cmd_v <= r_d[23:0]; end
 	if (r_wr && r_a == 3'd1) begin
 		set_mask <= r_d[8:0] - 1'd1;
 		on <= r_d[31];
@@ -217,12 +227,43 @@ always @(posedge clk) begin
 	P_IDLE: begin
 		req_o <= ack_s[2]; mode_o <= 0; gap_o <= 0; idle_t <= 0;
 		if (hold && !failed) begin t_a <= vset; st <= P_LOOK; end
+		else if (cmd != 2'd0 && failed) cmd <= 0;
+		else if (cmd == 2'd3) begin
+			// (0.53) the ring: a step of its own
+			cmd <= 0; c_op <= 1; op <= L_BELL; tries <= 0;
+			ad_o <= cmd_v[15:0]; mode_o <= 2'd0; gap_o <= 3'd6;
+			ret <= P_CNT0; step_out;
+		end
+		else if (cmd != 2'd0) begin t_a <= cmd_v[7:0] & set_mask; st <= P_CLOOK; end
 		else if (hold && failed) begin
 			// no Pi: the page reads as whatever the pool holds, so the game can see failed and stop
 			tlb_v <= 1; tlb_d <= 1; tlb_pg <= vpage; tlb_ph <= pool_pg;
 		end
 	end
 	P_LOOK: st <= P_CMP;               // the tags are read
+	// (0.53) register 7: a page sent or let go
+	P_CLOOK: st <= P_CCMP;
+	P_CCMP: begin : ccmp
+		reg [3:0] hw;
+		reg [1:0] hn;
+		hw = {tag3[15] & tag3[13:0] == cmd_v[13:0], tag2[15] & tag2[13:0] == cmd_v[13:0],
+		      tag1[15] & tag1[13:0] == cmd_v[13:0], tag0[15] & tag0[13:0] == cmd_v[13:0]};
+		hn = hw[3] ? 2'd3 : hw[2] ? 2'd2 : hw[1] ? 2'd1 : 2'd0;
+		if (tlb_pg == cmd_v[13:0]) tlb_v <= 0;
+		way <= hn;
+		if (hw == 4'd0) begin cmd <= 0; st <= P_IDLE; end
+		else if (t_q[hn*16 + 14]) begin
+			// written: to the Pi first
+			c_op <= 1; op <= L_OUT; tries <= 0;
+			op_pg <= cmd_v[13:0]; op_ph <= pool_pg | {t_a, hn};
+			ad_o <= {2'b00, cmd_v[13:0]}; mode_o <= 2'd2; gap_o <= 3'd7;
+			ret <= P_CNT0; step_out;
+		end
+		else begin
+			if (cmd == 2'd2) begin t_wd <= t_q & ~(64'hFFFF << (hn*16)); t_we <= 1; end
+			cmd <= 0; st <= P_IDLE;
+		end
+	end
 	P_CMP: begin
 		if (|hitw) begin
 			lru[t_a] <= touch2(lru_q, hit_n);
@@ -255,7 +296,7 @@ always @(posedge clk) begin
 	P_STEP: if (wait_n != 0) wait_n <= wait_n - 1'd1; else begin req_o <= ~req_o; st <= P_WAIT; end
 	P_WAIT: if (ack_s[2] == req_o) begin idle_t <= 0; st <= ret; end
 	// the count's second step
-	P_CNT0: begin ad_o <= 0; ret <= P_CNT1; step_out; end
+	P_CNT0: begin ad_o <= (op == L_BELL) ? {8'd0, cmd_v[23:16]} : 16'd0; ret <= P_CNT1; step_out; end
 	P_CNT1: begin
 		wi <= 0; sum <= 16'h5AA5 + op_pg; fq_w <= 0; fq_r <= 0; fifo_bad <= 0;
 		case (op)
@@ -299,6 +340,7 @@ always @(posedge clk) begin
 	P_REP: begin wait_n <= 5'd18; st <= P_REP_T; end
 	P_REP_T: if (wait_n != 0) wait_n <= wait_n - 1'd1; else begin
 		if (op == L_CLR) store64 <= ad_in[10:0];
+		if (op == L_BELL) bell_q <= ad_in;
 		if (op == L_OUT && ad_in != 0) fifo_bad <= 1;
 		ret <= P_REL; ad_oe <= 0; wait_n <= 5'd18; st <= P_STEP;
 	end
@@ -317,7 +359,18 @@ always @(posedge clk) begin
 	P_IN_WR: st <= P_REL;              // (the queue drains below)
 	P_DONE: begin
 		gap_o <= 0;
-		if (op == L_OUT) begin
+		if (c_op) begin
+			// (0.53) register 7's step done: the page now clean (sent) or let go
+			c_op <= 0;
+			if (op == L_OUT) begin
+				n_out <= n_out + 1'd1;
+				t_wd <= (cmd == 2'd2) ? t_q & ~(64'hFFFF << (way*16)) : t_q & ~(64'd1 << (way*16 + 14));
+				t_we <= 1;
+			end
+			cmd <= 0;
+			st <= P_IDLE;
+		end
+		else if (op == L_OUT) begin
 			// the old page is out: now fetch the new one into its place
 			n_out <= n_out + 1'd1; tries <= 0;
 			op <= L_IN; op_pg <= vpage; ad_o <= {2'b00, vpage}; mode_o <= 2'd1; gap_o <= 3'd7;
@@ -347,13 +400,14 @@ end
 
 // ------------------------------------------------------------------ reads
 always @(*) case (r_a)
-	3'd0: r_q = {28'd0, failed, st != P_IDLE, on, ready};
+	3'd0: r_q = {28'd0, failed, st != P_IDLE || cmd != 2'd0, on, ready};
 	3'd1: r_q = {on, 22'd0, {1'b0, set_mask} + 9'd1};
 	3'd2: r_q = {21'd0, store64};
 	3'd3: r_q = n_in;
+	3'd7: r_q = {16'd0, bell_q};
 	3'd4: r_q = n_out;
 	3'd5: r_q = n_bad;
-	default: r_q = n_held;
+	default: r_q = n_held;     // 6
 endcase
 
 endmodule

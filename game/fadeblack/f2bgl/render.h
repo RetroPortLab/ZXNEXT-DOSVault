@@ -77,6 +77,12 @@ struct Render {
 	void releaseTexture(int16_t texKey);
 
 	void drawPolygonFlat(const Vertex *vertices, int verticesCount, int color);
+	// NEXTDOSVAULT (0.53): an object's plain coloured polygons drawn by the Pi from
+	// its data (next_render.cpp): meshBegin says whether it will, meshRun gives it the
+	// next count polygons of the list from p (it skips the textured ones)
+	bool meshBegin(const uint8_t *polygons, const uint8_t *vertices, int verticesCount, bool noLight3);
+	void meshRun(const uint8_t *p, int count);
+	void meshEnd();
 	void drawPolygonTexture(const Vertex *vertices, int verticesCount, int primitive, const uint8_t *texData, int texW, int texH, int16_t texKey);
 	void drawParticle(const Vertex *pos, int color);
 	void drawSprite(int x, int y, const uint8_t *texData, int texW, int texH, int primitive, int16_t texKey, uint8_t transparentScale = 255);

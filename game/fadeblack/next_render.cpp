@@ -22,11 +22,15 @@
 #include <math.h>
 #include "render.h"
 #include "next_f2b.h"
+#define GEO_SP(n, v) (NG_SP(n) = (uint32_t)(v))
+#include "geo.h"
+#include "geo_pi.h"
 
 uint8_t g_frame[320 * 200] __attribute__((aligned(32)));      // next_main.cpp shows it
 bool g_paletteChanged = true;
 bool g_backCull = true;                 // (EXTEND + 5 in next_main.cpp: off and on)
 uint32_t g_drawUs, g_drawTris, g_drawPixels; // (the speed line: next_main.cpp)
+uint32_t g_piUs;                        // (and the time the Pi took over the 3D maths)
 extern "C" char __heap_end[];         // (the stack is above it)
 const uint8_t *g_overlayPalette;        // a film's own colours while it shows (0: the game's)
 
@@ -82,11 +86,21 @@ bool spDirty;                           // runs went to it since the last spSync
 uint32_t spRuns;                        // runs queued, ever
 uint8_t ident[256];                     // each colour itself: plain polygons' "texture"
 
-inline void spSync() {
+inline void spSyncEngine() {
 	if (spDirty) {
 		ng_span_finish();
 		spDirty = false;
 	}
+}
+
+// (the Pi's batch of polygons first, if one is being written: see piFinish)
+bool piRec;
+void piFinish();
+inline void spSync() {
+	if (piRec) {
+		piFinish();
+	}
+	spSyncEngine();
 }
 
 inline void spCount(uint32_t v) {
@@ -115,7 +129,19 @@ TcEntry tcTab[TC_SLOTS];
 uint32_t tcUsed;
 int texKeyNow;                          // the key of the texture being drawn (drawPolygonTexture, drawSprite)
 
+// the objects' data the Pi has been sent (Render::meshBegin), by where it is
+struct MeshSeen {
+	const uint8_t *p;
+	uint32_t gen;
+};
+enum { MESH_SEEN = 256 };
+MeshSeen meshSeen[MESH_SEEN];
+
 void tcFlush() {
+	memset(meshSeen, 0, sizeof(meshSeen));  // (a new level's data may be where the last one's was)
+	if (piRec) {
+		piFinish();             // (its textures are in the cache)
+	}
 	if (spDirty) {
 		ng_span_wait();
 	}
@@ -237,7 +263,6 @@ uint8_t byLuma[256];                    // the colours in order of brightness
 int lumaOf[256];
 bool tablesReady;
 
-enum { FOGS = 16, LIGHTS = 8 };
 uint8_t shadeTab[FOGS * LIGHTS][256];
 bool shadeReady[FOGS * LIGHTS];
 
@@ -372,9 +397,14 @@ const uint8_t *tint(int n) {
 	return t->t;
 }
 
+bool litFullReady[256], fogRowsReady;
+uint32_t palGen = 1;                    // (counts the palettes: Render::meshBegin)
 void paletteChanged() {
 	spSync();
+	++palGen;
 	tablesReady = false;
+	memset(litFullReady, 0, sizeof(litFullReady));
+	fogRowsReady = false;
 	for (int i = 0; i < 8; ++i) {
 		tints[i].ready = false;
 	}
@@ -430,16 +460,8 @@ void keep(int16_t key, uint8_t *data, int w, int h) {
 }
 
 // ------------------------------------------------------------ drawing
-// a corner, after the matrices: clip space, then the screen
-struct Corner {
-	float x, y, z, w;               // clip space
-	float u, v;                     // the texture's, 0..1
-	float light;                    // 0 .. LIGHTS-1
-	float fog;                      // 0 .. FOGS-1
-};
-
+// (Corner, ScreenCorner and the kinds: geo.h, shared with the Pi)
 // what one polygon is drawn with
-enum Kind { kSolid, kLit, kTint, kTexture };
 struct Paint {
 	Kind kind;
 	int color;                      // kSolid, kLit: the colour; kTint: the table's
@@ -462,13 +484,21 @@ bool litByTri[LIT_SLOTS];               // (drawn by the triangle unit: wait for
 int litNow;
 uint8_t *litColor = litSlots[0];
 
-struct ScreenCorner {
-	float x, y, iw;                 // screen; 1/w
-	float uw, vw;                   // u/w, v/w (in texels)
-	float light, fog;
-};
+const float kDepthScale = GEO_DEPTH_SCALE;
+GeoView geoView;                        // (the view as geo.h's triangle unit code takes it: readyView)
 
-const float kDepthScale = 8.f * 65535.f;
+void readyView() {
+	geoView.vx = vx;
+	geoView.vy = vy;
+	geoView.vw = vw;
+	geoView.vh = vh;
+	geoView.cx0 = cx0;
+	geoView.cx1 = cx1;
+	geoView.lowDetail = lowDetail;
+	geoView.depthTest = depthTest;
+	geoView.backCull = g_backCull;
+	geoView.fogb = (uint32_t)(shadeTab[0] + (LIGHTS - 1) * 256);
+}
 
 // ceilf to an int in one instruction (rounding up)
 inline int ceili(float f) {
@@ -533,6 +563,28 @@ inline void startStep(bool fast, int step, int bias, float v0, float dvdx, int n
 // one triangle, its corners on the screen
 void drawTriangle(const ScreenCorner *a, const ScreenCorner *b, const ScreenCorner *c, const Paint &p) {
 	++g_drawTris;
+	if (spTri && (p.kind == kSolid || p.kind == kLit || (p.kind == kTexture && p.etex))) {
+		// the core's triangle unit, if the triangle's values fit it (geo.h)
+		GeoPaint gp;
+		gp.kind = p.kind;
+		gp.tex = p.kind == kSolid ? (uint32_t)(ident + p.color) : p.kind == kLit ? (uint32_t)litColor : (uint32_t)p.etex;
+		gp.tw = p.tw;
+		gp.th = p.th;
+		gp.fog = p.fog;
+		int px;
+		const int r = geo_triangle_unit(&geoView, a, b, c, &gp, &px);
+		if (r) {
+			if (r > 1) {
+				spRuns += r - 1;
+				spDirty = true;
+				if (p.kind == kLit) {
+					litByTri[litNow] = true;
+				}
+			}
+			g_drawPixels += px;
+			return;
+		}
+	}
 	// sorted by y
 	if (b->y < a->y) { const ScreenCorner *t = a; a = b; b = t; }
 	if (c->y < a->y) { const ScreenCorner *t = a; a = c; c = t; }
@@ -606,115 +658,6 @@ void drawTriangle(const ScreenCorner *a, const ScreenCorner *b, const ScreenCorn
 	} else {
 		NG_SP_TEX = (uint32_t)p.etex;
 		NG_SP_WIDTH = p.tw;
-	}
-	if (eng && spTri && p.kind != kTexture && zFast && (p.kind == kSolid || (lFast && fFast))
-	    && dxac > -30000.f && dxac < 30000.f && dxab > -30000.f && dxab < 30000.f && dxbc > -30000.f && dxbc < 30000.f) {
-		// the core's triangle unit walks the rows (two parts: above b and below)
-		if (p.kind == kLit) {
-			NG_SP_SSTEP = (uint32_t)lStep << 4;
-			NG_SP_TSTEP = (uint32_t)fStep << 4;
-		}
-		SPT_CLIP = cx0 | cx1 << 16;
-		SPT_ZX = zStep;
-		const uint32_t go = zt ? 0x80000000u : 0;
-		const float fx = cx0 + .5f;
-		for (int part = 0; part < 2; ++part) {
-			const int ys = part ? (ymid > y0 ? ymid : y0) : y0, ye = part ? y1 : ymid;
-			if (ye <= ys) {
-				continue;
-			}
-			const float yc = ys + .5f;
-			const float xa = a->x + (yc - a->y) * dxac;
-			const float xs = part ? b->x + (yc - b->y) * dxbc : a->x + (yc - a->y) * dxab;
-			const float dxs = part ? dxbc : dxab;
-			SPT_XL = (int)(((longLeft ? xa : xs) - .5f) * 65536.f);
-			SPT_DXL = (int)((longLeft ? dxac : dxs) * 65536.f);
-			SPT_XR = (int)(((longLeft ? xs : xa) - .5f) * 65536.f);
-			SPT_DXR = (int)((longLeft ? dxs : dxac) * 65536.f);
-			const float ox = fx - a->x, oy = yc - a->y;
-			SPT_ZR = (int)((a->iw + ox * diwdx + oy * diwdy) * zs);
-			SPT_ZY = (int)(diwdy * zs);
-			if (p.kind == kLit) {
-				SPT_SR = (int)((a->light + ox * dldx + oy * dldy) * 65536.f) + (512 << 4);
-				SPT_SY = (int)(dldy * 65536.f);
-				SPT_TR = (int)((a->fog + ox * dfdx + oy * dfdy) * 65536.f) + (512 << 4);
-				SPT_TY = (int)(dfdy * 65536.f);
-			} else {
-				SPT_SR = SPT_SY = SPT_TR = SPT_TY = 0;
-			}
-			SPT_GO = go | (uint32_t)(ye - ys) << 16 | ys;
-			++spRuns;
-		}
-		spDirty = true;
-		g_drawPixels += (int)((det < 0 ? -det : det) * .5f);
-		if (p.kind == kLit) {
-			litByTri[litNow] = true;           // (how many runs its rows made isn't known here)
-		}
-		return;
-	}
-	// textured: the unit divides out u and v (u = S x 2^24 / Z, S = u/w x kDepthScale)
-	// at the ends of each run of 16, 32 or 64 pixels.  S and T must stay well inside
-	// 32 bits over the screen, and the texture under 1024 texels a side.
-	if (eng && spTri && p.kind == kTexture && zFast && (!p.fog || fFast) && p.tw <= 1024 && p.th <= 1024
-	    && dxac > -30000.f && dxac < 30000.f && dxab > -30000.f && dxab < 30000.f && dxbc > -30000.f && dxbc < 30000.f) {
-		const float k = kDepthScale, lim = 268435456.f;          // 2^28
-		const float su = MAX(fabsf(a->uw), MAX(fabsf(b->uw), fabsf(c->uw))) * k, sv = MAX(fabsf(a->vw), MAX(fabsf(b->vw), fabsf(c->vw))) * k;
-		if (su < lim && sv < lim && fabsf(duwdx * k) * 640.f < lim && fabsf(dvwdx * k) * 640.f < lim
-		    && fabsf(duwdy * k) * 480.f < lim && fabsf(dvwdy * k) * 480.f < lim) {
-			const float adw = diwdx < 0 ? -diwdx : diwdx;
-			const float iwMin = MIN(a->iw, MIN(b->iw, c->iw));
-			int ln = adw * (64 * 64) < iwMin ? 2 : adw * (32 * 64) < iwMin ? 1 : 0;
-			if (p.fog) {        // (the fog is taken at each run's start: keep runs short where it changes)
-				const int af = fStep < 0 ? -fStep : fStep;
-				while (ln > 0 && af * (16 << ln) >= 4096) {
-					--ln;
-				}
-			}
-			NG_SP_SSTEP = (uint32_t)(int)(duwdx * k);
-			NG_SP_TSTEP = (uint32_t)(int)(dvwdx * k);
-			SPT_CLIP = cx0 | cx1 << 16;
-			SPT_ZX = zStep;
-			SPT_UVMAX = (uint32_t)(p.tw - 1) | (uint32_t)(p.th - 1) << 16;
-			if (p.fog) {
-				SPT_FX = fStep;
-				SPT_FY = (int)(dfdy * 4096.f);
-				SPT_FOGB = (uint32_t)(shadeTab[0] + (LIGHTS - 1) * 256);
-			}
-			const uint32_t go = 0xD0000000u | (p.fog ? 0x20000000u : 0) | (uint32_t)ln << 25;   // depth test, texel 0 skipped, textured
-			const float fx = cx0 + .5f;
-			for (int part = 0; part < 2; ++part) {
-				const int ys = part ? (ymid > y0 ? ymid : y0) : y0, ye = part ? y1 : ymid;
-				if (ye <= ys) {
-					continue;
-				}
-				const float yc = ys + .5f;
-				const float xa = a->x + (yc - a->y) * dxac;
-				const float xs = part ? b->x + (yc - b->y) * dxbc : a->x + (yc - a->y) * dxab;
-				const float dxs = part ? dxbc : dxab;
-				SPT_XL = (int)(((longLeft ? xa : xs) - .5f) * 65536.f);
-				SPT_DXL = (int)((longLeft ? dxac : dxs) * 65536.f);
-				SPT_XR = (int)(((longLeft ? xs : xa) - .5f) * 65536.f);
-				SPT_DXR = (int)((longLeft ? dxs : dxac) * 65536.f);
-				const float ox = fx - a->x, oy = yc - a->y;
-				SPT_ZR = (int)((a->iw + ox * diwdx + oy * diwdy) * zs);
-				SPT_ZY = (int)(diwdy * zs);
-				SPT_SR = (int)((a->uw + ox * duwdx + oy * duwdy) * k);
-				SPT_SY = (int)(duwdy * k);
-				SPT_TR = (int)((a->vw + ox * dvwdx + oy * dvwdy) * k);
-				SPT_TY = (int)(dvwdy * k);
-				if (p.fog) {
-					SPT_FR = (int)((a->fog + ox * dfdx + oy * dfdy) * 4096.f) + 512;
-				}
-				SPT_GO = go | (uint32_t)(ye - ys) << 16 | ys;
-				++spRuns;
-			}
-			spDirty = true;
-			{       // (the area, kept within the box on the screen)
-				const int bx0 = clampi((int)MIN(a->x, MIN(b->x, c->x)), cx0, cx1), bx1 = clampi((int)MAX(a->x, MAX(b->x, c->x)) + 1, cx0, cx1);
-				g_drawPixels += MIN((int)((det < 0 ? -det : det) * .5f), (y1 - y0) * (bx1 - bx0));
-			}
-			return;
-		}
 	}
 	for (int y = y0; y < y1; ++y, xA += dxac, xS += dxS, rIw += diwdy, rUw += duwdy, rVw += dvwdy, rL += dldy, rF += dfdy) {
 		if (y == ymid && y != y0) {
@@ -1078,6 +1021,7 @@ void drawPolygon(Corner *in, int n, const Paint &p) {
 }
 
 void drawPolygonTimed(Corner *in, int n, const Paint &p) {
+	readyView();
 	Corner buf[2][24];
 	Corner *src = in;
 	int count = n;
@@ -1204,7 +1148,14 @@ int flatTint(int color) {
 	return -1;
 }
 
+bool piReady();
+void piTex(const Vertex *v, int n, const float *uv, const uint8_t *tex, const uint8_t *etex, int tw, int th, int dither);
+bool piTextured(const Vertex *v, int n, const float *uv, const uint8_t *tex, int tw, int th, int dither);
+
 void drawTextured(const Vertex *v, int n, const float *uv, const uint8_t *tex, int tw, int th, int dither) {
+	if (piTextured(v, n, uv, tex, tw, th, dither)) {
+		return;
+	}
 	if (!tex || tw <= 0 || th <= 0) {
 		return;
 	}
@@ -1230,6 +1181,358 @@ void drawTextured(const Vertex *v, int n, const float *uv, const uint8_t *tex, i
 		readyFog(c, n);
 	}
 	drawPolygon(c, n, p);
+}
+
+// as drawTextured, by the Pi
+bool piTextured(const Vertex *v, int n, const float *uv, const uint8_t *tex, int tw, int th, int dither) {
+	if (!piReady()) {
+		return false;
+	}
+	if (!tex || tw <= 0 || th <= 0) {
+		return true;
+	}
+	n = MIN(n, 16);
+	dither = dither >= 255 ? 0 : dither;
+	const uint8_t *etex = 0;
+	if (spOn && depthTest && !dither) {
+		etex = engineTexture(tex, tw * th);     // (before the polygon: it may end the batch)
+	}
+	if (fogOn && !fogRowsReady) {
+		for (int f = 0; f < FOGS; ++f) {
+			shade(f, LIGHTS - 1);
+		}
+		fogRowsReady = true;
+	}
+	piTex(v, n, uv, tex, etex, tw, th, dither);
+	return true;
+}
+
+
+// ------------------------------------------------------------ the Pi does the 3D maths (0.53)
+// With the pager on, the polygons of a picture go to the Pi Zero as they come
+// (their corners, colours, textures, the matrices: GEO_CMD in its memory), and
+// when the picture is done (or the CPU must draw something itself) the Pi works
+// them out and the drawing unit's registers come back: geo_pi.h.  "nopi=1":
+// the Next does it all, as before.
+int piState;                            // 0 not known yet, 1 the Pi does it, 2 not
+uint32_t *const piCmd = (uint32_t *)((uint8_t *)NG_PAGED + GEO_CMD);
+uint32_t piN;                           // the batch's words so far
+uint32_t piMatsGen;                     // the matrices the Pi has (mvpGen)
+// what the CPU draws itself, in its place in the batch: particles
+struct PiLocal {
+	int16_t x, y;
+	uint16_t zv;
+	uint8_t color, depth;
+	const uint8_t *tab;
+};
+enum { PI_LOCALS = 1024 };
+PiLocal piLocal[PI_LOCALS];
+int piLocals;
+// the lit colours' tables, all of them (the Pi only says which colour):
+// colour c's light x fog steps at litFull[c]
+uint8_t litFull[256][FOGS * LIGHTS] __attribute__((aligned(4)));
+
+inline void pgCmd(uint32_t v) {
+	while (NG_PG(0) & 4) ;
+	NG_PG(7) = v;
+}
+
+inline uint32_t pgRing(uint32_t v) {
+	pgCmd(3u << 30 | v);
+	while (NG_PG(0) & 4) ;
+	return (NG_PG(0) & NG_PG_FAILED) ? GEO_ANSWER_BAD : NG_PG(7) & 0xFFFF;
+}
+
+bool piReady() {
+	if (piState == 0) {
+		piState = 2;
+		if (spTri && (NG_PG(0) & 3) == 3 && !(NG_PG(0) & NG_PG_FAILED) && !ng_arg("nopi", 0)) {
+			if (pgRing(0) == GEO_HELLO) {
+				piState = 1;
+				ng_log("Fade to Black: the Pi does the 3D maths");
+			}
+		}
+	}
+	return piState == 1;
+}
+
+// colour c's light x fog steps, one entry at a time (only the colours used)
+void readyLitFull(int c) {
+	if (litFullReady[c]) {
+		return;
+	}
+	prepareTables();
+	for (int f = 0; f < FOGS; ++f) {
+		for (int l = 0; l < LIGHTS; ++l) {
+			const int n = f * LIGHTS + l;
+			int v;
+			if (shadeReady[n]) {
+				v = shadeTab[n][c];
+			} else if (f == 0 && l == LIGHTS - 1) {
+				v = c;
+			} else {
+				const int light = 154 + l * (256 - 154) / (LIGHTS - 1);
+				const int fog = f * 256 / (FOGS - 1);
+				int rgb[3];
+				for (int k = 0; k < 3; ++k) {
+					const int q = clut[c * 3 + k] * light >> 8;
+					rgb[k] = (q * (256 - fog) + kFogGrey * fog) >> 8;
+				}
+				v = c ? nearest(rgb[0], rgb[1], rgb[2]) : 0;
+			}
+			litFull[c][n] = v;
+		}
+	}
+	litFullReady[c] = true;
+}
+
+inline void piPut(uint32_t v) {
+	piCmd[piN++] = v;
+}
+
+uint32_t piBatch, meshBatch;            // (the batches begun; the one the object's C_MESH went in)
+uint32_t meshHdr[3];                    // the object being drawn: its C_MESH (Render::meshBegin)
+
+void piBegin() {
+	piRec = true;
+	++piBatch;
+	piN = 0;
+	piMatsGen = 0;
+	piPut(C_CTX);
+	piPut(vx);
+	piPut(vy);
+	piPut(vw);
+	piPut(vh);
+	piPut(cx0 | cx1 << 16);
+	piPut((lowDetail ? 1 : 0) | (g_backCull ? 2 : 0));
+	piPut((uint32_t)(shadeTab[0] + (LIGHTS - 1) * 256));
+	piPut((uint32_t)litFull);
+	piPut((uint32_t)ident);
+}
+
+// a polygon's start: the batch and the matrices as they are now
+void piPolygon() {
+	if (!piRec) {
+		piBegin();
+	}
+	if (mvpDirty) {
+		readyMvp();
+	}
+	if (piMatsGen != mvpGen) {
+		piPut(C_MATS);
+		memcpy(piCmd + piN, proj.m, 64);
+		memcpy(piCmd + piN + 16, model.m, 64);
+		piN += 32;
+		piMatsGen = mvpGen;
+	}
+	lowUsed |= lowDetail;
+}
+
+inline bool fits16(int v) {
+	return v >= -32768 && v < 32768;
+}
+
+// a plain, lit or see-through polygon to the Pi
+void piFlat(const Vertex *v, int n, Kind kind, int color, bool light) {
+	piPolygon();
+	bool wide = false, small = true;
+	for (int i = 0; i < n; ++i) {
+		const Vertex &q = v[i];
+		wide |= !fits16(q.x) || !fits16(q.y) || !fits16(q.z);
+		small &= q.x >= -128 && q.x < 128 && q.z >= -128 && q.z < 128 && q.y >= 0 && q.y < 128
+		         && (!light || (q.nx >= -4 && q.nx < 4 && q.ny >= -4 && q.ny < 4 && q.nz >= -4 && q.nz < 4));
+	}
+	if (kind == kLit) {
+		readyLitFull(color);
+	}
+	piPut(C_FLAT | n << 4 | kind << 9 | (depthTest ? 1 << 11 : 0) | (fogOn ? 1 << 12 : 0) | (light ? 1 << 13 : 0)
+	      | (wide ? 1 << 14 : 0) | (small ? 1 << 15 : 0) | color << 16);
+	for (int i = 0; i < n; ++i) {
+		const Vertex &q = v[i];
+		if (small) {
+			// (an object's corner, as its data has it: one word)
+			piPut((uint32_t)(q.x & 255) << 24 | (q.z & 255) << 16 | q.y << 9
+			      | (light ? (q.nx & 7) << 6 | (q.ny & 7) << 3 | (q.nz & 7) : 0));
+		} else if (wide) {
+			piPut(q.x);
+			piPut(q.y);
+			piPut(q.z);
+			if (light) {
+				piPut(q.nx);
+				piPut(q.ny);
+				piPut(q.nz);
+			}
+		} else {
+			piPut((q.x & 0xFFFF) | q.y << 16);
+			if (light) {
+				// (the light only takes the normal's direction: made small enough, as one)
+				int nx = q.nx, ny = q.ny, nz = q.nz;
+				while (!fits16(nx) || !fits16(ny) || !fits16(nz)) {
+					nx >>= 1;
+					ny >>= 1;
+					nz >>= 1;
+				}
+				piPut((q.z & 0xFFFF) | nx << 16);
+				piPut((ny & 0xFFFF) | nz << 16);
+			} else {
+				piPut(q.z & 0xFFFF);
+			}
+		}
+	}
+	if (piN > GEO_CMD_MAX - 256) {
+		piFinish();
+	}
+}
+
+// a textured one (u, v: 0, a half or 1)
+void piTex(const Vertex *v, int n, const float *uv, const uint8_t *tex, const uint8_t *etex, int tw, int th, int dither) {
+	piPolygon();
+	bool wide = false;
+	for (int i = 0; i < n; ++i) {
+		wide |= !fits16(v[i].x) || !fits16(v[i].y) || !fits16(v[i].z);
+	}
+	piPut(C_TEX | n << 4 | (depthTest ? 1 << 11 : 0) | (fogOn ? 1 << 12 : 0) | (wide ? 1 << 14 : 0) | dither << 16);
+	piPut((uint32_t)etex);
+	piPut((uint32_t)tex);
+	piPut(tw | th << 16);
+	for (int i = 0; i < n; ++i) {
+		const Vertex &q = v[i];
+		const uint32_t u = (uint32_t)(uv[i * 2] * 128.f + .5f), w = (uint32_t)(uv[i * 2 + 1] * 128.f + .5f);
+		if (wide) {
+			piPut(q.x);
+			piPut(q.y);
+			piPut(q.z);
+			piPut(u | w << 8);
+		} else {
+			piPut((q.x & 0xFFFF) | q.y << 16);
+			piPut((q.z & 0xFFFF) | u << 16 | w << 24);
+		}
+	}
+	if (piN > GEO_CMD_MAX - 256) {
+		piFinish();
+	}
+}
+
+void drawLocal(const PiLocal &l) {
+	spSyncEngine();
+	for (int j = l.y; j < l.y + 2; ++j) {
+		if (j < vy || j >= vy + vh) {
+			continue;
+		}
+		for (int i = l.x; i < l.x + (lowDetail ? 1 : 2); ++i) {
+			if (i < cx0 || i >= cx1) {
+				continue;
+			}
+			const int o = j * W + i;
+			if (l.depth) {
+				if (l.zv <= zbuf[o]) {
+					continue;
+				}
+				zbuf[o] = l.zv;
+			}
+			g_frame[o] = l.tab ? l.tab[g_frame[o]] : l.color;
+		}
+	}
+}
+
+// a triangle the unit can't take, as the Pi left it: drawn here, as before
+void piTriangle(uint32_t h, const uint32_t *cmd, const ScreenCorner *sc) {
+	Paint p;
+	memset(&p, 0, sizeof(p));
+	depthTest = (h >> 11 & 1) != 0;
+	geoView.depthTest = depthTest;
+	if ((h & 15) == C_TEX) {
+		p.kind = kTexture;
+		p.etex = (const uint8_t *)cmd[1];
+		p.tex = (const uint8_t *)cmd[2];
+		p.tw = cmd[3] & 0xFFFF;
+		p.th = cmd[3] >> 16;
+		p.dither = h >> 16;
+		p.fog = (h >> 12 & 1) != 0;
+	} else {
+		p.kind = (Kind)(h >> 9 & 3);
+		p.color = h >> 16 & 255;
+		if (p.kind == kTint) {
+			p.tab = tint(p.color);  // (a see-through one's colour: its table's number)
+		} else if (p.kind == kLit) {
+			litColor = litFull[p.color];
+		}
+	}
+	drawTriangle(&sc[0], &sc[1], &sc[2], p);
+}
+
+// the batch to the Pi, and what comes back to the drawing unit
+void piFinish() {
+	piRec = false;
+	const uint32_t t0 = NG_US;
+	piPut(C_END);
+	const uint32_t cmdPages = (piN * 4 + 4095) >> 12;
+	for (uint32_t i = 0; i < cmdPages; ++i) {
+		pgCmd(1u << 30 | ((GEO_CMD >> 12) + i));        // (sent now if written)
+	}
+	const uint32_t ans = pgRing(piN);
+	const uint32_t t1 = NG_US;
+	g_piUs += t1 - t0;
+	g_drawUs += t1 - t0;            // (in both: the drawing waits for the Pi)
+	if (ans & GEO_ANSWER_BAD) {
+		char m[80];
+		snprintf(m, sizeof(m), "Fade to Black: the Pi didn't do the 3D maths (%x): the Next does them", (unsigned)ans);
+		ng_log(m);
+		piState = 2;
+		piLocals = 0;
+		return;
+	}
+	for (uint32_t i = 0; i < ans; ++i) {
+		pgCmd(2u << 30 | ((GEO_RES >> 12) + i));        // (the old copies let go)
+	}
+	while (NG_PG(0) & 4) ;
+	ng_cache_flush();
+	// the results: the registers, in blocks
+	const bool dt = depthTest;
+	readyView();
+	const uint32_t *r = (const uint32_t *)((uint8_t *)NG_PAGED + GEO_RES);
+	for (bool more = true; more; ) {
+		const uint32_t h = *r++;
+		switch (h & 0xFF) {
+		case R_BLOCK: {
+				volatile uint32_t *d = &NG_SP(h >> 16);
+				for (uint32_t n = h >> 8 & 0xFF; n; --n) {
+					*d++ = *r++;
+				}
+				spDirty = true;
+			}
+			break;
+		case R_TRI: {
+				ScreenCorner sc[3];
+				memcpy(sc, r + 1, sizeof(sc));
+				if (h >> 8 & 1) {
+					piTriangle(r[0], 0, sc);        // (an object's polygon: its paint in a C_FLAT header)
+				} else {
+					piTriangle(piCmd[r[0]], piCmd + r[0], sc);
+				}
+				r += 1 + 21;
+			}
+			break;
+		case R_LOCAL:
+			if ((h >> 8) < (uint32_t)piLocals) {
+				drawLocal(piLocal[h >> 8]);
+			}
+			break;
+		case R_END:
+			g_drawTris += r[0];
+			g_drawPixels += r[1];
+			more = false;
+			break;
+		default:
+			ng_log("Fade to Black: the Pi's answer is not as written");
+			more = false;
+			break;
+		}
+	}
+	depthTest = dt;
+	geoView.depthTest = dt;
+	piLocals = 0;
+	g_drawUs += NG_US - t1;
 }
 
 }
@@ -1372,6 +1675,10 @@ void Render::drawPolygonFlat(const Vertex *vertices, int verticesCount, int colo
 	} else {
 		return;                 // (colour 0: seen through)
 	}
+	if (piReady()) {
+		piFlat(vertices, n, p.kind, t >= 0 ? t : color, p.kind == kLit && _lighting && lightOn);
+		return;
+	}
 	bool allFront = true;
 	for (int i = 0; i < n; ++i) {
 		transform(vertices[i], &c[i]);
@@ -1403,6 +1710,76 @@ void Render::drawPolygonFlat(const Vertex *vertices, int verticesCount, int colo
 		readyLit(c, n, color);
 	}
 	drawPolygon(c, n, p);
+}
+
+// (0.53) an object whose plain coloured polygons the Pi draws from its data, which it
+// has (in the paged window, sent there once): Game::drawSceneObjectMesh
+bool Render::meshBegin(const uint8_t *polygons, const uint8_t *vertices, int verticesCount, bool noLight3) {
+	if (!piReady()) {
+		return false;
+	}
+	const uint32_t pa = (uint32_t)polygons & 0x7FFFFFFFu, va = (uint32_t)vertices & 0x7FFFFFFFu;
+	const uint32_t lo = (uint32_t)NG_PAGED, hi = (uint32_t)NG_PAGED + GEO_CMD;
+	if (pa < lo || pa >= hi || va < lo || va + verticesCount * 4 > hi) {
+		return false;
+	}
+	MeshSeen &m = meshSeen[(pa >> 2 ^ pa >> 11) & (MESH_SEEN - 1)];
+	if (m.p != polygons || m.gen != palGen) {
+		// its length, and the lit colours' tables it needs
+		const uint8_t *q = polygons;
+		for (int count = *q++; count; count = *q++) {
+			const int color = q[0] | q[1] << 8;
+			q += 2 + ((count & 0x40) ? 1 : 2) * ((count & 15) + 1);
+			if ((color >> 8) <= 1 && (color & 255)) {
+				readyLitFull(color & 255);
+			}
+			if (q - polygons > 65536) {
+				return false;   // (not an object's list after all)
+			}
+		}
+		if (m.p != polygons) {
+			// to the Pi, if written here since (the level's data, as it was loaded)
+			const uint32_t e = (uint32_t)q & 0x7FFFFFFFu;
+			for (uint32_t a = pa & ~4095u; a < e; a += 4096) {
+				pgCmd(1u << 30 | (a - lo) >> 12);
+			}
+			for (uint32_t a = va & ~4095u; a < va + verticesCount * 4; a += 4096) {
+				pgCmd(1u << 30 | (a - lo) >> 12);
+			}
+		}
+		m.p = polygons;
+		m.gen = palGen;
+	}
+	piPolygon();
+	meshHdr[0] = C_MESH | (depthTest ? 1 << 4 : 0) | (fogOn ? 1 << 5 : 0) | (_lighting && lightOn ? 1 << 6 : 0) | (noLight3 ? 1 << 7 : 0);
+	meshHdr[1] = va;
+	meshHdr[2] = verticesCount;
+	piPut(meshHdr[0]);
+	piPut(meshHdr[1]);
+	piPut(meshHdr[2]);
+	meshBatch = piBatch;
+	return true;
+}
+
+void Render::meshRun(const uint8_t *p, int count) {
+	if (count <= 0) {
+		return;
+	}
+	if (piN > GEO_CMD_MAX - 256) {
+		piFinish();
+	}
+	piPolygon();
+	if (meshBatch != piBatch) {
+		piPut(meshHdr[0]);
+		piPut(meshHdr[1]);
+		piPut(meshHdr[2]);
+		meshBatch = piBatch;
+	}
+	piPut(C_MRUN | count << 4);
+	piPut((uint32_t)p & 0x7FFFFFFFu);
+}
+
+void Render::meshEnd() {
 }
 
 void Render::drawPolygonTexture(const Vertex *vertices, int verticesCount, int primitive, const uint8_t *texData, int texW, int texH, int16_t texKey) {
@@ -1463,7 +1840,9 @@ void Render::drawPolygonTexture(const Vertex *vertices, int verticesCount, int p
 }
 
 void Render::drawParticle(const Vertex *pos, int color) {
-	spSync();
+	if (!piRec) {
+		spSync();
+	}
 	Corner c;
 	transform(*pos, &c);
 	if (c.w < 1.f) {
@@ -1488,6 +1867,23 @@ void Render::drawParticle(const Vertex *pos, int color) {
 	const int y = (int)floorf(vy + (1.f - c.y * iw) * .5f * vh - .5f);
 	int zv = (int)(iw * kDepthScale);
 	zv = zv > 65535 ? 65535 : zv;
+	if (piRec) {
+		// (in its place among the Pi's polygons)
+		if (piLocals == PI_LOCALS) {
+			piFinish();
+			spSyncEngine();
+		} else {
+			PiLocal &l = piLocal[piLocals];
+			l.x = x;
+			l.y = y;
+			l.zv = zv;
+			l.color = color;
+			l.depth = depthTest;
+			l.tab = tab;
+			piPut(C_LOCAL | piLocals++ << 4);
+			return;
+		}
+	}
 	for (int j = y; j < y + 2; ++j) {
 		if (j < vy || j >= vy + vh) {
 			continue;
@@ -1553,6 +1949,10 @@ void Render::drawRectangle(int x, int y, int w, int h, int color) {
 	v[1].x = x + w; v[1].y = y;
 	v[2].x = x + w; v[2].y = y + h;
 	v[3].x = x;     v[3].y = y + h;
+	if (piReady()) {
+		piFlat(v, 4, kSolid, color, false);
+		return;
+	}
 	Corner c[4];
 	for (int i = 0; i < 4; ++i) {
 		transform(v[i], &c[i]);

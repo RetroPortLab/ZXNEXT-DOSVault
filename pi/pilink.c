@@ -28,11 +28,39 @@
 //          store's size in 64 KB.
 // checksum = 0x5AA5 + page + the sum of the words, 16 bits.
 //
+// v0.53: GAP 6 MODE 0 is a ring (next/pi_pager.v register 7): count = the
+// number of words of Fade to Black's 3D maths batch at 60 MB in the store;
+// this program works it out (game/fadeblack/geo_pi.h, the results at 61 MB)
+// and the report is how many 4 KB pages of results there are.  A ring with 0
+// is answered 0x4753 (GEO_HELLO) if this program can (the Pi's FPU is there).
+//
 // Ctrl-C (the firmware sends one when the test page closes) ends it; so do
 // ten minutes without a step, unless the pager has used the store.
 //
+// Built with the FPU (hard float); the 3D maths is the only code that uses it.
+//
 // GPL-3.0
 #include <stdint.h>
+#include <stddef.h>
+
+// what the compiler may call for copies (no C library here)
+void *memcpy(void *d, const void *s, size_t n) { uint8_t *a = d; const uint8_t *b = s; while (n--) *a++ = *b++; return d; }
+void *memset(void *d, int c, size_t n) { uint8_t *a = d; while (n--) *a++ = (uint8_t)c; return d; }
+void *memmove(void *d, const void *s, size_t n) { uint8_t *a = d; const uint8_t *b = s; if (a < b) while (n--) *a++ = *b++; else while (n--) a[n] = b[n]; return d; }
+void __aeabi_memcpy(void *d, const void *s, size_t n) { memcpy(d, s, n); }
+void __aeabi_memcpy4(void *d, const void *s, size_t n) { memcpy(d, s, n); }
+void __aeabi_memcpy8(void *d, const void *s, size_t n) { memcpy(d, s, n); }
+void __aeabi_memmove(void *d, const void *s, size_t n) { memmove(d, s, n); }
+void __aeabi_memmove4(void *d, const void *s, size_t n) { memmove(d, s, n); }
+void __aeabi_memset(void *d, size_t n, int c) { memset(d, c, n); }
+void __aeabi_memset4(void *d, size_t n, int c) { memset(d, c, n); }
+void __aeabi_memclr(void *d, size_t n) { memset(d, 0, n); }
+void __aeabi_memclr4(void *d, size_t n) { memset(d, 0, n); }
+void __aeabi_memclr8(void *d, size_t n) { memset(d, 0, n); }
+
+#define GEO_PI_RUN
+#include "../game/fadeblack/geo_pi.h"
+static int has_fpu;                              // (the kernel says the VFP is there: AT_HWCAP)
 
 static volatile uint32_t *gpio;
 #define GPFSEL(n) gpio[n]
@@ -116,8 +144,14 @@ static uint32_t wait_step(void)
 
 static const uint8_t gap_reads[8] = { 0, 1, 2, 3, 4, 6, 8, 12 };
 
-int main(void)
+int main(uint32_t *sp)
 {
+	// the aux vector, after the arguments and the environment: AT_HWCAP (16), HWCAP_VFP (64)
+	{
+		uint32_t *p = sp + 1 + sp[0] + 1;
+		while (*p) p++;
+		for (p++; p[0]; p += 2) if (p[0] == 16) has_fpu = (p[1] & 64) != 0;
+	}
 	long fd = sys6(SYS_open, (long)"/dev/gpiomem", 02 | 04010000, 0, 0, 0, 0);
 	long pg = 0;
 	if (fd < 0) { fd = sys6(SYS_open, (long)"/dev/mem", 02 | 04010000, 0, 0, 0, 0); pg = 0x20200000 >> 12; }
@@ -174,7 +208,13 @@ int main(void)
 		uint32_t mode = (l >> 16) & 3, gap = ((l >> 18) & 7) == 7 ? 0xFF : gap_reads[(l >> 18) & 7];
 		ack_toggle();
 		uint32_t w = 0x1234, bad = 0;
-		if (gap == 0xFF) {
+		if (((l >> 18) & 7) == 6 && mode == 0) {
+			// a ring: the 3D maths (or, with 0, whether this program does it)
+			paged = 1;
+			if (!n) bad = has_fpu ? GEO_HELLO : 0;
+			else bad = (store && has_fpu) ? geo_pi_run((uint8_t *)store, store_pages * 4096 - 1, n) : GEO_ANSWER_BAD;
+		}
+		else if (gap == 0xFF) {
 			// a page step (GAP 7)
 			uint32_t pg = n, sum = 0x5AA5 + pg;
 			uint16_t *pw = store + (pg & (store_pages - 1)) * 2048;   // (store_pages: a power of two)
@@ -257,5 +297,5 @@ out:
 
 __attribute__((naked, noreturn)) void _start(void)
 {
-	__asm__ volatile("bl main\n" "mov r7, #1\n" "svc #0\n");
+	__asm__ volatile("mov r0, sp\n" "bl main\n" "mov r7, #1\n" "svc #0\n");
 }

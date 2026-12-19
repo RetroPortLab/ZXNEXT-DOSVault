@@ -23,6 +23,7 @@
 #include "stub.h"
 #include "mixer.h"
 #include "next_f2b.h"
+#include "geo_pi.h"
 
 extern uint8_t g_frame[320 * 200];
 extern bool g_paletteChanged;
@@ -169,7 +170,7 @@ static int keyOf(int code) {
 // Each second: frames a second, and per frame in ms: the game's own work, the
 // drawing of polygons, waiting for the Pi's memory, the rest (copy to the
 // screen, sound, music); and the triangles and pixels drawn.
-extern uint32_t g_drawUs, g_drawTris, g_drawPixels;
+extern uint32_t g_drawUs, g_drawTris, g_drawPixels, g_piUs;
 static bool _paged;                  // a level's data is in the Pi's memory
 static bool _perfOn;
 static char _perfLine[64];
@@ -221,7 +222,8 @@ static void perfFrame(uint32_t tickUs, uint32_t frameUs) {
 	const uint32_t now = NG_MS;
 	if (now - t0 >= 1000) {
 		const uint32_t pi1 = _paged ? NG_PG(6) : 0;
-		const uint32_t piUs = (pi1 - pi0) / 96;                  // (clocks at 96 MHz)
+		const uint32_t piUs = (pi1 - pi0) / 96 + g_piUs;         // (clocks at 96 MHz; and the Pi's 3D maths)
+		g_piUs = 0;
 		const uint32_t f = frames ? frames : 1;
 		const uint32_t game = tick > draw ? tick - draw : 0;
 		snprintf(_perfLine, sizeof(_perfLine), "FPS %u GAME %u DRAW %u PI %u REST %u TRI %u PIX %uK",
@@ -348,7 +350,7 @@ extern "C" void *f2b_level_alloc(uint32_t n) {
 	}
 	uint8_t *p = _levelNext;
 	_levelNext += (n + 15) & ~15u;
-	if (_levelNext > (uint8_t *)NG_PAGED + (NG_PAGED_MB << 20)) {
+	if (_levelNext > (uint8_t *)NG_PAGED + GEO_CMD) {        // (above: the Pi's 3D maths, geo_pi.h)
 		ng_exit("Out of the Pi's memory");
 	}
 	return p;

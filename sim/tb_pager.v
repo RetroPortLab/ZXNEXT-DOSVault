@@ -54,7 +54,7 @@ function [15:0] adv(input [27:0] l); adv = {l[27:26], l[13:0]}; endfunction
 reg [15:0] store [0:256*2048-1];
 reg ackv = 0;
 integer bad_once = 7;                           // this page comes with a bad word the first time
-integer pushes = 0, pulls = 0;
+integer pushes = 0, pulls = 0, bells = 0;
 task ack_t; begin #30; ackv = ~ackv; pi_drv[24] = ackv; end endtask
 task wait_step; begin while (pins[23] == ackv) #20; #75; end endtask
 initial begin : pi
@@ -65,9 +65,10 @@ initial begin : pi
 	forever begin
 		wait_step; n = adv(pins); ack_t;
 		wait_step; n = n | (adv(pins) & 16'hFF) << 16; m = pins[17:16]; gp = pins[20:18]; ack_t;
-		if (gp != 7) begin $display("not a page step"); $finish; end
+		if (gp != 7 && !(gp == 6 && m == 0)) begin $display("not a page step"); $finish; end
 		pg = n & 255; sum = 16'h5AA5 + n; bad = 0;
-		if (m == 0) bad = 1024;
+		if (gp == 6) begin bells = bells + 1; bad = (n ^ 24'h5A5A) & 16'hFFFF ^ (n >> 16); end   // (0.53) a ring: its answer
+		else if (m == 0) bad = 1024;
 		else if (m == 1) begin
 			pushes = pushes + 1;
 			wait_step; pi_en = pi_en | AD;
@@ -134,6 +135,23 @@ initial begin
 	end
 	cr(32'h0010_0000, v); if (v != 32'h12345678) begin fails = fails + 1; $display("physical word %h", v); end
 	if (sram[20'h3FFFF] != 32'hDEAD_FFFF) begin fails = fails + 1; $display("SRAM outside the pool written"); end
+	// (0.53) register 7: a written page sent now, the store changed behind it, the page let go and read again; a ring
+	cw(32'h0100_0000 + 5 * 4096 + 8, 32'hCAFEF00D);
+	k = pulls;
+	rw(7, 32'h4000_0000 | 5); v = 4; while (v & 4) begin #500; rr(0, v); end
+	if (pulls != k + 1 || store[5 * 2048 + 4] != 16'hF00D) begin fails = fails + 1; $display("page 5 not sent: %0d pulls, %h", pulls - k, store[5 * 2048 + 4]); end
+	k = pulls;
+	rw(7, 32'h4000_0000 | 5); v = 4; while (v & 4) begin #500; rr(0, v); end
+	if (pulls != k) begin fails = fails + 1; $display("a clean page sent again"); end
+	store[5 * 2048 + 4] = 16'h1111; store[5 * 2048 + 5] = 16'h2222;
+	cr(32'h0100_0000 + 5 * 4096 + 8, v);
+	if (v != 32'hCAFEF00D) begin fails = fails + 1; $display("page 5 before letting go: %h", v); end
+	rw(7, 32'h8000_0000 | 5); v = 4; while (v & 4) begin #500; rr(0, v); end
+	cr(32'h0100_0000 + 5 * 4096 + 8, v);
+	if (v != 32'h22221111) begin fails = fails + 1; $display("page 5 after letting go: %h", v); end
+	rw(7, 32'h8000_0000 | 200); v = 4; while (v & 4) begin #500; rr(0, v); end      // (not in the pool: nothing)
+	rw(7, 32'hC012_3456); v = 4; while (v & 4) begin #500; rr(0, v); end
+	rr(7, v); if (v != (((24'h123456 ^ 24'h5A5A) & 16'hFFFF) ^ 16'h12) || bells != 1) begin fails = fails + 1; $display("ring: %h, %0d bells", v, bells); end
 	rr(3, v); $display("pages in %0d", v); rr(4, v); $display("pages out %0d", v);
 	rr(5, v); $display("bad checksums %0d", v); if (v != 1) begin fails = fails + 1; $display("  (one was made bad)"); end
 	rr(6, v); $display("CPU held %0d us", v / 96);

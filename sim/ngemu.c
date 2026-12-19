@@ -66,7 +66,8 @@ static uint32_t pg_sets, pg_tag[256][4], pg_age[256][4], pg_dirty[256][4], pg_ti
 static uint64_t pg_held;
 static int pg_plru = -1; static FILE *pg_dlog; static uint8_t pg_tree[256];
 static int pi_there;
-static uint32_t *pg_hist, pg_inh[256];            // (NG_PGHIST=1: the pages written back and read in, by 256 KB of the window)
+static uint32_t *pg_hist, pg_inh[256];
+static uint32_t pg_bell;                          // (0.53) the last ring's answer            // (NG_PGHIST=1: the pages written back and read in, by 256 KB of the window)
 static inline int mem_ok(uint32_t a) { a &= 0x7FFFFFFF; return a < MEM || (a - PG_BASE) < PG_SIZE; }
 static inline uint8_t *mp(uint32_t a) { a &= 0x7FFFFFFF; return a < MEM ? ram + a : paged + ((a - PG_BASE) & (PG_SIZE - 1)); }
 static uint64_t clk;
@@ -96,6 +97,41 @@ static void pg_touch(uint32_t a, int wr)
 	if (pg_plru) { uint32_t b = pg_tree[set]; pg_tree[set] = w & 2 ? (!(w & 1)) << 2 | (b & 2) : (b & 4) | (!(w & 1)) << 1 | 1; }
 	if (wr && !pg_dirty[set][w] && pg_dlog) fprintf(pg_dlog, "%x %x %u\n", pc, page, (unsigned)(clk / 96000));   // (NG_DIRTYLOG=file: what makes pages dirty)
 	if (wr) pg_dirty[set][w] = 1;
+}
+// (0.53) register 7: a page sent to the Pi now, a page let go, or the Pi rung:
+// its program does Fade to Black's 3D maths (game/fadeblack/geo_pi.h), run
+// here on the store, with a guess at the Pi's time (NG_PIPOLY / NG_PITRI ns)
+#define GEO_PI_RUN
+#include "../game/fadeblack/geo_pi.h"
+static uint64_t pg_rings, pg_ringClk;
+static void pg_cmd(uint32_t v)
+{
+	uint32_t op = v >> 30, page = v & 0x3FFF, set = page % pg_sets, w;
+	if (op == 3) {
+		uint32_t n = v & 0xFFFFFF;
+		uint64_t c = 9600;                                  // (the step and Linux waking: 0.1 ms)
+		if (!n) pg_bell = GEO_HELLO;
+		else {
+			static int pp = -1, pt;
+			if (pp < 0) { pp = getenv("NG_PIPOLY") ? atoi(getenv("NG_PIPOLY")) : 2500; pt = getenv("NG_PITRI") ? atoi(getenv("NG_PITRI")) : 1500; }
+			static int dumpAt = -2;
+			if (dumpAt == -2) dumpAt = getenv("NG_PIDUMP") ? atoi(getenv("NG_PIDUMP")) : -1;
+			if ((int)pg_rings == dumpAt) {      // (NG_PIDUMP=k: the store before ring k and its answer, for pi/geotest.c)
+				FILE *f = fopen("pistore.bin", "wb"); fwrite(paged, 1, PG_SIZE, f); fclose(f);
+				f = fopen("piring.txt", "w"); fprintf(f, "%u\n", n); fclose(f);
+			}
+			pg_bell = geo_pi_run(paged, PG_SIZE - 1, n);
+			if ((int)pg_rings == dumpAt) { FILE *f = fopen("pires.bin", "wb"); fwrite(paged + GEO_RES, 1, pg_bell * 4096, f); fclose(f); }
+			c += ((uint64_t)geo_polys * pp + (uint64_t)geo_o.tris * pt) * 96 / 1000;
+			if (getenv("NG_PIDBG") && pg_rings % 20 == 0) printf("ring: %u cmd words, %u polys, %u tris, %u result pages, out %u in %u; left solid %u lit %u tint %u tex %u\n", n, geo_polys, geo_o.tris, pg_bell, pg_out, pg_in, geo_o.fall[0], geo_o.fall[1], geo_o.fall[2], geo_o.fall[3]);
+		}
+		clk += c; pg_held += 0; pg_rings++; pg_ringClk += c;
+		return;
+	}
+	for (w = 0; w < 4; w++) if (pg_tag[set][w] == page + 1) break;
+	if (w == 4) return;
+	if (pg_dirty[set][w]) { clk += 96000; pg_out++; pg_dirty[set][w] = 0; }
+	if (op == 2) pg_tag[set][w] = 0;
 }
 static uint64_t icount;
 static uint32_t mstatus, mie, mtvec, mepc, mcause, mtval, mscratch, extmask;
@@ -584,6 +620,8 @@ static void sp_tri(uint32_t v)
 		xl += sp_r[17]; xr += sp_r[19]; zr += sp_r[21]; sr += sp_r[24]; tr += sp_r[26]; fr += sp_r[32];
 	}
 	memcpy(sp_r, keep, sizeof(keep));
+	// (the unit leaves the rows' values stepped down to the row after the last)
+	sp_r[16] = xl; sp_r[18] = xr; sp_r[20] = zr; sp_r[23] = sr; sp_r[25] = tr; sp_r[31] = fr;
 	sp_gen_end = clk;        // (the unit works beside the CPU, which goes on until its next write here)
 	clk = t0;
 }
@@ -600,7 +638,8 @@ static uint32_t io_rd(uint32_t a)
 		return 0x53501E00u | (sp_end > clk || sp_gen_end > clk) << 8 | (16 - q);
 	}
 	if ((a >> 28) == 0xE) switch (a >> 2 & 15) {
-		case 0: return pi_there; case 1: return pg_sets ? 0x80000000u | pg_sets : 0;
+		case 0: return pi_there | (pg_sets ? 2 : 0); case 1: return pg_sets ? 0x80000000u | pg_sets : 0;
+		case 7: return pg_bell;
 		case 3: return pg_in; case 4: return pg_out; case 5: return 0; case 6: return (uint32_t)pg_held;
 		default: return 0;
 	}
@@ -632,6 +671,7 @@ static void io_wr(uint32_t a, uint32_t v, int n)
 	if ((a >> 28) == 0xD) { wt_wr(a, v); return; }
 	if ((a >> 28) == 0xF) { if (sp_gen_end > clk) clk = sp_gen_end; if ((a >> 2 & 63) == 7) sp_count(v); else if ((a >> 2 & 63) == 30) sp_tri(v); else sp_r[a >> 2 & 63] = v; return; }
 	if ((a >> 28) == 0xE) {
+		if ((a >> 2 & 15) == 7 && pg_sets) pg_cmd(v);
 		if ((a >> 2 & 15) == 1) { pg_sets = v >> 31 && pi_there ? v & 511 : 0; memset(pg_tag, 0, sizeof(pg_tag)); memset(pg_dirty, 0, sizeof(pg_dirty)); if (pg_sets > 256) pg_sets = 256; }
 		return;
 	}
@@ -960,6 +1000,7 @@ int main(int argc, char **argv)
 		(unsigned long long)(icount / 1000000), (double)clk / icount, imiss * 1e3 / icount, dmiss * 1e3 / icount, stores * 100.0 / icount, loads * 100.0 / icount);
 	if (pg_hist) for (int i = 0; i < 256; i++) if (pg_hist[i] || pg_inh[i]) printf("  window +%3u KB: %u in, %u written back\n", i * 256, pg_inh[i], pg_hist[i]);
 	if (pg_in) printf("pager: %u pages in, %u out, %.1f s held\n", pg_in, pg_out, pg_held / (MHZ * 1e6));
+	if (pg_rings) printf("pi 3D maths: %llu rings, %.1f s\n", (unsigned long long)pg_rings, pg_ringClk / (MHZ * 1e6));
 	if (sp_runs) printf("span engine: %llu runs, %llu pixels; the CPU waited %.2f s for room, %llu polls busy\n", (unsigned long long)sp_runs, (unsigned long long)sp_pix, sp_full / (MHZ * 1e6), (unsigned long long)sp_polls);
 	printf("%llu pictures, %llu reads, %llu KB read, %llu samples missing\n", (unsigned long long)frames_done, (unsigned long long)rd_reqs, (unsigned long long)(rd_bytes >> 10), (unsigned long long)underruns);
 	// pictures a second, for each two seconds
