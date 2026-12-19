@@ -638,7 +638,7 @@ static uint32_t io_rd(uint32_t a)
 		return 0x53501E00u | (sp_end > clk || sp_gen_end > clk) << 8 | (16 - q);
 	}
 	if ((a >> 28) == 0xE) switch (a >> 2 & 15) {
-		case 0: return pi_there | (pg_sets ? 2 : 0); case 1: return pg_sets ? 0x80000000u | pg_sets : 0;
+		case 0: return pi_there | (pg_sets ? 2 : 0) | 16; case 1: return pg_sets ? 0x80000000u | pg_sets : 0;
 		case 7: return pg_bell;
 		case 3: return pg_in; case 4: return pg_out; case 5: return 0; case 6: return (uint32_t)pg_held;
 		default: return 0;

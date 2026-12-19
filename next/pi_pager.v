@@ -21,7 +21,8 @@
 //
 // Registers (game CPU 0xE000_0000 + 4n):
 //   0 W the pool's SRAM address (byte; a multiple of its size)
-//     R [0] the Pi is there (its program runs), [1] on, [2] busy, [3] failed (the Pi stopped answering)
+//     R [0] the Pi is there (its program runs), [1] on, [2] busy, [3] failed (the Pi stopped answering),
+//       [4] register 7 is there (0.53)
 //   1 W [8:0] sets (1, 2, 4 .. 256: the pool is sets x 16 KB), [31] on (clears the store and the pool)
 //   2 R the store's size, in 64 KB (1024: 64 MB)
 //   3 R pages in      4 R pages out      5 R checksums that failed      6 R clocks the CPU was held
@@ -400,7 +401,7 @@ end
 
 // ------------------------------------------------------------------ reads
 always @(*) case (r_a)
-	3'd0: r_q = {28'd0, failed, st != P_IDLE || cmd != 2'd0, on, ready};
+	3'd0: r_q = {27'd0, 1'b1, failed, st != P_IDLE || cmd != 2'd0, on, ready};   // [4]: register 7 is here (0.53)
 	3'd1: r_q = {on, 22'd0, {1'b0, set_mask} + 9'd1};
 	3'd2: r_q = {21'd0, store64};
 	3'd3: r_q = n_in;

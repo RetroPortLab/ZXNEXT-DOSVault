@@ -1246,7 +1246,8 @@ inline uint32_t pgRing(uint32_t v) {
 bool piReady() {
 	if (piState == 0) {
 		piState = 2;
-		if (spTri && (NG_PG(0) & 3) == 3 && !(NG_PG(0) & NG_PG_FAILED) && !ng_arg("nopi", 0)) {
+		// (the pager on, with register 7: core 0.53 or later)
+		if (spTri && (NG_PG(0) & 0x1B) == 0x13 && !ng_arg("nopi", 0)) {
 			if (pgRing(0) == GEO_HELLO) {
 				piState = 1;
 				ng_log("Fade to Black: the Pi does the 3D maths");
