@@ -1467,6 +1467,9 @@ void piFinish() {
 	piRec = false;
 	const uint32_t t0 = NG_US;
 	piPut(C_END);
+	// (the batch's last write has reached the pager's pool before the pages are sent:
+	// reading it back through it waits for that)
+	(void)*(volatile uint32_t *)NG_UNCACHED(&piCmd[piN - 1]);
 	const uint32_t cmdPages = (piN * 4 + 4095) >> 12;
 	for (uint32_t i = 0; i < cmdPages; ++i) {
 		pgCmd(1u << 30 | ((GEO_CMD >> 12) + i));        // (sent now if written)
@@ -1476,11 +1479,20 @@ void piFinish() {
 	g_piUs += t1 - t0;
 	g_drawUs += t1 - t0;            // (in both: the drawing waits for the Pi)
 	if (ans & GEO_ANSWER_BAD) {
-		char m[80];
-		snprintf(m, sizeof(m), "Fade to Black: the Pi didn't do the 3D maths (%x): the Next does them", (unsigned)ans);
-		ng_log(m);
-		piState = 2;
+		// (this batch is lost: a picture with things missing; after 8 the Next does it all)
+		static int fails;
+		char m[96];
+		snprintf(m, sizeof(m), "Fade to Black: the Pi didn't do the 3D maths: answer %x, %u words, pager %x",
+		         (unsigned)ans, (unsigned)piN, (unsigned)NG_PG(0));
+		if (fails < 8) {
+			ng_log(m);
+		}
+		if (++fails >= 8 || (NG_PG(0) & NG_PG_FAILED)) {
+			ng_log("Fade to Black: the Next does the 3D maths");
+			piState = 2;
+		}
 		piLocals = 0;
+		piN = 0;
 		return;
 	}
 	for (uint32_t i = 0; i < ans; ++i) {

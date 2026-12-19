@@ -51,7 +51,10 @@
 
 enum { C_CTX = 1, C_MATS, C_FLAT, C_TEX, C_LOCAL, C_END, C_MESH, C_MRUN };
 enum { R_BLOCK = 0x40, R_TRI, R_LOCAL, R_END };
-#define GEO_ANSWER_BAD 0x8000u         // (the answer: result pages, or this)
+#define GEO_ANSWER_BAD 0x8000u         // (the answer: result pages, or this, with why in [14:12]:
+                                       // 1 too many words, 2 not a command (at word [11:0] x 8),
+                                       // 3 results too many, 4 the batch's last word not C_END,
+                                       // 0 no store or no FPU)
 #define GEO_HELLO 0x4753u              // (the answer to a ring with 0: this program does the 3D maths)
 
 #ifdef GEO_PI_RUN
@@ -309,7 +312,10 @@ static uint32_t geo_pi_run(uint8_t *store, uint32_t mask, uint32_t cmdWords) {
 	}
 	geo_readyMvp(&st.xf);
 	if (cmdWords > GEO_CMD_MAX + 64) {
-		return GEO_ANSWER_BAD;
+		return GEO_ANSWER_BAD | 0x1000;
+	}
+	if (!cmdWords || cmd[cmdWords - 1] != C_END) {
+		return GEO_ANSWER_BAD | 0x4000;     // (not all of it here: a page not sent?)
 	}
 	// (a Next address in the paged window to here, and the end of the level's data)
 #define GEO_AT(a) (store + (((a) - 0x01000000u) & mask))
@@ -427,12 +433,12 @@ static uint32_t geo_pi_run(uint8_t *store, uint32_t mask, uint32_t cmdWords) {
 				geo_polygon(&st.gv, c, n, kTexture, tw, th);
 			}
 		} else {
-			return GEO_ANSWER_BAD;      // (not a command: the batch is not as written)
+			return GEO_ANSWER_BAD | 0x2000 | (i >> 3 & 0xFFF);  // (not a command: the batch is not as written)
 		}
 	}
 #undef GEO_AT
 	if (geo_o.full) {
-		return GEO_ANSWER_BAD;
+		return GEO_ANSWER_BAD | 0x3000;
 	}
 	geo_o.blk = 0;
 	geo_put(R_END);
