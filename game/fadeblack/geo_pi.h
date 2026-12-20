@@ -63,6 +63,8 @@ enum { R_BLOCK = 0x40, R_TRI, R_LOCAL, R_END };
 // 2 wait for the batch started, then its answer; 3 GEO_OVERLAP if this program can do that
 #define GEO_STARTED 0x4153u
 #define GEO_OVERLAP 0x4154u
+#define GEO_OVERLAP54 0x4155u            // ((0.54) its answer from a program that can also draw the textured
+                                       // without the depth test, and fits more triangles to the unit: geo.h)
 #define GEO_CMD_BUF (512u << 10)       // the second batch: GEO_CMD + this
 #define GEO_RES1  (63u << 20)          // the second batch's results (1 MB; the first's 2 MB)
 #ifndef GEO_SERVICE

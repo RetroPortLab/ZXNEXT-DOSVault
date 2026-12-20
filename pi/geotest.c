@@ -2,7 +2,7 @@
 // (game/fadeblack/geo_pi.h, built for the Pi as pilink.c is), under qemu-arm:
 //   NG_PIDUMP=k ngemu ...      (writes pistore.bin, piring.txt, pires.bin)
 //   pi/build.sh test           (builds pi/build/geotest)
-//   qemu-arm pi/build/geotest pistore.bin <words> pires_arm.bin
+//   qemu-arm pi/build/geotest pistore.bin <words> pires_arm.bin [<buffer>]
 // then compare pires.bin and pires_arm.bin (sim/geocmp.py).
 // GPL-3.0
 #include <stdint.h>
@@ -38,10 +38,11 @@ int main(uint32_t *sp)
 	long fd = sys6(5, (long)argv[1], 0, 0, 0, 0, 0);
 	if (fd < 0) return 3;
 	for (uint32_t at = 0; at < size; ) { long r = sys6(3, fd, (long)(store + at), size - at, 0, 0, 0); if (r <= 0) break; at += r; }
-	const uint32_t pages = geo_pi_run(store, size - 1, num(argv[2]), 0);
+	const uint32_t buf = sp[0] > 4 ? num(argv[4]) : 0;      // (the batch's buffer: piring.txt's second number)
+	const uint32_t pages = geo_pi_run(store, size - 1, num(argv[2]), buf);
 	fd = sys6(5, (long)argv[3], 01 | 0100 | 01000, 0644, 0, 0, 0);
 	if (fd < 0) return 4;
-	if (!(pages & GEO_ANSWER_BAD)) sys6(4, fd, (long)(store + GEO_RES), pages * 4096, 0, 0, 0);
+	if (!(pages & GEO_ANSWER_BAD)) sys6(4, fd, (long)(store + (buf ? GEO_RES1 : GEO_RES)), pages * 4096, 0, 0, 0);
 	return pages & GEO_ANSWER_BAD ? 1 : 0;
 }
 

@@ -62,6 +62,8 @@ bool lightOn;                           // GL_LIGHT0 enabled
 enum { SPZ_TEST = 1 << 17, SPZ_SEE = 1 << 18, SPZ_HAS = 0x800 };
 bool spOn;                              // the engine draws (core 0.47 or later, not "nospan=1")
 bool spTri;                             // and its triangle unit (core 0.51 or later, not "notri=1")
+bool spSee0;                            // and texels 0 left out without the depth test (core 0.54)
+bool piSee0;                            // (and the Pi's program sets those up: 0.54's)
 #define SPT_XL   NG_SP(16)
 #define SPT_DXL  NG_SP(17)
 #define SPT_XR   NG_SP(18)
@@ -96,11 +98,13 @@ inline void spSyncEngine() {
 // (the Pi's batch of polygons first, if one is being written: see piFinish)
 bool piRec;
 void piFinish();
+void piPump(bool all);
 void piChunk();
 extern int piPend;
 bool piReplaying;                       // (a batch's results being drawn: the next waits its turn)
+extern const uint32_t *pumpR;
 inline void spSync() {
-	if ((piRec || piPend >= 0) && !piReplaying) {
+	if ((piRec || piPend >= 0 || pumpR) && !piReplaying) {
 		piFinish();
 	}
 	spSyncEngine();
@@ -645,7 +649,7 @@ void drawTriangle(const ScreenCorner *a, const ScreenCorner *b, const ScreenCorn
 	float rL = a->light + ox * dldx + oy * dldy;
 	float rF = a->fog + ox * dfdx + oy * dfdy;
 	const bool zt = depthTest;
-	const bool eng = spOn && (p.kind == kSolid || p.kind == kLit || (p.kind == kTexture && p.etex));
+	const bool eng = spOn && (p.kind == kSolid || p.kind == kLit || (p.kind == kTexture && p.etex && zt));
 	uint32_t cmNow = ~0u;
 	if (!eng) {
 		spSync();
@@ -1177,7 +1181,7 @@ void drawTextured(const Vertex *v, int n, const float *uv, const uint8_t *tex, i
 	p.th = th;
 	p.dither = dither >= 255 ? 0 : dither;
 	p.fog = fogOn;
-	if (spOn && depthTest && !p.dither) {
+	if (spOn && (depthTest || spSee0) && !p.dither) {
 		p.etex = engineTexture(tex, tw * th);
 	}
 	if (p.fog) {
@@ -1197,7 +1201,7 @@ bool piTextured(const Vertex *v, int n, const float *uv, const uint8_t *tex, int
 	n = MIN(n, 16);
 	dither = dither >= 255 ? 0 : dither;
 	const uint8_t *etex = 0;
-	if (spOn && depthTest && !dither) {
+	if (spOn && (depthTest || (spSee0 && piSee0)) && !dither) {
 		etex = engineTexture(tex, tw * th);     // (before the polygon: it may end the batch)
 	}
 	if (fogOn && !fogRowsReady) {
@@ -1286,7 +1290,11 @@ bool piReady() {
 			if (pgRing(0) == GEO_HELLO) {
 				piState = 1;
 				ng_log("Fade to Black: the Pi does the 3D maths");
-				if (pgRing(3u << 22) == GEO_OVERLAP && !ng_arg("nooverlap", 0)) {
+				const uint32_t ov = pgRing(3u << 22);
+				// (a 0.53 Pi program sets the textured without the depth test up for the
+				// depth test: those stay the CPU's with it)
+				piSee0 = ov == GEO_OVERLAP54;
+				if ((ov == GEO_OVERLAP || ov == GEO_OVERLAP54) && !ng_arg("nooverlap", 0)) {
 					piAsync = true;
 					const char *c = ng_arg("pichunk", 0);
 					piChunkWords = c ? (uint32_t)atoi(c) : 768;
@@ -1358,6 +1366,9 @@ void piBegin() {
 
 // a polygon's start: the batch and the matrices as they are now
 void piPolygon() {
+	if (pumpR) {
+		piPump(false);          // (the batch before: what the unit has room for)
+	}
 	if (!piRec) {
 		piBegin();
 	}
@@ -1581,7 +1592,6 @@ inline uint32_t piWaitRing() {
 	return ans;
 }
 
-void piReplay(uint32_t b, uint32_t ans, uint32_t cmdN, const PiLocal *loc, int nLoc);
 
 // the next to be written in the other buffer
 void piSwap() {
@@ -1592,7 +1602,28 @@ void piSwap() {
 	piN = 0;
 }
 
+// (0.54) A batch's results go to the drawing unit a triangle at a time while
+// the game goes on writing the next batch (piPump, from each polygon it
+// writes), so that the unit draws while the game works: the game waits for it
+// only when it must (the batch's buffers wanted again, or the picture done).
+// The batch's buffer is written again meanwhile: what its CPU-drawn triangles
+// and particles need from it is copied first.  "nopump=1": as before.
+struct PumpTri {
+	uint32_t w[4];                  // the polygon's command: header, etex, tex, tw | th
+};
+enum { PUMP_TRIS = 1024 };
+PumpTri pumpTri[PUMP_TRIS];
+PiLocal pumpLoc[PI_LOCALS];
+const uint32_t *pumpR;                  // the next result to draw (0: none)
+int pumpTriI, pumpNLoc;
+uint32_t pumpCmdN;
+uint32_t pumpBusy = 0x100;              // the status bit to wait on: (core 0.54) the triangle unit's own, else busy at all
+bool pumpOn = true;
+
+void piPump(bool all);
+
 // (the overlap) the batch so far to the Pi; the one it did before drawn while it works
+bool piReplayStart(uint32_t b, uint32_t ans, uint32_t cmdN, const PiLocal *loc, int nLoc);
 void piChunk() {
 	if (!piAsync) {
 		piFinish();
@@ -1607,6 +1638,7 @@ void piChunk() {
 	const uint32_t t1 = NG_US;
 	g_piUs += t1 - t0;
 	g_drawUs += t1 - t0;
+	piPump(true);                   // (the one before: its results' pages are written again now)
 	if (prev >= 0) {
 		prevAns = piWaitRing();
 	}
@@ -1622,8 +1654,8 @@ void piChunk() {
 	}
 	g_piUs += NG_US - t2;
 	g_drawUs += NG_US - t2;
-	if (prev >= 0) {
-		piReplay(prev, prevAns, prevN, piLocalBuf[prev], prevLocals);
+	if (prev >= 0 && piReplayStart(prev, prevAns, prevN, piLocalBuf[prev], prevLocals)) {
+		piPump(!pumpOn);
 	}
 	piSwap();
 }
@@ -1636,26 +1668,32 @@ void piFinish() {
 		} else {
 			const uint32_t t0 = NG_US;
 			piClose();
+			piPump(true);
 			const uint32_t ans = piLaunch(0);
 			g_piUs += NG_US - t0;
 			g_drawUs += NG_US - t0;
-			piReplay(piBuf, ans, piN, piLocal, piLocals);
+			if (piReplayStart(piBuf, ans, piN, piLocal, piLocals)) {
+				piPump(true);
+			}
 			piLocals = 0;
 			piN = 0;
 		}
 	}
+	piPump(true);
 	if (piPend >= 0) {
 		const int b = piPend;
 		piPend = -1;
 		const uint32_t ans = piWaitRing();
-		piReplay(b, ans, piPendN, piLocalBuf[b], piPendLocals);
+		if (piReplayStart(b, ans, piPendN, piLocalBuf[b], piPendLocals)) {
+			piPump(true);
+		}
 	}
 }
 
-// batch b's results (ans: its answer) to the drawing unit
-void piReplay(uint32_t b, uint32_t ans, uint32_t cmdN, const PiLocal *loc, int nLoc) {
+// batch b's results (ans: its answer) made ready for the drawing unit: false if none
+bool piReplayStart(uint32_t b, uint32_t ans, uint32_t cmdN, const PiLocal *loc, int nLoc) {
 	if (piRefused(ans, cmdN)) {
-		return;
+		return false;
 	}
 	const uint32_t t1 = NG_US;
 	const uint32_t resAt = b ? GEO_RES1 : GEO_RES;
@@ -1687,20 +1725,62 @@ void piReplay(uint32_t b, uint32_t ans, uint32_t cmdN, const PiLocal *loc, int n
 				ng_log("Fade to Black: the Next does the 3D maths");
 				piState = 2;
 			}
-			return;
+			g_drawUs += NG_US - t1;
+			return false;
 		}
 		r += 2;
 	}
+	// what the CPU draws, from the batch's buffers (written again from now): copied
+	int nTri = 0;
+	for (const uint32_t *q = r; ; ) {
+		const uint32_t h = *q++;
+		const uint32_t op = h & 0xFF;
+		if (op == R_BLOCK) {
+			q += h >> 8 & 0xFF;
+		} else if (op == R_TRI) {
+			if (!(h >> 8 & 1)) {
+				if (q[0] >= cmdN || nTri >= PUMP_TRIS) {
+					break;          // (piPump stops there)
+				}
+				memcpy(pumpTri[nTri++].w, cmd + q[0], 16);
+			}
+			q += 1 + 21;
+		} else if (op != R_LOCAL) {
+			break;
+		}
+	}
+	pumpNLoc = nLoc < PI_LOCALS ? nLoc : PI_LOCALS;
+	if (loc != pumpLoc) {
+		memcpy(pumpLoc, loc, pumpNLoc * sizeof(PiLocal));
+	}
+	pumpR = r;
+	pumpTriI = 0;
+	pumpCmdN = cmdN;
+	g_drawUs += NG_US - t1;
+	return true;
+}
+
+// the batch's results to the drawing unit: all of them, or while the unit is free
+void piPump(bool all) {
+	if (!pumpR) {
+		return;
+	}
+	const uint32_t t1 = NG_US;
 	const bool dt = depthTest;
 	readyView();
 	piReplaying = true;
+	const uint32_t *r = pumpR;
 	for (bool more = true; more; ) {
+		if (!all && (NG_SP(0) & pumpBusy)) {
+			break;                  // (back to the game: the unit has work)
+		}
 		const uint32_t h = *r++;
 		switch (h & 0xFF) {
 		case R_BLOCK: {
 				const uint32_t first = h >> 16, n = h >> 8 & 0xFF;
 				if (first == 0 || first + n > 36 || (first <= 29 && first + n > 28)) {
 					ng_log("Fade to Black: the Pi's answer has a wrong register");
+					r = 0;
 					more = false;
 					break;
 				}
@@ -1712,36 +1792,41 @@ void piReplay(uint32_t b, uint32_t ans, uint32_t cmdN, const PiLocal *loc, int n
 			}
 			break;
 		case R_TRI: {
-				if (!(h >> 8 & 1) && r[0] >= cmdN) {
-					more = false;
-					break;
-				}
 				ScreenCorner sc[3];
 				memcpy(sc, r + 1, sizeof(sc));
 				if (h >> 8 & 1) {
 					piTriangle(r[0], 0, sc);        // (an object's polygon: its paint in a C_FLAT header)
 				} else {
-					piTriangle(cmd[r[0]], cmd + r[0], sc);
+					if (r[0] >= pumpCmdN || pumpTriI >= PUMP_TRIS) {
+						r = 0;
+						more = false;
+						break;
+					}
+					const uint32_t *w = pumpTri[pumpTriI++].w;
+					piTriangle(w[0], w, sc);
 				}
 				r += 1 + 21;
 			}
 			break;
 		case R_LOCAL:
-			if ((h >> 8) < (uint32_t)nLoc) {
-				drawLocal(loc[h >> 8]);
+			if ((h >> 8) < (uint32_t)pumpNLoc) {
+				drawLocal(pumpLoc[h >> 8]);
 			}
 			break;
 		case R_END:
 			g_drawTris += r[0];
 			g_drawPixels += r[1];
+			r = 0;
 			more = false;
 			break;
 		default:
 			ng_log("Fade to Black: the Pi's answer is not as written");
+			r = 0;
 			more = false;
 			break;
 		}
 	}
+	pumpR = r;
 	depthTest = dt;
 	geoView.depthTest = dt;
 	piReplaying = false;
@@ -1778,6 +1863,9 @@ Render::Render(const RenderParams *params) {
 	}
 	spOn = ng_span_there() && (NG_SP(0) & SPZ_HAS) && !ng_arg("nospan", 0);
 	spTri = spOn && (NG_SP(0) & 0x1000) && !ng_arg("notri", 0);
+	spSee0 = spTri && (NG_SP(0) & 0x2000) && !ng_arg("nosee0", 0);
+	pumpBusy = (NG_SP(0) & 0x2000) ? 0x4000 : 0x100;   // (core 0.54: [14] the triangle unit works)
+	pumpOn = !ng_arg("nopump", 0);
 	if (spOn) {
 		SPZ_MASK = 0x0FFFFFFF;
 		SPT_FB = (uint32_t)g_frame;

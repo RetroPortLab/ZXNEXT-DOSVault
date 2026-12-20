@@ -113,7 +113,7 @@ static void pg_cmd(uint32_t v)
 		static uint64_t piDone;                             // (overlap: when the Pi is done with the batch started)
 		static uint32_t piAns;
 		if (getenv("NG_PISYNC") && rop) rop = 4;          // (NG_PISYNC=1: as the old program, no overlap)
-		if (rop == 3) pg_bell = GEO_OVERLAP;
+		if (rop == 3) pg_bell = getenv("NG_PIOLD") ? GEO_OVERLAP : GEO_OVERLAP54;     // (NG_PIOLD=1: as the 0.53 program says)
 		else if (rop == 4) pg_bell = GEO_ANSWER_BAD | 0x1000;
 		else if (rop == 2) {
 			if (piDone > clk) { pg_ringClk += piDone - clk; clk = piDone; }
@@ -128,7 +128,7 @@ static void pg_cmd(uint32_t v)
 			if (dumpAt == -2) dumpAt = getenv("NG_PIDUMP") ? atoi(getenv("NG_PIDUMP")) : -1;
 			if ((int)pg_rings == dumpAt) {      // (NG_PIDUMP=k: the store before ring k and its answer, for pi/geotest.c)
 				FILE *f = fopen("pistore.bin", "wb"); fwrite(paged, 1, PG_SIZE, f); fclose(f);
-				f = fopen("piring.txt", "w"); fprintf(f, "%u\n", n); fclose(f);
+				f = fopen("piring.txt", "w"); fprintf(f, "%u %u\n", n, buf); fclose(f);     // (words, buffer)
 			}
 			pg_bell = geo_pi_run(paged, PG_SIZE - 1, n, buf);
 			if ((int)pg_rings == dumpAt) { FILE *f = fopen("pires.bin", "wb"); fwrite(paged + (buf ? GEO_RES1 : GEO_RES), 1, pg_bell * 4096, f); fclose(f); }
@@ -545,6 +545,7 @@ static void sp_count(uint32_t v)
 				if (ok) { uint16_t zn = z >> 16; memcpy(ram + ((zd + 2 * i) & (MEM - 2)), &zn, 2); }
 				z += sp_r[13];
 			}
+			else if (k0) ok = tx8 != 0;     // (0.54) texels 0 left out without the depth test too
 			if (ok) { ram[(d + (st ? st * i : i)) & (MEM - 1)] = p8; wmask |= 1u << j; }
 			s += sp_r[5]; t += sp_r[6];
 		}
@@ -647,7 +648,7 @@ static uint32_t io_rd(uint32_t a)
 	if ((a >> 28) == 0xF) {
 		unsigned q = 0; for (int i = 0; i < 16; i++) q += sp_done[i] > clk;
 		if (sp_end > clk) sp_polls++;
-		return 0x53501E00u | (sp_end > clk || sp_gen_end > clk) << 8 | (16 - q);
+		return 0x53503E00u | (sp_gen_end > clk) << 14 | (sp_end > clk || sp_gen_end > clk) << 8 | (16 - q);     // (0.54: [13], [14] the triangle unit works)
 	}
 	if ((a >> 28) == 0xE) switch (a >> 2 & 15) {
 		case 0: return pi_there | (pg_sets ? 2 : 0) | 16; case 1: return pg_sets ? 0x80000000u | pg_sets : 0;

@@ -29,12 +29,13 @@
 //   0x34 ZSTEP  16.16
 //   COUNT bit 17: the depth test: a pixel is drawn, and its depth written, only
 //   where Z's whole part is above the buffer's; ZDEST then moves on by 2 x COUNT.
-//   COUNT bit 18: texels 0 are not drawn (seen through), before CMAP.
+//   COUNT bit 18: texels 0 are not drawn (seen through), before CMAP; (0.54) without
+//   the depth test too (status bit 13 says so).
 //   Status bit 11: these are there.
 //
 // COUNT bit 16 (0.29) is the depth mode: 16-bit pixels, each S's whole part
 // (*dest16++ = s >> 16; s += sstep), with no texture read: Quake's z-buffer.
-// Read (any): [31:16] "SP", [10] CMAP, MASK and STRIDE are there (0.36), [9] the depth mode is there (0.29), [8] busy (a run waits or is being drawn), [4:0]
+// Read (any): [31:16] "SP", [10] CMAP, MASK and STRIDE are there (0.36), [9] the depth mode is there (0.29), [8] busy (a run waits or is being drawn), (0.54) [13] COUNT bit 18 works without bit 17, [14] the triangle unit works, [4:0]
 // room in the queue.  A COUNT write with no room waits until there is.
 //
 // The pixels go out a 32-bit word at a time (one to four bytes of it), the
@@ -157,7 +158,7 @@ wire [2:0] g_k_col = (c_n < 9'd4) ? c_n[2:0] : 3'd4;     // a column: up to 4 pi
 wire [7:0] out_byte = g_iss[1:0] == 2'd0 ? g_d[7:0] : g_iss[1:0] == 2'd1 ? g_d[15:8] : g_iss[1:0] == 2'd2 ? g_d[23:16] : g_d[31:24];
 
 assign busy   = (q_n != 0) || (st != S_IDLE) || gen_busy;
-assign status = {16'h5350, 3'd0, 1'b1, 1'b1, 1'b1, 1'b1, busy, 3'd0, 5'd16 - q_n};    // [11]: the depth test (0.47)    // [9]: the depth mode is there (0.29), [10] CMAP/MASK/STRIDE (0.36)
+assign status = {16'h5350, 1'b0, gen_busy, 1'b1, 1'b1, 1'b1, 1'b1, 1'b1, busy, 3'd0, 5'd16 - q_n};    // (0.54) [13]: texels 0 left out without the depth test too, [14] the triangle unit works    // [11]: the depth test (0.47)    // [9]: the depth mode is there (0.29), [10] CMAP/MASK/STRIDE (0.36)
 
 // a step times the group's pixels (1 to 4), without a multiplier
 function [31:0] times_k(input [31:0] v);
@@ -355,9 +356,10 @@ always @(posedge clk) begin
 			end
 			else begin
 				// the pixels, then (with the depth test) their depths: sent one after another
-				w_m    <= c_zt ? (g_be & z_ok & (c_k0 ? t_nz : 4'b1111)) : g_be;
+				// ((0.54) texels 0 are left out without the depth test too)
+				w_m    <= c_zt ? (g_be & z_ok & (c_k0 ? t_nz : 4'b1111)) : (g_be & (c_k0 ? t_nz : 4'b1111));
 				w_todo <= c_zt ? {|(g_be & z_ok & (c_k0 ? t_nz : 4'b1111) & 4'b1100), |(g_be & z_ok & (c_k0 ? t_nz : 4'b1111) & 4'b0011),
-				                  |(g_be & z_ok & (c_k0 ? t_nz : 4'b1111))} : {2'b00, |g_be};
+				                  |(g_be & z_ok & (c_k0 ? t_nz : 4'b1111))} : {2'b00, |(g_be & (c_k0 ? t_nz : 4'b1111))};
 				st     <= S_WR;
 			end
 		end

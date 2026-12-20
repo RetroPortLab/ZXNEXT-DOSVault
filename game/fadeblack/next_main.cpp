@@ -172,7 +172,7 @@ static int keyOf(int code) {
 // screen, sound, music); and the triangles and pixels drawn.
 extern uint32_t g_drawUs, g_drawTris, g_drawPixels, g_piUs;
 static bool _paged;                  // a level's data is in the Pi's memory
-static bool _perfOn;
+static bool _perfOn, _perfLog;
 static char _perfLine[64];
 
 static const uint16_t kGlyphs[] = {    // 3 x 5, from the top row
@@ -230,6 +230,9 @@ static void perfFrame(uint32_t tickUs, uint32_t frameUs) {
 			(unsigned)(frames * 1000 / (now - t0)), (unsigned)(game / f / 1000), (unsigned)(draw / f / 1000),
 			(unsigned)(piUs / f / 1000), (unsigned)((all > tick ? all - tick : 0) / f / 1000),
 			(unsigned)(tris / f), (unsigned)(px / f / 1000));
+		if (_perfLog) {
+			ng_log(_perfLine);          // (for tests: perf=1)
+		}
 		t0 = now;
 		frames = tick = draw = all = tris = px = 0;
 		pi0 = pi1;
@@ -389,6 +392,7 @@ int main(int argc, char **argv) {
 	}
 	// the pager's pool and the music's memory first, while there is room
 	g_skipCutscenes = ng_arg("nocin", 0) != 0;   // (for tests)
+	_perfOn = _perfLog = ng_arg("perf", 0) != 0; // (for tests: the speed line in the log)
 	pagerStart();
 	f2b_music_start();
 

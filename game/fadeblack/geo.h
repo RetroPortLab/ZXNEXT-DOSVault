@@ -83,6 +83,91 @@ static inline int geo_linFast(float v0, float v1, float v2, float dvdx, float sc
 	return 0;
 }
 
+// (0.54) A triangle whose depth doesn't fit the unit as it is (geo_linFast
+// failed), made to fit where that changes little; 0 if it can't.  a, b, c are
+// sorted by y.  Without the depth test the depth only divides out u and v (the
+// textured): any scale does, with S and T scaled the same (*kScale).  With it:
+// the plain and shaded corners nearer than the depth can hold (under 8 from
+// the eye) are held at the nearest, as the CPU's runs are; and a sliver (its
+// step too steep for a whole row) takes its depth down its length alone, or
+// one depth (its nearest) when small both ways.
+static int geo_zFix(const GeoView *gv, const ScreenCorner *a, const ScreenCorner *b, const ScreenCorner *c,
+                    int kind, float zs, float idet, float *zA, float *zX, float *zY, int *zStep, float *kScale) {
+	const float lo = 1024.f, hi = (float)((65535 << 8) - 2048);
+	float za = a->iw * zs, zb = b->iw * zs, zc = c->iw * zs;
+	float mn = geo_minf(za, geo_minf(zb, zc)), mx = geo_maxf(za, geo_maxf(zb, zc));
+	float gx = *zX, gy = *zY;
+	if (!gv->depthTest) {
+		if (kind != kTexture) {
+			*zA = *zX = *zY = 0.f;          // (not used)
+			*zStep = 0;
+			return 1;
+		}
+		if (!(mn > 0.f)) {
+			return 0;
+		}
+		const float f = hi * .5f / mx;
+		if (mn * f < lo * 4.f || !(geo_absf(gx * f) < 65536.f)) {
+			return 0;
+		}
+		*kScale = f;
+		*zA = za * f;
+		*zX = gx * f;
+		*zY = gy * f;
+		*zStep = (int)*zX;
+		return 1;
+	}
+	if (!(mn >= lo)) {
+		return 0;
+	}
+	if (mx > hi) {
+		if (kind == kTexture) {
+			return 0;               // (the depth divides u and v too: kept as it is)
+		}
+		za = geo_minf(za, hi);
+		zb = geo_minf(zb, hi);
+		zc = geo_minf(zc, hi);
+		mx = hi;
+		gx = ((zb - za) * (c->y - a->y) - (zc - za) * (b->y - a->y)) * idet;
+		gy = ((zc - za) * (b->x - a->x) - (zb - za) * (c->x - a->x)) * idet;
+		if (gx > -65536.f && gx < 65536.f) {
+			*zA = za;
+			*zX = gx;
+			*zY = gy;
+			*zStep = (int)gx;
+			return 1;
+		}
+	}
+	const float xext = geo_maxf(a->x, geo_maxf(b->x, c->x)) - geo_minf(a->x, geo_minf(b->x, c->x));
+	const float yext = c->y - a->y;
+	if (xext <= 3.f && yext > 3.f) {
+		// (down the long edge, a to c: each row's depth between theirs)
+		gx = 0.f;
+		gy = (zc - za) / yext;
+	} else if (yext <= 3.f && xext > 3.f && kind != kTexture) {
+		// (across: along the corners furthest apart in x)
+		const ScreenCorner *l = a, *r = a;
+		float zl = za, zr = za;
+		if (b->x < l->x) { l = b; zl = zb; }
+		if (c->x < l->x) { l = c; zl = zc; }
+		if (b->x > r->x) { r = b; zr = zb; }
+		if (c->x > r->x) { r = c; zr = zc; }
+		gx = (zr - zl) / (r->x - l->x);
+		gy = 0.f;
+		za = zl + (a->x - l->x) * gx;           // (on that line, at a's x)
+	} else if (xext <= 3.f && yext <= 3.f) {
+		gx = gy = 0.f;
+		za = mx;
+	} else {
+		return 0;
+	}
+	*zA = za;
+	*zX = gx;
+	*zY = gy;
+	*zStep = (int)gx;
+	return 1;
+}
+
 // One triangle to the triangle unit, if its values fit: 1 + the parts sent
 // (GO written) if it went (pixels: about how many it covers), 0 if the caller
 // is to draw it another way.  The unit steps the long edge and the values down
@@ -134,7 +219,12 @@ static int geo_triangle_unit(const GeoView *gv, const ScreenCorner *a, const Scr
 	// depth (24.8; at least 4 above 0, as it has no bias), light and fog (20.12)
 	const float zs = GEO_DEPTH_SCALE * 256.f;
 	int zStep = 0, lStep = 0, fStep = 0;
-	const int zFast = geo_linFast(a->iw, b->iw, c->iw, diwdx, zs, 1024, (65535 << 8) - 2048, &zStep);
+	// the depth: at a, its steps a pixel and a row; S and T scaled as it is (textured)
+	float zA = a->iw * zs, zX = diwdx * zs, zY = diwdy * zs, kScale = 1.f;
+	int zFast = geo_linFast(a->iw, b->iw, c->iw, diwdx, zs, 1024, (65535 << 8) - 2048, &zStep);
+	if (!zFast) {
+		zFast = geo_zFix(gv, a, b, c, p->kind, zs, idet, &zA, &zX, &zY, &zStep, &kScale);
+	}
 	const int lFast = p->kind == kLit && geo_linFast(a->light, b->light, c->light, dldx, 4096.f, 0, (LIGHTS << 12) - 2048, &lStep);
 	const int fFast = (p->kind == kLit || p->kind == kTexture) && geo_linFast(a->fog, b->fog, c->fog, dfdx, 4096.f, 0, (FOGS << 12) - 2048, &fStep);
 	const int ymid = geo_clampi(geo_ceili(b->y - .5f), y0, y1);
@@ -184,8 +274,8 @@ static int geo_triangle_unit(const GeoView *gv, const ScreenCorner *a, const Scr
 			GEO_SP(18, (int)(((longLeft ? xs : xa) - .5f) * 65536.f));
 			GEO_SP(19, (int)((longLeft ? dxs : dxac) * 65536.f));
 			const float ox = fx - a->x, oy = yc - a->y;
-			GEO_SP(20, (int)((a->iw + ox * diwdx + oy * diwdy) * zs));
-			GEO_SP(21, (int)(diwdy * zs));
+			GEO_SP(20, (int)(zA + ox * zX + oy * zY));
+			GEO_SP(21, (int)zY);
 			if (p->kind == kLit) {
 				GEO_SP(23, (int)((a->light + ox * dldx + oy * dldy) * 65536.f) + (512 << 4));
 				GEO_SP(24, (int)(dldy * 65536.f));
@@ -209,7 +299,7 @@ static int geo_triangle_unit(const GeoView *gv, const ScreenCorner *a, const Scr
 	// textured: the unit divides out u and v (u = S x 2^24 / Z, S = u/w x kDepthScale)
 	// at the ends of each run of 16, 32 or 64 pixels.  S and T must stay well inside
 	// 32 bits over the screen, and the texture under 1024 texels a side.
-	const float k = GEO_DEPTH_SCALE, lim = 268435456.f;          // 2^28
+	const float k = GEO_DEPTH_SCALE * kScale, lim = 268435456.f;          // 2^28
 	const float su = geo_maxf(geo_absf(a->uw), geo_maxf(geo_absf(b->uw), geo_absf(c->uw))) * k;
 	const float sv = geo_maxf(geo_absf(a->vw), geo_maxf(geo_absf(b->vw), geo_absf(c->vw))) * k;
 	if (!(su < lim && sv < lim && geo_absf(duwdx * k) * 640.f < lim && geo_absf(dvwdx * k) * 640.f < lim
@@ -237,7 +327,9 @@ static int geo_triangle_unit(const GeoView *gv, const ScreenCorner *a, const Scr
 		GEO_SP(32, (int)(dfdy * 4096.f));
 		GEO_SP(35, gv->fogb);
 	}
-	const uint32_t go = 0xD0000000u | (p->fog ? 0x20000000u : 0) | (uint32_t)ln << 25;   // depth test, texel 0 skipped, textured
+	// (depth test,) texel 0 skipped, textured; without the depth test only with core 0.54's
+	// unit (the game sends such a texture to it only then)
+	const uint32_t go = (gv->depthTest ? 0x80000000u : 0) | 0x50000000u | (p->fog ? 0x20000000u : 0) | (uint32_t)ln << 25;
 	for (int part = 0; part < 2; ++part) {
 		const int ys = part ? (ymid > y0 ? ymid : y0) : y0, ye = part ? y1 : ymid;
 		if (ye <= ys) {
@@ -259,8 +351,8 @@ static int geo_triangle_unit(const GeoView *gv, const ScreenCorner *a, const Scr
 		GEO_SP(18, (int)(((longLeft ? xs : xa) - .5f) * 65536.f));
 		GEO_SP(19, (int)((longLeft ? dxs : dxac) * 65536.f));
 		const float ox = fx - a->x, oy = yc - a->y;
-		GEO_SP(20, (int)((a->iw + ox * diwdx + oy * diwdy) * zs));
-		GEO_SP(21, (int)(diwdy * zs));
+		GEO_SP(20, (int)(zA + ox * zX + oy * zY));
+		GEO_SP(21, (int)zY);
 		GEO_SP(23, (int)((a->uw + ox * duwdx + oy * duwdy) * k));
 		GEO_SP(24, (int)(duwdy * k));
 		GEO_SP(25, (int)((a->vw + ox * dvwdx + oy * dvwdy) * k));

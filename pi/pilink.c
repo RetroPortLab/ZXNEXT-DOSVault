@@ -185,7 +185,7 @@ static int transact(uint32_t l)
 		const uint32_t op = n >> 22 & 3, buf = n >> 21 & 1, words = n & 0xFFFF;
 		paged = 1;
 		if (!store || !has_fpu) bad = n ? GEO_ANSWER_BAD : 0;
-		else if (op == 3) bad = GEO_OVERLAP;
+		else if (op == 3) bad = GEO_OVERLAP54;
 		else if (op == 2) {
 			if (job_on) { wait_held = 1; return 1; }   // (the report when the batch is done)
 			bad = job_ans;

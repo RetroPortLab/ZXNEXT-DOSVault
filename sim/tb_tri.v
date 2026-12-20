@@ -94,7 +94,7 @@ task run(input [15:0] dest, input [31:0] s, input [31:0] ss, input [31:0] t, inp
 			p = cmap ? ref_m[CM + tex] : tex;
 			za = zd + 2 * i;
 			zb = {ref_m[za + 1], ref_m[za]};
-			if (!ztest) ref_m[dest + i] = p;
+			if (!ztest) begin if (!k0 || tex != 0) ref_m[dest + i] = p; end      // ((0.54) texels 0 left out without the test too)
 			else if (cz[31:16] > zb && (!k0 || tex != 0)) begin
 				ref_m[dest + i] = p;
 				ref_m[za] = cz[23:16];
@@ -135,7 +135,7 @@ task trap(input [8:0] y0, input [8:0] rows, input [31:0] xl, input [31:0] dxl, i
 					p = cmap ? ref_m[CM + tex] : tex;
 					za = zd + 2 * i;
 					zb = {ref_m[za + 1], ref_m[za]};
-					if (!ztest) ref_m[dest + i] = p;
+					if (!ztest) begin if (!k0 || tex != 0) ref_m[dest + i] = p; end      // ((0.54) texels 0 left out without the test too)
 					else if (cz[31:16] > zb && (!k0 || tex != 0)) begin
 						ref_m[dest + i] = p;
 						ref_m[za] = cz[23:16];
@@ -208,7 +208,7 @@ task trapt(input [8:0] y0, input [8:0] rows, input [31:0] xl, input [31:0] dxl, 
 						p = cm ? ref_m[cm + tex] : tex;
 						za = zd + 2 * i;
 						zb = {ref_m[za + 1], ref_m[za]};
-						if (!ztest) ref_m[dest + i] = p;
+						if (!ztest) begin if (!k0 || tex != 0) ref_m[dest + i] = p; end      // ((0.54) texels 0 left out without the test too)
 						else if (pz[31:16] > zb && (!k0 || tex != 0)) begin
 							ref_m[dest + i] = p;
 							ref_m[za] = pz[23:16];
