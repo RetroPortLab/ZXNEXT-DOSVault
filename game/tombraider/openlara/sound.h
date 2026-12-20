@@ -269,6 +269,39 @@ namespace Sound {
             if (stream->pos - offset >= size) return 0;
 
         #ifdef _OS_NEXT
+            // NEXTDOSVAULT: the level's sounds (11025 or 22050 Hz mono) a block at a time
+            if (channels == 1 && (bits == 16 || bits == 8) && (freq == 11025 || freq == 22050)) {
+                const int k = freq == 22050 ? 2 : 4, bytes = bits >> 3;
+                int n = count / k;
+                if (n < 1) n = 1;
+                if (n > 256) n = 256;
+                const int left = (size - (stream->pos - offset)) / bytes;
+                if (n > left) n = left;
+                if (n > 0) {
+                    union { int16 w[256]; uint8 b[512]; } in;
+                    stream->raw(&in, n * bytes);
+                    Frame *f = frames;
+                    int p = prevFrame.L, c = p;
+                    for (int i = 0; i < n; i++) {
+                        c = bits == 16 ? in.w[i] : in.b[i] * 257 - 32768;
+                        const int d = c - p;
+                        if (k == 2) {
+                            f[0].L = f[0].R = int16(p + d / 2);
+                            f[1].L = f[1].R = int16(c);
+                            f += 2;
+                        } else {
+                            f[0].L = f[0].R = int16(p + d / 4);
+                            f[1].L = f[1].R = int16(p + d / 2);
+                            f[2].L = f[2].R = int16(p + d * 3 / 4);
+                            f[3].L = f[3].R = int16(c);
+                            f += 4;
+                        }
+                        p = c;
+                    }
+                    prevFrame.L = prevFrame.R = int16(c);
+                    return n * k;
+                }
+            }
             // NEXTDOSVAULT: CD music (44100 Hz 16-bit stereo WAV) a block at a time, not a frame
             if (bits == 16 && channels == 2 && freq == 44100) {
                 int n = min(count, (size - (stream->pos - offset)) / 4);
@@ -1035,6 +1068,16 @@ namespace Sound {
             float v = volume * m;
             vec2 pan = getPan();
             vec2 vol = pan * VOL_CONV(v);
+        #ifdef _OS_NEXT
+            if (volumeDelta == 0.0f) {      // (a steady volume: in whole numbers)
+                const int vl = int(vol.x * 65536.0f), vr = int(vol.y * 65536.0f);
+                for (int j = 0; j < i; j++) {
+                    frames[j].L = int16((frames[j].L * vl) >> 16);
+                    frames[j].R = int16((frames[j].R * vr) >> 16);
+                }
+                return true;
+            }
+        #endif
             for (int j = 0; j < i; j++)
             {
                 if (volumeDelta != 0.0f) // increase / decrease channel volume

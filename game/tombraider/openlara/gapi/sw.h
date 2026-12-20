@@ -201,7 +201,7 @@ namespace GAPI {
     #define SPZ_Z      NG_SP(12)
     #define SPZ_ZSTEP  NG_SP(13)
     enum { SPZ_TEST = 1 << 17, SPZ_SEE = 1 << 18, SPZ_HAS = 0x800 };
-    bool spOn, spReady, spDirty;
+    bool spOn, spReady, spDirty, spTri;
     uint32 spCmap;
 
     void spStart() {
@@ -213,6 +213,7 @@ namespace GAPI {
             SPZ_STRIDE = 0;
             SPZ_CMAP = spCmap = 0;
         }
+        spTri = spOn && (NG_SP(0) & 0x1000) && !ng_arg("notri", 0);
     }
     inline void spSync() {
         if (spDirty) {
@@ -221,6 +222,26 @@ namespace GAPI {
         }
     }
     inline bool spCan(const void *p, uint32 n) { return (uint32)p + n <= 0x400000u; }
+
+    // (0.55) the triangle unit (core 0.51 on): it walks a triangle's rows and
+    // divides out u and v itself, so the CPU only works out the gradients.  Its
+    // colour table for a run is FOGB + 2048 x its "fog" step (F's whole part,
+    // 1 to 15; 0 is none): the lightmap's 32 rows go to steps 1.25 .. 14.75
+    // (a run may start a little outside the triangle's light), each step's
+    // table the row at its middle.
+    #define SPT(n) NG_SP(n)
+    uint8 spLight[16 * 2048] __attribute__((aligned(32)));
+    const uint8 *spLightOf;           // the lightmap spLight holds
+    const float kLightStep = 13.5f / 31.0f;
+    uint32 spMiss;                    // (triangles the CPU drew for their light)
+    void spLightReady(const uint8 *lmap) {
+        spSync();
+        for (int f = 1; f < 16; f++) {
+            const int r = clamp((int32)((f + 0.5f - 1.25f) / kLightStep + 0.5f), 0, 31);
+            memcpy(spLight + f * 2048, lmap + r * 256, 256);
+        }
+        spLightOf = lmap;
+    }
 
     bool   swDepthTest = true, swDepthWrite = true;
 #endif
@@ -785,7 +806,8 @@ namespace GAPI {
 
 
     const float kNearW = 16.0f;
-    const float kZScale = 16.0f * 65535.0f * 65536.0f;  // 1/w to the depth buffer, 16.16 (w >= 16: below 65536)
+    const float kZScale = 16.0f * 65000.0f * 65536.0f;  // 1/w to the depth buffer, 16.16 (w >= 16: below 65536)
+    const float kZUnit  = 16.0f * 65000.0f * 256.0f;    // the same, 24.8 (the triangle unit)
 
     int32 swRecip[17];
     uint32 swPixels;                // covered by triangles (the speed line, EXTEND + 3)
@@ -915,6 +937,96 @@ namespace GAPI {
         }
     }
 
+    // one triangle to the triangle unit: false if the CPU is to draw it
+    bool drawTriangleU(const ScreenN *a, const ScreenN *b, const ScreenN *c, const uint8 *tex) {
+        if (b->y < a->y) swap(a, b);
+        if (c->y < a->y) swap(a, c);
+        if (c->y < b->y) swap(b, c);
+        const float det = (b->x - a->x) * (c->y - a->y) - (c->x - a->x) * (b->y - a->y);
+        if (det == 0.0f || c->y - a->y < 1e-4f) return true;
+        int32 y0 = clampN(ceilN(a->y - 0.5f), swClipRect.y, swClipRect.w);
+        int32 y1 = clampN(ceilN(c->y - 0.5f), swClipRect.y, swClipRect.w);
+        if (y0 >= y1) return true;
+        // (the unit can't hold the light at the lightmap's ends as the CPU does)
+        if (!(a->l >= 0.0f && b->l >= 0.0f && c->l >= 0.0f && a->l <= 31.0f && b->l <= 31.0f && c->l <= 31.0f)) {
+            spMiss++;
+            return false;
+        }
+        const float idet = 1.0f / det;
+    #define GRAD(f, dx, dy) \
+        const float dx = ((b->f - a->f) * (c->y - a->y) - (c->f - a->f) * (b->y - a->y)) * idet; \
+        const float dy = ((c->f - a->f) * (b->x - a->x) - (b->f - a->f) * (c->x - a->x)) * idet;
+        GRAD(iw, diwdx, diwdy)
+        GRAD(uw, duwdx, duwdy)
+        GRAD(vw, dvwdx, dvwdy)
+        GRAD(l, dldx, dldy)
+    #undef GRAD
+        const float dxac = (c->x - a->x) / (c->y - a->y);
+        const float dxab = (b->y - a->y) > 1e-4f ? (b->x - a->x) / (b->y - a->y) : 0.0f;
+        const float dxbc = (c->y - b->y) > 1e-4f ? (c->x - b->x) / (c->y - b->y) : 0.0f;
+        if (!(fabsf(dxac) < 30000.0f && fabsf(dxab) < 30000.0f && fabsf(dxbc) < 30000.0f)) return false;
+        // depth 24.8 (stepped a pixel as an integer: it must not drift far), u/w and v/w scaled
+        // as it (u = S x 2^24 / Z), light 20.12
+        const float zs = kZUnit, k = kZUnit * (1.0f / 256.0f), lim = 268435456.0f;
+        const float zX = diwdx * zs;
+        if (!(fabsf(zX) < 65536.0f)) return false;
+        const float su = max(fabsf(a->uw), max(fabsf(b->uw), fabsf(c->uw))) * k;
+        const float sv = max(fabsf(a->vw), max(fabsf(b->vw), fabsf(c->vw))) * k;
+        if (!(su < lim && sv < lim && fabsf(duwdx * k) * 640.0f < lim && fabsf(dvwdx * k) * 640.0f < lim
+              && fabsf(duwdy * k) * 480.0f < lim && fabsf(dvwdy * k) * 480.0f < lim)) return false;
+        // runs of 16, 32 or 64 pixels: longer where 1/w changes little, shorter where the light steps
+        const float adw = fabsf(diwdx);
+        const float iwMin = min(a->iw, min(b->iw, c->iw));
+        int ln = adw * (64 * 64) < iwMin ? 2 : adw * (32 * 64) < iwMin ? 1 : 0;
+        const int32 fStep = (int32)(dldx * kLightStep * 4096.0f);
+        const int32 af = fStep < 0 ? -fStep : fStep;
+        while (ln > 0 && af * (16 << ln) >= 4096) ln--;
+        if (spLightOf != swLightmap) spLightReady(swLightmap);
+        const int32 cx0 = swClipRect.x, cx1 = swClipRect.z;
+        SPT(1)  = (uint32)tex;
+        SPT(2)  = 256;
+        SPT(5)  = (uint32)(int32)(duwdx * k);
+        SPT(6)  = (uint32)(int32)(dvwdx * k);
+        SPT(27) = (uint32)cx0 | (uint32)cx1 << 16;
+        SPT(22) = (uint32)(int32)zX;
+        SPT(33) = (uint32)fStep;
+        SPT(32) = (uint32)(int32)(dldy * kLightStep * 4096.0f);
+        const uint32 go = 0x80000000u | 0x40000000u | 0x10000000u | 0x20000000u | (uint32)ln << 25;
+        const int32 ymid = clampN(ceilN(b->y - 0.5f), y0, y1);
+        const bool longLeft = det > 0.0f;
+        const float fx = cx0 + 0.5f;
+        for (int part = 0; part < 2; part++) {
+            const int32 ys = part ? (ymid > y0 ? ymid : y0) : y0, ye = part ? y1 : ymid;
+            if (ye <= ys) continue;
+            const float yc = ys + 0.5f;
+            if (part && ymid > y0) {
+                // (the unit has stepped the long edge and the values down to here)
+                SPT(longLeft ? 18 : 16) = (uint32)(int32)((b->x + (yc - b->y) * dxbc - 0.5f) * 65536.0f);
+                SPT(longLeft ? 19 : 17) = (uint32)(int32)(dxbc * 65536.0f);
+                SPT(30) = go | (uint32)(ye - ys) << 16 | (uint32)ys;
+                continue;
+            }
+            const float xa = a->x + (yc - a->y) * dxac;
+            const float xs = part ? b->x + (yc - b->y) * dxbc : a->x + (yc - a->y) * dxab;
+            const float dxs = part ? dxbc : dxab;
+            SPT(16) = (uint32)(int32)(((longLeft ? xa : xs) - 0.5f) * 65536.0f);
+            SPT(17) = (uint32)(int32)((longLeft ? dxac : dxs) * 65536.0f);
+            SPT(18) = (uint32)(int32)(((longLeft ? xs : xa) - 0.5f) * 65536.0f);
+            SPT(19) = (uint32)(int32)((longLeft ? dxs : dxac) * 65536.0f);
+            const float ox = fx - a->x, oy = yc - a->y;
+            SPT(20) = (uint32)(int32)((a->iw + ox * diwdx + oy * diwdy) * zs);
+            SPT(21) = (uint32)(int32)(diwdy * zs);
+            SPT(23) = (uint32)(int32)((a->uw + ox * duwdx + oy * duwdy) * k);
+            SPT(24) = (uint32)(int32)(duwdy * k);
+            SPT(25) = (uint32)(int32)((a->vw + ox * dvwdx + oy * dvwdy) * k);
+            SPT(26) = (uint32)(int32)(dvwdy * k);
+            SPT(31) = (uint32)(int32)(((a->l + ox * dldx + oy * dldy) * kLightStep + 1.25f) * 4096.0f);
+            SPT(30) = go | (uint32)(ye - ys) << 16 | (uint32)ys;
+        }
+        spDirty = true;
+        return true;
+    }
+
     // a polygon (3 or 4 corners): cut where it passes the camera, onto the screen, as triangles
     bool swOrtho;                   // the picture's own flat things (w = 1): nothing to cut
 
@@ -980,8 +1092,22 @@ namespace GAPI {
             if (left == count || right == count || top == count || bottom == count) { DBG(dbgOff++); return; }
             DBG(dbgDrawn++);
         }
+        if (!spReady) spStart();
+        const bool unit = spTri && !swOrtho && swDepthTest && swDepthWrite && swLightmap == swLightmapShade && spCan(tex, 65536);
+        if (unit) {
+            static bool once;
+            if (!once) {            // (the picture and its depths: 320 a row, from these)
+                once = true;
+                SPT(28) = (uint32)swColor;
+                SPT(29) = (uint32)swZ;
+                SPT(34) = 255 | 255 << 16;
+                SPT(35) = (uint32)spLight;
+            }
+        }
         for (int i = 1; i + 1 < count; i++) {
-            drawTriangleN(&sc[0], &sc[i], &sc[i + 1], tex);
+            if (!(unit && drawTriangleU(&sc[0], &sc[i], &sc[i + 1], tex))) {
+                drawTriangleN(&sc[0], &sc[i], &sc[i + 1], tex);
+            }
         }
     }
 
@@ -1099,25 +1225,42 @@ namespace GAPI {
         swOrtho = m.e30 == 0.0f && m.e31 == 0.0f && m.e32 == 0.0f;
         const uint8 *tex = colored ? swGradient : curTile->index;
 
+        // (0.55, as Fade to Black) each corner worked out once for the mesh, not once for
+        // each polygon it is in, and its light only for polygons facing us on the screen
+        static struct VC { int32 key; float x, y, w, l; bool lit; } vc[512];
+        static int32 vcGen;
+        vcGen += 0x10000;
+        if (vcGen == 0) {           // (wrapped: start again)
+            memset(vc, 0, sizeof(vc));
+            vcGen = 0x10000;
+        }
         CornerN c[4];
+        VC *e[4];
         int i = 0;
         while (i < range.iCount) {
             const bool isTriangle = vertices[indices[i]].normal.w == 1;
             const int n = isTriangle ? 3 : 4;
-            bool skip = false;
+            bool skip = false, near = false;
             for (int k = 0; k < n; k++) {
                 // a quad comes as two triangles, 012 and 023: its corners are 0 1 2 5
-                const Vertex &vertex = vertices[indices[i + (k == 3 ? 5 : k)]];
-                const float x = vertex.coord.x, y = vertex.coord.y, z = vertex.coord.z;
-                const float w = m.e30 * x + m.e31 * y + m.e32 * z + m.e33;
-            #ifdef TR_DEBUG
-                { static int n; if (n < 20) { n++; LOG("v %d %d %d w %d\n", vertex.coord.x, vertex.coord.y, vertex.coord.z, (int)w); } }
-            #endif
-                if (w > SW_MAX_DIST) { skip = true; break; }
+                const int idx = indices[i + (k == 3 ? 5 : k)];
+                VC &v = vc[idx & 511];
+                const Vertex &vertex = vertices[idx];
+                if (v.key != (vcGen | idx)) {
+                    const float x = vertex.coord.x, y = vertex.coord.y, z = vertex.coord.z;
+                    v.key = vcGen | idx;
+                    v.w = m.e30 * x + m.e31 * y + m.e32 * z + m.e33;
+                    v.x = m.e00 * x + m.e01 * y + m.e02 * z + m.e03;
+                    v.y = m.e10 * x + m.e11 * y + m.e12 * z + m.e13;
+                    v.lit = false;
+                }
+                if (v.w > SW_MAX_DIST) { skip = true; break; }
+                e[k] = &v;
                 CornerN &o = c[k];
-                o.x = m.e00 * x + m.e01 * y + m.e02 * z + m.e03;
-                o.y = m.e10 * x + m.e11 * y + m.e12 * z + m.e13;
-                o.w = w;
+                o.x = v.x;
+                o.y = v.y;
+                o.w = v.w;
+                near |= v.w < kNearW;
                 if (colored) {
                     o.u = vertex.color.x;
                     o.v = 0.0f;
@@ -1125,7 +1268,31 @@ namespace GAPI {
                     o.u = vertex.texCoord.x;
                     o.v = vertex.texCoord.y;
                 }
-                o.l = lightOfN(vertex, float((vertex.light.x * ambient) >> 8), w);
+            }
+            if (!skip && !near && !swOrtho) {
+                // its back to us (as drawPolyN): no need of its light
+                float area = 0.0f, px = c[n - 1].x / c[n - 1].w, py = c[n - 1].y / c[n - 1].w;
+                for (int k = 0; k < n; k++) {
+                    const float qx = c[k].x / c[k].w, qy = c[k].y / c[k].w;
+                    area += px * qy - qx * py;
+                    px = qx;
+                    py = qy;
+                }
+                if (area <= 0.0f) {
+                    i += isTriangle ? 3 : 6;
+                    continue;
+                }
+            }
+            if (!skip) {
+                for (int k = 0; k < n; k++) {
+                    VC &v = *e[k];
+                    if (!v.lit) {
+                        const Vertex &vertex = vertices[indices[i + (k == 3 ? 5 : k)]];
+                        v.l = lightOfN(vertex, float((vertex.light.x * ambient) >> 8), v.w);
+                        v.lit = true;
+                    }
+                    c[k].l = v.l;
+                }
             }
             DBG(dbgIn++);
             if (!skip) {
