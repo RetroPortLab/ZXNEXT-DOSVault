@@ -181,7 +181,7 @@ wire [21:0] e_addr;
 wire  [3:0] e_be;
 wire [31:0] e_d;
 wire [15:0] e_q;
-wire        a_stb, a_burst, a_we, a_ack;
+wire        a_stb, a_burst, a_we, a_ack, a_busy;
 wire [19:0] a_addr;
 wire  [3:0] a_be;
 wire [31:0] a_d, a_q, pg_q;
@@ -202,6 +202,7 @@ sram_arb arb
 	.d_d         (a_d),
 	.d_ack       (a_ack),
 	.d_q         (a_q),
+	.d_busy_o    (a_busy),
 	.h_req_t     (h_req_t),
 	.h_ack_t     (h_ack_t),
 	.h_we        (h_we),
@@ -275,6 +276,7 @@ pi_pager pager
 	.a_d    (a_d),
 	.a_ack  (a_ack),
 	.a_q    (a_q),
+	.a_busy (a_busy),
 	.pi_in  (pi_in),
 	.pi_out (pg_out),
 	.pi_oe  (pg_oe),

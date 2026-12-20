@@ -3,6 +3,8 @@
 // again; a page that comes with a bad word is fetched again; the SRAM
 // outside the paged space is left alone.
 //   iverilog -g2012 -o tb sim/tb_pager.v next/pi_pager.v && vvp tb
+// (0.56) its SRAM port works as sram_arb's data side, and unpaged CPU accesses
+// go on while register 7's steps use the SRAM (the 0.55 core fails that)
 `timescale 1ns/1ps
 module tb_pager;
 reg clk = 0; always #5.2083 clk = ~clk;          // 96 MHz
@@ -21,30 +23,37 @@ end endgenerate
 
 pi_pager dut(.clk(clk), .rst(rst), .armed(armed), .r_wr(r_wr), .r_a(r_a), .r_d(r_d), .r_q(r_q),
 	.c_stb(c_stb), .c_burst(1'b0), .c_we(c_we), .c_adr(c_adr), .c_be(c_be), .c_d(c_d), .c_ack(c_ack), .c_q(c_q),
-	.a_stb(a_stb), .a_burst(a_burst), .a_we(a_we), .a_addr(a_addr), .a_be(a_be), .a_d(a_d), .a_ack(a_ack), .a_q(a_q),
+	.a_stb(a_stb), .a_burst(a_burst), .a_we(a_we), .a_addr(a_addr), .a_be(a_be), .a_d(a_d), .a_ack(a_ack), .a_q(a_q), .a_busy(a_busy),
 	.pi_in(pins), .pi_out(pi_out), .pi_oe(pi_oe), .own(own));
 
 integer clash = 0;
 always @(posedge clk) if (|(pi_oe & pi_en)) clash = clash + 1;
 
-// ---- the SRAM port: a word 4 clocks after its strobe (as sram_arb, roughly)
+// ---- the SRAM port, as sram_arb's data side: a request is taken (its address
+// and data kept) when nothing is under way; a write is acknowledged the next
+// clock (posted), a read 4 clocks later; busy from taken to acknowledged
 reg [31:0] sram [0:1048575];
-reg [2:0] sc = 0; reg ack_r = 0; reg [31:0] q_r = 0;
+reg [2:0] sc = 0; reg ack_r = 0; reg [31:0] q_r = 0; reg busy_r = 0;
+reg t_we = 0; reg [19:0] t_a = 0;
+wire a_busy = busy_r;
 assign a_ack = ack_r; assign a_q = q_r;
 always @(posedge clk) begin
 	ack_r <= 0;
-	if (a_stb && !ack_r) begin
-		if (sc == 3) begin
-			sc <= 0; ack_r <= 1;
+	if (ack_r) busy_r <= 0;
+	if (!busy_r) begin
+		if (a_stb) begin
+			busy_r <= 1; t_we <= a_we; t_a <= a_addr; sc <= 0;
 			if (a_we) begin
+				ack_r <= 1;
 				if (a_be[0]) sram[a_addr][7:0] <= a_d[7:0];   if (a_be[1]) sram[a_addr][15:8] <= a_d[15:8];
 				if (a_be[2]) sram[a_addr][23:16] <= a_d[23:16]; if (a_be[3]) sram[a_addr][31:24] <= a_d[31:24];
 			end
-			else q_r <= sram[a_addr];
 		end
-		else sc <= sc + 1'd1;
 	end
-	else sc <= 0;
+	else if (!t_we && !ack_r) begin
+		if (sc == 3) begin ack_r <= 1; q_r <= sram[t_a]; end
+		sc <= sc + 1'd1;
+	end
 end
 
 // ---- the Pi
@@ -135,6 +144,22 @@ initial begin
 	end
 	cr(32'h0010_0000, v); if (v != 32'h12345678) begin fails = fails + 1; $display("physical word %h", v); end
 	if (sram[20'h3FFFF] != 32'hDEAD_FFFF) begin fails = fails + 1; $display("SRAM outside the pool written"); end
+	// (0.56) unpaged CPU accesses going on while register 7's steps use the SRAM
+	for (k = 0; k < 6; k = k + 1) begin
+		for (i = 0; i < 40; i = i + 1) cw(32'h0100_0000 + i * 4096 + 12, pat(i, 77 + k));   // (all written)
+		rw(7, (k & 1 ? 32'h8000_0000 : 32'h4000_0000) | (k * 7 % 40)); v = 4; t0 = 0;
+		while (v & 4) begin
+			cw(32'h0010_0400 + (t0 % 256) * 4, pat(k, t0));
+			cr(32'h0010_0400 + (t0 % 256) * 4, v);
+			if (v != pat(k, t0)) begin fails = fails + 1; if (fails < 10) $display("unpaged word %0d during step %0d: %h, not %h", t0, k, v, pat(k, t0)); end
+			t0 = t0 + 1; rr(0, v);
+		end
+		for (i = 0; i < 40; i = i + 1) begin
+			cr(32'h0100_0000 + i * 4096 + 12, v);
+			if (v != pat(i, 77 + k)) begin fails = fails + 1; if (fails < 10) $display("step %0d: page %0d: %h, not %h", k, i, v, pat(i, 77 + k)); end
+		end
+		$display("step %0d: %0d unpaged accesses beside it", k, t0 * 2);
+	end
 	// (0.53) register 7: a written page sent now, the store changed behind it, the page let go and read again; a ring
 	cw(32'h0100_0000 + 5 * 4096 + 8, 32'hCAFEF00D);
 	k = pulls;

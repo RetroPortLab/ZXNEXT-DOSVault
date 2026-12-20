@@ -65,6 +65,7 @@ module pi_pager
 	output     [31:0] a_d,
 	input             a_ack,
 	input      [31:0] a_q,
+	input             a_busy,          // (0.56) sram_arb.v: a data-port transaction taken and not yet done
 
 	// the Pi's header
 	input      [27:0] pi_in,
@@ -175,13 +176,22 @@ wire       fq_e = (fq_w == fq_r);
 
 wire pass = (st == P_IDLE) & c_stb & c_pgd & tlb_hit;
 wire phys = c_stb & ~c_pgd;
-assign a_stb   = phys | pass | p_stb;
-assign a_burst = p_stb ? 1'b0 : c_burst;
-assign a_we    = p_stb ? p_we : c_we;
-assign a_addr  = p_stb ? {op_ph, p_wa} : pass ? {tlb_ph, c_adr[9:0]} : c_adr[19:0];
-assign a_be    = p_stb ? 4'hF : c_be;
-assign a_d     = p_stb ? p_d : c_d;
-assign c_ack   = a_ack & ~p_stb;
+// (0.56) the data port has one owner at a time.  The pager takes it only when
+// no transaction is under way there (a_busy low), and keeps the CPU off it
+// until its own are done; every acknowledge goes to the owner.  (Before, the
+// CPU's unpaged accesses went on beside the pager's own, and an acknowledge
+// could reach the wrong side: a word lost or written to the wrong place.)
+reg  p_own = 0;
+wire grab  = p_stb & ~a_busy;          // the pager's turn starts with this clock
+wire pg_on = p_own | grab;
+wire pa    = a_ack & p_own;            // an acknowledge of the pager's own
+assign a_stb   = pg_on ? p_stb : (phys | pass);
+assign a_burst = pg_on ? 1'b0 : c_burst;
+assign a_we    = pg_on ? p_we : c_we;
+assign a_addr  = pg_on ? {op_ph, p_wa} : pass ? {tlb_ph, c_adr[9:0]} : c_adr[19:0];
+assign a_be    = pg_on ? 4'hF : c_be;
+assign a_d     = pg_on ? p_d : c_d;
+assign c_ack   = a_ack & ~p_own;
 assign c_q     = a_q;
 
 wire hold = c_stb & c_pgd & ~tlb_hit;  // the CPU waits for the pager
@@ -202,7 +212,8 @@ always @(posedge clk) begin
 	t_we <= 0;
 	if (st != P_IDLE) idle_t <= idle_t + 1'd1;
 	if (hold) n_held <= n_held + 1'd1;
-	if (a_ack & p_stb) p_stb <= 0;
+	if (pa) p_stb <= 0;
+	p_own <= (p_own & (p_stb | a_busy)) | grab;
 
 	// registers
 	if (r_wr && r_a == 3'd0) pool_pg <= r_d[21:12];
@@ -329,7 +340,7 @@ always @(posedge clk) begin
 		end
 	end
 	// page out: a 32-bit word from the SRAM, then its two halves
-	P_WB_RD: if (a_ack) begin wb_word <= a_q; ad_o <= a_q[15:0]; ret <= P_WB_LO; step_out; end
+	P_WB_RD: if (pa) begin wb_word <= a_q; ad_o <= a_q[15:0]; ret <= P_WB_LO; step_out; end
 	P_WB_LO: begin sum <= sum + ad_o; ad_o <= wb_word[31:16]; ret <= P_WB_HI; step_out; end
 	P_WB_HI: begin
 		sum <= sum + ad_o;
@@ -392,7 +403,7 @@ always @(posedge clk) begin
 
 	// the pushed page's words into the SRAM, as they come
 	if (st == P_IN || st == P_REP || st == P_REP_T || st == P_STEP || st == P_WAIT || st == P_IN_WR || st == P_REL)
-		if (op == L_IN && !fq_e && !p_stb && !(a_ack & p_stb) && st != P_DONE) begin
+		if (op == L_IN && !fq_e && !p_stb && !pa && st != P_DONE) begin
 			p_d <= fq[fq_r[3:0]]; p_wa <= wi_w; p_we <= 1; p_stb <= 1;
 			fq_r <= fq_r + 1'd1; wi_w <= wi_w + 1'd1;
 		end

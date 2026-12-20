@@ -40,6 +40,7 @@ module sram_arb
 	input      [31:0] d_d,
 	output reg        d_ack = 0,
 	output reg [31:0] d_q = 0,
+	output            d_busy_o,      // (0.56) a data-side transaction taken and not yet done
 
 	// the host port (clk_sys, in phase with clk): a toggle for each request,
 	// whose address and data stay until its acknowledge
@@ -91,6 +92,7 @@ reg  [3:0] t_be = 0;
 // a port is busy from its request's taking to the clock in which the CPU sees
 // the last acknowledge: until then its strobe still shows the same request
 reg        i_busy = 0, d_busy = 0;
+assign d_busy_o = d_busy;
 reg        i_last = 0, d_last = 0;    // with i_ack / d_ack: the transaction's last
 reg        h_seen = 0;
 
