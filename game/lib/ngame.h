@@ -148,6 +148,7 @@ int  ng_fd_handle(int fd);                                      // newlib's file
 int  ng_write(int h, uint32_t at, const void *from, uint32_t n);
 void ng_close(int h);
 int  ng_delete(const char *path);
+void ng_check_code(int blocks);                // (0.57) look at some of the code: a change goes to the log
 void ng_log(const char *text);                 // the last line shows in the menu's footer
 void ng_exit(const char *why) __attribute__((noreturn));   // back to the menu (why: shown there, or 0)
 

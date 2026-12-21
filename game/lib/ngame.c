@@ -207,11 +207,55 @@ void ng_pcm_rate(int hz) { NG_PCM_RATE = (uint32_t)(((uint64_t)hz << 24) / 48000
 void (*ng_irq)(uint32_t cause);
 volatile uint32_t ng_irq_pc;              // where the interrupted program was (0.34)
 
+// (0.57) the program's code and constants, watched: a sum of each 256 bytes,
+// taken at the start (read past the caches).  ng_check_code() looks at some
+// of them each call; a crash looks at all.  What changed goes to the log,
+// with the 64 words as they are now, so it can be told what wrote there.
+extern const uint32_t __ro_end[];
+#define RO_MAX 4096                       // (1 MB)
+static uint32_t ro_sum[RO_MAX];
+static int ro_n, ro_at, ro_told;
+static uint32_t ro_block(int b)
+{
+	const volatile uint32_t *p = (const volatile uint32_t *)NG_UNCACHED(b * 256);
+	uint32_t s = 0;
+	for (int i = 0; i < 64; i++) s = (s << 5 | s >> 27) ^ p[i];
+	return s;
+}
+static void hex8(char *d, uint32_t v) { const char *hex = "0123456789ABCDEF"; for (int i = 0; i < 8; i++) d[i] = hex[(v >> (28 - i * 4)) & 15]; }
+static int ro_report(int b)
+{
+	if (ro_block(b) == ro_sum[b]) return 0;
+	if (ro_told >= 3) return 1;
+	ro_told++;
+	char t[80];
+	const volatile uint32_t *p = (const volatile uint32_t *)NG_UNCACHED(b * 256);
+	memcpy(t, "Code changed at 00000000, after 00000000 us:", 45);
+	hex8(t + 16, b * 256); hex8(t + 32, NG_US);
+	ng_log(t);
+	for (int l = 0; l < 8; l++) {
+		for (int i = 0; i < 8; i++) { hex8(t + i * 9, p[l * 8 + i]); t[i * 9 + 8] = ' '; }
+		t[71] = 0;
+		ng_log(t);
+	}
+	return 1;
+}
+void ng_check_code(int blocks)
+{
+	for (int i = 0; i < blocks && ro_n; i++) {
+		if (ro_report(ro_at)) ro_sum[ro_at] = ro_block(ro_at);   // (told once)
+		if (++ro_at == ro_n) ro_at = 0;
+	}
+}
+
 void ng_trap(uint32_t cause, uint32_t pc, uint32_t val)
 {
 	if (cause >> 31) { ng_irq_pc = pc; if (ng_irq) ng_irq(cause & 0xFF); return; }
-	static char t[40] = "Crash 00 at 00000000 (00000000)";
+	static char t[64] = "Crash 00 at 00000000 (00000000), there 00000000";
 	const char *hex = "0123456789ABCDEF";
+	if (pc < 0x400000) hex8(t + 39, *(const volatile uint32_t *)NG_UNCACHED(pc & ~3u));
+	else t[32] = 0;
+	for (int b = 0; b < ro_n; b++) ro_report(b);
 	t[6] = hex[(cause >> 4) & 15]; t[7] = hex[cause & 15];
 	for (int i = 0; i < 8; i++) { t[12 + i] = hex[(pc >> (28 - i * 4)) & 15]; t[22 + i] = hex[(val >> (28 - i * 4)) & 15]; }
 	ng_exit(t);
@@ -224,6 +268,9 @@ void ng_main(void)
 #ifdef __riscv_flen
 	{ uint32_t ms; __asm__ volatile("csrr %0, mstatus" : "=r"(ms)); if (!(ms & 0x6000)) ng_exit("This game needs core 0.24 or later"); }
 #endif
+	ro_n = (int)((uint32_t)__ro_end / 256);       // (whole blocks: the last may run into .data)
+	if (ro_n > RO_MAX) ro_n = RO_MAX;
+	for (int b = 0; b < ro_n; b++) ro_sum[b] = ro_block(b);
 	char *argv[2] = { "game", 0 };
 	main(1, argv);
 	ng_exit(0);

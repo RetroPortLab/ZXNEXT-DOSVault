@@ -448,6 +448,7 @@ int main(int argc, char **argv) {
 			perfDraw(renderPalette());
 		}
 		ng_show(g_frame, 0);
+		ng_check_code(16);                   // (0.57) the code watched for changes: 4 KB a frame
 		if (_perfOn) {
 			perfFrame(us1 - us0, NG_US - us0);
 		}

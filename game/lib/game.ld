@@ -7,6 +7,7 @@ SECTIONS {
 	ASSERT(. == 0x800, "the header is not 2 KB")
 	.text : { *(.text.start) *(.text .text.*) } > RAM
 	.rodata : { . = ALIGN(4); *(.rodata .rodata.* .srodata .srodata.*) } > RAM
+	__ro_end = ALIGN(4);
 	.data : { . = ALIGN(4); *(.data .data.*) __global_pointer$ = . + 0x800; *(.sdata .sdata.*) . = ALIGN(4); } > RAM
 	.init_array : { KEEP(*(.init_array .init_array.* .ctors .ctors.*)) } > RAM
 	ASSERT(SIZEOF(.init_array) == 0, "a static constructor: nothing would call it")
