@@ -320,6 +320,7 @@ static void readEvents(GameStub *stub) {
 #define POOL_SETS 64                     // x 16 KB: 1 MB
 bool g_skipCutscenes;
 static uint8_t *_levelNext;
+#define SHOT_BYTES (320 * 200 * 4)
 
 static void pagerStart() {
 	if (ng_arg("nopager", 0)) {
@@ -353,10 +354,17 @@ extern "C" void *f2b_level_alloc(uint32_t n) {
 	}
 	uint8_t *p = _levelNext;
 	_levelNext += (n + 15) & ~15u;
-	if (_levelNext > (uint8_t *)NG_PAGED + GEO_CMD) {        // (above: the Pi's 3D maths, geo_pi.h)
+	if (_levelNext > (uint8_t *)NG_PAGED + GEO_CMD - SHOT_BYTES) {   // (above: the save's picture, then the Pi's 3D maths, geo_pi.h)
 		ng_exit("Out of the Pi's memory");
 	}
 	return p;
+}
+
+// (0.66) the picture of the game kept for a save, 320 x 200 RGBA: in the Pi's
+// memory, below the 3D maths' buffers (a malloc of 256 KB could fail late in a
+// game: the save's picture came out empty)
+extern "C" void *f2b_shot_buffer(void) {
+	return _paged ? (void *)((uint8_t *)NG_PAGED + GEO_CMD - SHOT_BYTES) : 0;
 }
 
 extern "C" void f2b_level_free(void *p) {

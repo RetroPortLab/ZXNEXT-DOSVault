@@ -98,6 +98,7 @@ inline void spSyncEngine() {
 // (the Pi's batch of polygons first, if one is being written: see piFinish)
 bool piRec;
 void piFinish();
+extern "C" void *f2b_shot_buffer(void);
 void piPump(bool all);
 void piChunk();
 extern int piPend;
@@ -2493,11 +2494,19 @@ void Render::drawOverlay() {
 const uint8_t *Render::captureScreen(int *w, int *h) {
 	spSync();
 	// RGBA, from the bottom row up (as glReadPixels)
-	if (!_screenshotBuf) {
-		_screenshotBuf = (uint8_t *)malloc(W * H * 4);
+	uint8_t *buf = (uint8_t *)f2b_shot_buffer();
+	if (!buf) {
+		if (!_screenshotBuf) {
+			_screenshotBuf = (uint8_t *)malloc(W * H * 4);
+		}
+		buf = _screenshotBuf;
 	}
-	if (_screenshotBuf) {
-		uint8_t *d = _screenshotBuf;
+	if (!buf) {
+		*w = *h = 0;
+		return 0;
+	}
+	{
+		uint8_t *d = buf;
 		for (int y = H - 1; y >= 0; --y) {
 			for (int x = 0; x < W; ++x, d += 4) {
 				const int c = g_frame[y * W + x];
@@ -2510,7 +2519,7 @@ const uint8_t *Render::captureScreen(int *w, int *h) {
 		*w = W;
 		*h = H;
 	}
-	return _screenshotBuf;
+	return buf;
 }
 
 // the colours to show: the game's, or a film's
