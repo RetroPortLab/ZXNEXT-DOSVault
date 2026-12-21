@@ -3,6 +3,9 @@
 // again; a page that comes with a bad word is fetched again; the SRAM
 // outside the paged space is left alone.
 //   iverilog -g2012 -o tb sim/tb_pager.v next/pi_pager.v && vvp tb
+// (0.61) with -DSTREAM the Pi model takes streamed page outs (pins read at
+// random times, 60-110 ns apart, AD and the rest a little apart; one pull has
+// a 3 us pause, so a page goes again with a longer hold)
 // (0.56) its SRAM port works as sram_arb's data side, and unpaged CPU accesses
 // go on while register 7's steps use the SRAM (the 0.55 core fails that)
 `timescale 1ns/1ps
@@ -63,21 +66,50 @@ function [15:0] adv(input [27:0] l); adv = {l[27:26], l[13:0]}; endfunction
 reg [15:0] store [0:256*2048-1];
 reg ackv = 0;
 integer bad_once = 7;                           // this page comes with a bad word the first time
-integer pushes = 0, pulls = 0, bells = 0;
+integer pushes = 0, pulls = 0, bells = 0, spulls = 0, skips = 0;
+`ifdef STREAM
+localparam STREAM_PI = 1;
+`else
+localparam STREAM_PI = 0;
+`endif
 task ack_t; begin #30; ackv = ~ackv; pi_drv[24] = ackv; end endtask
 task wait_step; begin while (pins[23] == ackv) #20; #75; end endtask
 initial begin : pi
-	integer i, n, m, gp, bad, pg, sum; reg [15:0] v;
+	integer i, n, m, gp, bad, pg, sum, sf, last, cnt, dl, skip; reg [15:0] v; reg [27:0] ls; reg [15:0] sbuf [0:2048];
 	for (i = 0; i < 256 * 2048; i = i + 1) store[i] = 0;
 	pi_en[24] = 1; pi_en[25] = 1;
 	wait (own === 1'b1);
 	forever begin
 		wait_step; n = adv(pins); ack_t;
-		wait_step; n = n | (adv(pins) & 16'hFF) << 16; m = pins[17:16]; gp = pins[20:18]; ack_t;
+		wait_step; n = n | (adv(pins) & 16'hFF) << 16; sf = pins[27]; m = pins[17:16]; gp = pins[20:18]; ack_t;
 		if (gp != 7 && !(gp == 6 && m == 0)) begin $display("not a page step"); $finish; end
 		pg = n & 255; sum = 16'h5AA5 + n; bad = 0;
 		if (gp == 6) begin bells = bells + 1; bad = (n ^ 24'h5A5A) & 16'hFFFF ^ (n >> 16); end   // (0.53) a ring: its answer
-		else if (m == 0) bad = 1024;
+		else if (m == 0) bad = STREAM_PI ? 16'h8000 | 1024 : 1024;
+		else if (m == 2 && sf) begin
+			// (0.61) streamed: VALID (20) low first, then each new number with VALID high
+			spulls = spulls + 1; last = 7; cnt = 0; skip = 0;
+			ls = pins; while (ls[20] && ls[17:16] == 2) begin #($urandom_range(60, 110)); ls = pins; end
+			ls[17:16] = 2;
+			while (ls[17:16] == 2) begin
+				#($urandom_range(60, 110));
+				if (spulls == 9 && cnt == 700) begin #3000; spulls = spulls + 1; end   // a pause
+				v = adv(pins); #($urandom_range(0, 6)); ls = pins;      // (AD read a little before the rest)
+				if (ls[17:16] == 2 && ls[20]) begin
+					dl = (({ls[19:18], ls[23]} - last) & 7);
+					if (dl != 0) begin
+						if (dl != 1) skip = 1;
+						cnt = cnt + dl; last = {ls[19:18], ls[23]};
+						if (cnt <= 2049) sbuf[cnt - 1] = v;
+					end
+				end
+			end
+			if (ls[17:16] != 3) begin $display("stream ended without MODE 3"); $finish; end
+			for (i = 0; i < 2048; i = i + 1) sum = sum + sbuf[i];
+			bad = skip || cnt != 2049 || sum[15:0] != sbuf[2048];
+			if (bad) skips = skips + 1;
+			else begin pulls = pulls + 1; for (i = 0; i < 2048; i = i + 1) store[pg * 2048 + i] = sbuf[i]; end
+		end
 		else if (m == 1) begin
 			pushes = pushes + 1;
 			wait_step; pi_en = pi_en | AD;
@@ -128,7 +160,7 @@ initial begin
 	rw(0, 32'h0020_0000);                    // the pool at 2 MB
 	rw(1, 32'h8000_0004);                    // 4 sets: 16 pages, 64 KB
 	v = 4; while (v & 4) begin #1000; rr(0, v); end
-	rr(2, v); if (v != 1024) begin fails = fails + 1; $display("store size %0d", v); end
+	rr(2, v); if (v[10:0] != 1024 || v[21] != STREAM_PI) begin fails = fails + 1; $display("store size %0d", v); end
 	$display("on, cleared at %0t", $time);
 	// 40 pages written: three words each
 	for (i = 0; i < 40; i = i + 1) for (k = 0; k < 1024; k = k + 511) cw(32'h0100_0000 + i * 4096 + k * 4, pat(i, k));
@@ -178,11 +210,13 @@ initial begin
 	rw(7, 32'hC012_3456); v = 4; while (v & 4) begin #500; rr(0, v); end
 	rr(7, v); if (v != (((24'h123456 ^ 24'h5A5A) & 16'hFFFF) ^ 16'h12) || bells != 1) begin fails = fails + 1; $display("ring: %h, %0d bells", v, bells); end
 	rr(3, v); $display("pages in %0d", v); rr(4, v); $display("pages out %0d", v);
-	rr(5, v); $display("bad checksums %0d", v); if (v != 1) begin fails = fails + 1; $display("  (one was made bad)"); end
+	rr(5, v); $display("bad checksums %0d", v); if (v != 1 + skips) begin fails = fails + 1; $display("  (one was made bad)"); end
 	rr(6, v); $display("CPU held %0d us", v / 96);
 	rr(0, v); if (v[3]) begin fails = fails + 1; $display("failed"); end
 	if (clash) begin fails = fails + 1; $display("both sides drove a pin: %0d clocks", clash); end
-	$display("Pi: %0d pushes, %0d pulls", pushes, pulls);
+	$display("Pi: %0d pushes, %0d pulls (%0d streamed, %0d streamed pages bad)", pushes, pulls, spulls, skips);
+	rr(2, v); $display("hold now %0d clocks", v[20:16]);
+	if (STREAM_PI && (skips == 0 || spulls < 20)) begin fails = fails + 1; $display("streams not tried"); end
 	if (fails) $display("FAILED"); else $display("PASS");
 	$finish;
 end
