@@ -216,7 +216,10 @@ static int transact(uint32_t l)
 		paged = 1;
 		if (mode == 0) {
 			for (uint32_t i = 0; i < store_pages * 2048; i++) store[i] = 0;
-			bad = store_pages >> 4 | 0x8000;     // the report: the size in 64 KB; streamed page outs taken (0.61)
+			// the report: the size in 64 KB.  (0.63) Streamed page outs are NOT offered (bit 15):
+			// on a real Next the pins need far longer to settle than the stream gave them
+			// (0.61 HW: nearly every streamed page failed, and some wrong ones passed the checksum)
+			bad = store_pages >> 4;
 		}
 		else if (mode == 1) {
 			if (!wait_step()) return 0;
