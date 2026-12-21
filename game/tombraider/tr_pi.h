@@ -13,7 +13,10 @@
 // own drawTriangleN.  The emulator (sim/ngemu.c) runs the same code.
 //
 // Commands (32-bit words from GEO_CMD; [3:0] the op):
-//   T_CTX    x0 | x1 << 16, y0 | y1 << 16 (the clip, swClipRect)
+//   T_CTX    x0 | x1 << 16, y0 | y1 << 16 (the clip, swClipRect); (0.60) the light
+//            tables (spLight: step f's at + 2048 f), and two floats: a triangle
+//            whose 1/w changes by less than the first x its least, and its light
+//            by less than the second (rows), is drawn flat (0: never; below)
 //   T_MATS   16 floats: the viewport x projection x view x model matrix,
 //            e00 e01 e02 e03 e10 .. e33 (row by row)
 //   T_LIGHTS [7:4] n [15:8] ambient; each: intensity, x, y, z, radius (floats
@@ -25,6 +28,8 @@
 //   C_END    then the sum (as geo_pi.h)
 // The first command is T_CTX: that tells the Pi's program it is Tomb Raider's.
 // Results: geo_pi.h's (R_BLOCK, R_END), and
+//   R_REGS   (0.60) [28:8] which of TR_REG_LIST follow, in its order (a triangle's
+//            registers, its GO last: fewer words than R_BLOCKs)
 //   R_TRI    [8] 0; the texture page, the clip (as T_CTX's two words); 3 x 6 floats (ScreenN: x, y, 1/w, u/w,
 //            v/w, light row): a triangle for the Next's drawTriangleN
 // A ring with op 3 and TR_ASK is answered TR_HELLO by a program that can.
@@ -35,8 +40,11 @@
 #include <stdint.h>
 
 enum { T_CTX = 9, T_MATS, T_LIGHTS, T_DIP };
+#define R_REGS 0x44
+#define TR_REG_LIST { 1, 2, 5, 6, 8, 27, 22, 33, 32, 16, 17, 18, 19, 20, 21, 23, 24, 25, 26, 31, 30 }
+#define TR_REGS 21
 #define TR_ASK   0x5452u
-#define TR_HELLO 0x5458u
+#define TR_HELLO 0x5459u              // (0.60: T_CTX 6 words, R_REGS; 0.59 answered 0x5458)
 #define TR_LIGHTS_MAX 8
 #define TR_VERTEX 32                    // bytes a corner (core.h's Vertex)
 #define TR_NEAR_W   16.0f
@@ -63,16 +71,46 @@ typedef struct { float intensity, x, y, z, radius; } TrLight;
 
 typedef struct TrState {
 	int cx0, cy0, cx1, cy1;             // swClipRect: x, y, z, w
+	uint32_t lightTab;                  // spLight (the Next's address)
+	float flatW, flatL;                 // (0.60) when a triangle is drawn flat
 	float m[16];                        // e00 e01 e02 e03 e10 ..
 	int nLights, ambient;
 	TrLight light[TR_LIGHTS_MAX];
 } TrState;
 
+// (0.60) a register's value for the unit, unless it holds it already: kept until the GO
+// (register 30), then all of them as one R_REGS
+static const int8_t tr_regIdx[36] = { -1, 0, 1, -1, -1, 2, 3, -1, 4, -1, -1, -1, -1, -1, -1, -1,
+                                      9, 10, 11, 12, 13, 14, 6, 15, 16, 17, 18, 5, -1, -1, 20, 19, 8, 7, -1, -1 };
+static uint32_t tr_rv[TR_REGS], tr_rmask;
+static void tr_sp(int n, uint32_t v) {
+	GeoOut *o = &geo_o;
+	if (n != 30 && (o->known >> n & 1) && o->shadow[n] == v) {
+		return;
+	}
+	o->shadow[n] = v;
+	o->known |= 1ull << n;
+	const int i = tr_regIdx[n];
+	tr_rv[i] = v;
+	tr_rmask |= 1u << i;
+	if (n == 30) {
+		o->blk = 0;
+		geo_put(R_REGS | tr_rmask << 8);
+		for (int k = 0; k < TR_REGS; k++) {
+			if (tr_rmask >> k & 1) geo_put(tr_rv[k]);
+		}
+		tr_rmask = 0;
+		// (the unit steps the rows' values: no longer as sent)
+		o->known &= ~(1ull << 16 | 1ull << 18 | 1ull << 20 | 1ull << 23 | 1ull << 25 | 1ull << 31);
+	}
+}
+#define TR_SP(n, v) tr_sp((n), (uint32_t)(v))
+
 static inline int tr_clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 static inline int tr_ceili(float f) { const int i = (int)f; return (float)i < f ? i + 1 : i; }
 static inline float tr_clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
 
-static uint32_t tr_rtri, tr_fallLight, tr_fallFit;   // (the emulator's report)
+static uint32_t tr_rtri, tr_fallLight, tr_fallFit, tr_flat;   // (the emulator's report)
 
 // one triangle to the unit, as sw.h's drawTriangleU: 0 if the Next is to draw it
 static int tr_triU(const TrState *st, const TrScreen *a, const TrScreen *b, const TrScreen *c, uint32_t tex) {
@@ -109,21 +147,79 @@ static int tr_triU(const TrState *st, const TrScreen *a, const TrScreen *b, cons
 	const float sv = geo_maxf(geo_absf(a->vw), geo_maxf(geo_absf(b->vw), geo_absf(c->vw))) * k;
 	if (!(su < lim && sv < lim && geo_absf(duwdx * k) * 640.0f < lim && geo_absf(dvwdx * k) * 640.0f < lim
 	      && geo_absf(duwdy * k) * 480.0f < lim && geo_absf(dvwdy * k) * 480.0f < lim)) { tr_fallFit++; return 0; }
-	const float adw = geo_absf(diwdx);
 	const float iwMin = geo_minf(a->iw, geo_minf(b->iw, c->iw));
+	const float iwMax = geo_maxf(a->iw, geo_maxf(b->iw, c->iw));
+	const float lMin = geo_minf(a->l, geo_minf(b->l, c->l)), lMax = geo_maxf(a->l, geo_maxf(b->l, c->l));
+	if (st->flatW > 0.0f && iwMax - iwMin < st->flatW * iwMin && lMax - lMin < st->flatL) {
+		// (0.60) flat: u and v stepped straight across (no dividing: the unit's rows cost
+		// ~14 clocks, not ~200), its light the middle's; for a triangle whose depth and
+		// light change little, the same picture
+		const float ua = a->uw / a->iw, ub = b->uw / b->iw, uc = c->uw / c->iw;
+		const float va = a->vw / a->iw, vb = b->vw / b->iw, vc = c->vw / c->iw;
+		const float dudx = ((ub - ua) * (c->y - a->y) - (uc - ua) * (b->y - a->y)) * idet;
+		const float dudy = ((uc - ua) * (b->x - a->x) - (ub - ua) * (c->x - a->x)) * idet;
+		const float dvdx = ((vb - va) * (c->y - a->y) - (vc - va) * (b->y - a->y)) * idet;
+		const float dvdy = ((vc - va) * (b->x - a->x) - (vb - va) * (c->x - a->x)) * idet;
+		if (geo_absf(dudx) < 16384.0f && geo_absf(dudy) < 16384.0f && geo_absf(dvdx) < 16384.0f && geo_absf(dvdy) < 16384.0f) {
+			const float lc = (a->l + b->l + c->l) * (1.0f / 3.0f);
+			const int f = tr_clampi((int)(lc * TR_LIGHT_STEP + 1.25f), 1, 15);
+			const int cx0 = st->cx0, cx1 = st->cx1;
+			TR_SP(1, tex);
+			TR_SP(2, 256);
+			TR_SP(5, (int32_t)(dudx * 65536.0f));
+			TR_SP(6, (int32_t)(dvdx * 65536.0f));
+			TR_SP(8, st->lightTab + (uint32_t)f * 2048);
+			TR_SP(27, (uint32_t)cx0 | (uint32_t)cx1 << 16);
+			TR_SP(22, (int32_t)zX);
+			const uint32_t go = 0x80000000u | 0x40000000u;
+			const int ymid = tr_clampi(tr_ceili(b->y - 0.5f), y0, y1);
+			const int longLeft = det > 0.0f;
+			const float fx = cx0 + 0.5f;
+			for (int part = 0; part < 2; part++) {
+				const int ys = part ? (ymid > y0 ? ymid : y0) : y0, ye = part ? y1 : ymid;
+				if (ye <= ys) continue;
+				const float yc = ys + 0.5f;
+				if (part && ymid > y0) {
+					TR_SP(longLeft ? 18 : 16, (int32_t)((b->x + (yc - b->y) * dxbc - 0.5f) * 65536.0f));
+					TR_SP(longLeft ? 19 : 17, (int32_t)(dxbc * 65536.0f));
+					TR_SP(30, go | (uint32_t)(ye - ys) << 16 | (uint32_t)ys);
+					continue;
+				}
+				const float xa = a->x + (yc - a->y) * dxac;
+				const float xs = part ? b->x + (yc - b->y) * dxbc : a->x + (yc - a->y) * dxab;
+				const float dxs = part ? dxbc : dxab;
+				TR_SP(16, (int32_t)(((longLeft ? xa : xs) - 0.5f) * 65536.0f));
+				TR_SP(17, (int32_t)((longLeft ? dxac : dxs) * 65536.0f));
+				TR_SP(18, (int32_t)(((longLeft ? xs : xa) - 0.5f) * 65536.0f));
+				TR_SP(19, (int32_t)((longLeft ? dxs : dxac) * 65536.0f));
+				const float ox = fx - a->x, oy = yc - a->y;
+				TR_SP(20, (int32_t)((a->iw + ox * diwdx + oy * diwdy) * zs));
+				TR_SP(21, (int32_t)(diwdy * zs));
+				TR_SP(23, (int32_t)((ua + ox * dudx + oy * dudy) * 65536.0f));
+				TR_SP(24, (int32_t)(dudy * 65536.0f));
+				TR_SP(25, (int32_t)((va + ox * dvdx + oy * dvdy) * 65536.0f));
+				TR_SP(26, (int32_t)(dvdy * 65536.0f));
+				TR_SP(30, go | (uint32_t)(ye - ys) << 16 | (uint32_t)ys);
+			}
+			geo_o.tris++;
+			tr_flat++;
+			return 1;
+		}
+	}
+	const float adw = geo_absf(diwdx);
 	int ln = adw * (64 * 64) < iwMin ? 2 : adw * (32 * 64) < iwMin ? 1 : 0;
 	const int32_t fStep = (int32_t)(dldx * TR_LIGHT_STEP * 4096.0f);
 	const int32_t af = fStep < 0 ? -fStep : fStep;
 	while (ln > 0 && af * (16 << ln) >= 4096) ln--;
 	const int cx0 = st->cx0, cx1 = st->cx1;
-	GEO_SP(1, tex);
-	GEO_SP(2, 256);
-	GEO_SP(5, (int32_t)(duwdx * k));
-	GEO_SP(6, (int32_t)(dvwdx * k));
-	GEO_SP(27, (uint32_t)cx0 | (uint32_t)cx1 << 16);
-	GEO_SP(22, (int32_t)zX);
-	GEO_SP(33, fStep);
-	GEO_SP(32, (int32_t)(dldy * TR_LIGHT_STEP * 4096.0f));
+	TR_SP(1, tex);
+	TR_SP(2, 256);
+	TR_SP(5, (int32_t)(duwdx * k));
+	TR_SP(6, (int32_t)(dvwdx * k));
+	TR_SP(27, (uint32_t)cx0 | (uint32_t)cx1 << 16);
+	TR_SP(22, (int32_t)zX);
+	TR_SP(33, fStep);
+	TR_SP(32, (int32_t)(dldy * TR_LIGHT_STEP * 4096.0f));
 	const uint32_t go = 0x80000000u | 0x40000000u | 0x10000000u | 0x20000000u | (uint32_t)ln << 25;
 	const int ymid = tr_clampi(tr_ceili(b->y - 0.5f), y0, y1);
 	const int longLeft = det > 0.0f;
@@ -133,27 +229,27 @@ static int tr_triU(const TrState *st, const TrScreen *a, const TrScreen *b, cons
 		if (ye <= ys) continue;
 		const float yc = ys + 0.5f;
 		if (part && ymid > y0) {
-			GEO_SP(longLeft ? 18 : 16, (int32_t)((b->x + (yc - b->y) * dxbc - 0.5f) * 65536.0f));
-			GEO_SP(longLeft ? 19 : 17, (int32_t)(dxbc * 65536.0f));
-			GEO_SP(30, go | (uint32_t)(ye - ys) << 16 | (uint32_t)ys);
+			TR_SP(longLeft ? 18 : 16, (int32_t)((b->x + (yc - b->y) * dxbc - 0.5f) * 65536.0f));
+			TR_SP(longLeft ? 19 : 17, (int32_t)(dxbc * 65536.0f));
+			TR_SP(30, go | (uint32_t)(ye - ys) << 16 | (uint32_t)ys);
 			continue;
 		}
 		const float xa = a->x + (yc - a->y) * dxac;
 		const float xs = part ? b->x + (yc - b->y) * dxbc : a->x + (yc - a->y) * dxab;
 		const float dxs = part ? dxbc : dxab;
-		GEO_SP(16, (int32_t)(((longLeft ? xa : xs) - 0.5f) * 65536.0f));
-		GEO_SP(17, (int32_t)((longLeft ? dxac : dxs) * 65536.0f));
-		GEO_SP(18, (int32_t)(((longLeft ? xs : xa) - 0.5f) * 65536.0f));
-		GEO_SP(19, (int32_t)((longLeft ? dxs : dxac) * 65536.0f));
+		TR_SP(16, (int32_t)(((longLeft ? xa : xs) - 0.5f) * 65536.0f));
+		TR_SP(17, (int32_t)((longLeft ? dxac : dxs) * 65536.0f));
+		TR_SP(18, (int32_t)(((longLeft ? xs : xa) - 0.5f) * 65536.0f));
+		TR_SP(19, (int32_t)((longLeft ? dxs : dxac) * 65536.0f));
 		const float ox = fx - a->x, oy = yc - a->y;
-		GEO_SP(20, (int32_t)((a->iw + ox * diwdx + oy * diwdy) * zs));
-		GEO_SP(21, (int32_t)(diwdy * zs));
-		GEO_SP(23, (int32_t)((a->uw + ox * duwdx + oy * duwdy) * k));
-		GEO_SP(24, (int32_t)(duwdy * k));
-		GEO_SP(25, (int32_t)((a->vw + ox * dvwdx + oy * dvwdy) * k));
-		GEO_SP(26, (int32_t)(dvwdy * k));
-		GEO_SP(31, (int32_t)(((a->l + ox * dldx + oy * dldy) * TR_LIGHT_STEP + 1.25f) * 4096.0f));
-		GEO_SP(30, go | (uint32_t)(ye - ys) << 16 | (uint32_t)ys);
+		TR_SP(20, (int32_t)((a->iw + ox * diwdx + oy * diwdy) * zs));
+		TR_SP(21, (int32_t)(diwdy * zs));
+		TR_SP(23, (int32_t)((a->uw + ox * duwdx + oy * duwdy) * k));
+		TR_SP(24, (int32_t)(duwdy * k));
+		TR_SP(25, (int32_t)((a->vw + ox * dvwdx + oy * dvwdy) * k));
+		TR_SP(26, (int32_t)(dvwdy * k));
+		TR_SP(31, (int32_t)(((a->l + ox * dldx + oy * dldy) * TR_LIGHT_STEP + 1.25f) * 4096.0f));
+		TR_SP(30, go | (uint32_t)(ye - ys) << 16 | (uint32_t)ys);
 	}
 	geo_o.tris++;
 	return 1;
@@ -362,7 +458,8 @@ static uint32_t tr_pi_run(uint8_t *store, uint32_t mask, uint32_t cmdWords, uint
 	geo_o.full = 0;
 	geo_o.tris = geo_o.pixels = 0;
 	geo_forget();
-	tr_rtri = tr_fallLight = tr_fallFit = 0;
+	tr_rmask = 0;
+	tr_rtri = tr_fallLight = tr_fallFit = tr_flat = 0;
 	geo_polys = 0;
 	memset(&st, 0, sizeof(st));
 	{
@@ -382,7 +479,13 @@ static uint32_t tr_pi_run(uint8_t *store, uint32_t mask, uint32_t cmdWords, uint
 			st.cx1 = (int16_t)(cmd[i + 1] >> 16);
 			st.cy0 = (int16_t)(cmd[i + 2] & 0xFFFF);
 			st.cy1 = (int16_t)(cmd[i + 2] >> 16);
-			i += 3;
+			st.lightTab = cmd[i + 3];
+			{
+				union { uint32_t u; float f; } q;
+				q.u = cmd[i + 4]; st.flatW = q.f;
+				q.u = cmd[i + 5]; st.flatL = q.f;
+			}
+			i += 6;
 		} else if (op == T_MATS) {
 			for (int k = 0; k < 16; ++k) {
 				union { uint32_t u; float f; } q;

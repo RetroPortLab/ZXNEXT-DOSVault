@@ -87,8 +87,10 @@ static void pg_touch(uint32_t a, int wr)
 			if (old == 4) old = b & 1 ? 2 | (b >> 2 & 1) : (b >> 1 & 1);
 		}
 		w = old;
-		uint64_t c = 19200;                     // a page in: 0.2 ms
-		if (pg_dirty[set][w]) { c += 96000; pg_out++; if (pg_hist) pg_hist[(pg_tag[set][w] - 1) >> 6]++; }
+		static int64_t cin = -1, cout = -1;     // (NG_PGIN / NG_PGOUT: a page in / written back, us)
+		if (cin < 0) { cin = getenv("NG_PGIN") ? atoi(getenv("NG_PGIN")) * 96 : 19200; cout = getenv("NG_PGOUT") ? atoi(getenv("NG_PGOUT")) * 96 : 96000; }
+		uint64_t c = cin;                       // a page in: 0.2 ms
+		if (pg_dirty[set][w]) { c += cout; pg_out++; if (pg_hist) pg_hist[(pg_tag[set][w] - 1) >> 6]++; }
 		if (pg_hist) pg_inh[page >> 6]++;
 		pg_in++; pg_held += c; clk += c;
 		pg_tag[set][w] = page + 1; pg_dirty[set][w] = 0;
@@ -137,7 +139,7 @@ static void pg_cmd(uint32_t v)
 			const uint64_t work = ((uint64_t)geo_polys * pp + (uint64_t)geo_o.tris * pt) * 96 / 1000;
 			if (rop == 1) { piAns = pg_bell; pg_bell = GEO_STARTED; piDone = clk + c + work; }
 			else c += work;
-			if (getenv("NG_PIDBG") && pg_rings % 20 == 0 && (((uint32_t *)(paged + GEO_CMD + buf * GEO_CMD_BUF))[0] & 15) == T_CTX) printf("TR ring: %u cmd words, %u polys, %u tris, %u result pages, out %u in %u; to the Next %u (light %u values %u)\n", n, geo_polys, geo_o.tris, pg_bell, pg_out, pg_in, tr_rtri, tr_fallLight, tr_fallFit);
+			if (getenv("NG_PIDBG") && pg_rings % 20 == 0 && (((uint32_t *)(paged + GEO_CMD + buf * GEO_CMD_BUF))[0] & 15) == T_CTX) printf("TR ring: %u cmd words, %u polys, %u tris, %u result words, out %u in %u; to the Next %u (light %u values %u), flat %u\n", n, geo_polys, geo_o.tris, ((uint32_t *)(paged + (buf ? GEO_RES1 : GEO_RES)))[0], pg_out, pg_in, tr_rtri, tr_fallLight, tr_fallFit, tr_flat);
 			else if (getenv("NG_PIDBG") && pg_rings % 20 == 0) printf("ring: %u cmd words, %u polys, %u tris, %u result pages, out %u in %u; left solid %u lit %u tint %u tex %u\n", n, geo_polys, geo_o.tris, pg_bell, pg_out, pg_in, geo_o.fall[0], geo_o.fall[1], geo_o.fall[2], geo_o.fall[3]);
 		}
 		clk += c; pg_held += 0; pg_rings++; pg_ringClk += c;
@@ -145,7 +147,7 @@ static void pg_cmd(uint32_t v)
 	}
 	for (w = 0; w < 4; w++) if (pg_tag[set][w] == page + 1) break;
 	if (w == 4) return;
-	if (pg_dirty[set][w]) { clk += 96000; pg_out++; pg_dirty[set][w] = 0; }
+	if (pg_dirty[set][w]) { clk += getenv("NG_PGOUT") ? atoi(getenv("NG_PGOUT")) * 96 : 96000; pg_out++; pg_dirty[set][w] = 0; }
 	if (op == 2) pg_tag[set][w] = 0;
 }
 static uint64_t icount;

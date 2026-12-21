@@ -17,7 +17,8 @@
     int piPend = -1;                    // the batch the Pi is working on (its buffer), or none
     uint32 piPendN;
     uint32 piN, piSum;                  // the batch's words so far, and their sum
-    uint32 piChunkIdx = 900;            // a batch goes when it has this many indices ("pichunk=")
+    uint32 piChunkIdx = 1500;           // a batch goes when it has this many indices ("pichunk="; 0.60: 1500)
+    float piFlatW = 0.06f, piFlatL = 2.0f;   // (0.60) triangles drawn flat: tr_pi.h ("flatw=" percent, "flatl=" rows x 10)            // a batch goes when it has this many indices ("pichunk=")
     uint32 piQueued;
     bool piMatsOk, piLightsOk, piCtxOk;
     float piMats[16];
@@ -73,9 +74,11 @@
                         piState = 1;
                         const char *c = ng_arg("pichunk", 0);
                         if (c) piChunkIdx = clampN(atoi(c), 90, 30000);
+                        if ((c = ng_arg("flatw", 0))) piFlatW = atoi(c) * 0.01f;
+                        if ((c = ng_arg("flatl", 0))) piFlatL = atoi(c) * 0.1f;
                         ng_log("Tomb Raider: the Pi does the 3D maths");
                     } else {
-                        ng_log("Tomb Raider: the Pi's program is too old for its 3D maths (pilink.bin 0.59 or later)");
+                        ng_log("Tomb Raider: the Pi's program is too old for its 3D maths (pilink.bin 0.60 or later)");
                     }
                 }
             }
@@ -224,8 +227,27 @@
                         break;
                     }
                     volatile uint32 *d = &NG_SP(first);
+                    if (first <= 8 && first + n > 8) spCmap = r[8 - first];    // (the CPU's colour table, as it now is)
                     for (uint32 k = n; k; --k) {
                         *d++ = *r++;
+                    }
+                    spDirty = true;
+                }
+                break;
+            case R_REGS: {
+                    static const uint8 list[TR_REGS] = TR_REG_LIST;
+                    const uint32 mask = h >> 8;
+                    if (mask >> TR_REGS) {
+                        ng_log("Tomb Raider: the Pi's answer has a wrong register");
+                        r = 0;
+                        more = false;
+                        break;
+                    }
+                    for (int k = 0; k < TR_REGS; k++) {
+                        if (mask >> k & 1) {
+                            if (list[k] == 8) spCmap = *r;     // (the CPU's colour table, as it now is)
+                            NG_SP(list[k]) = *r++;
+                        }
                     }
                     spDirty = true;
                 }
@@ -368,6 +390,12 @@
                 piPut(T_CTX);
                 piPut((uint32)(uint16)swClipRect.x | (uint32)(uint16)swClipRect.z << 16);
                 piPut((uint32)(uint16)swClipRect.y | (uint32)(uint16)swClipRect.w << 16);
+                piPut((uint32)spLight);
+                uint32 u;
+                memcpy(&u, &piFlatW, 4);
+                piPut(u);
+                memcpy(&u, &piFlatL, 4);
+                piPut(u);
                 piCtxOk = true;
             }
             if (!piMatsOk || memcmp(piMats, mf, sizeof(mf))) {
