@@ -341,6 +341,19 @@ static void readEvents() {
 			}
 			continue;
 		}
+		if (code == 0x3F && !e.down) {               // (0.62) F5 (EXTEND + 5): streamed page outs to the Pi off / on
+			const uint32_t on = NG_PG(2) >> 16 & 31;
+			NG_PG(2) = on ? 0 : 12;
+			ng_log(on ? "Pi pages: one word at a time (EXTEND + 5 again: streamed)" : "Pi pages: streamed (EXTEND + 5 again: a word at a time)");
+			continue;
+		}
+		if (code == 0x40 && !e.down) {               // (0.62) F6 (EXTEND + 6): flat triangles off / on
+			static float flatW = 0.0f;
+			const float t = GAPI::piFlatW; GAPI::piFlatW = flatW; flatW = t;
+			GAPI::piCtxOk = false;
+			ng_log(GAPI::piFlatW > 0.0f ? "TR: flat triangles on" : "TR: flat triangles off");
+			continue;
+		}
 		if (code == 0x3D) {                          // F3 (EXTEND + 3): the speed line
 			if (!e.down) {
 				_perfOn = !_perfOn;
@@ -449,6 +462,11 @@ int main(int argc, char **argv) {
 				LOG("TR Pi: %u draw calls (%u here), unit %u tris, CPU %u\n", (unsigned)GAPI::piDips, (unsigned)GAPI::piLocalDips, (unsigned)GAPI::piTris, (unsigned)GAPI::piFalls);
 			}
 			GAPI::piDips = GAPI::piLocalDips = GAPI::piTris = GAPI::piFalls = 0;
+			if (NG_PG(0) & 1) {
+				// (0.62) the pager: pages in, out, sent again; [21] streamed outs, [20:16] the hold
+				const uint32_t r2 = NG_PG(2);
+				LOG("TR pager: %u in, %u out, %u again, stream %u hold %u\n", (unsigned)NG_PG(3), (unsigned)NG_PG(4), (unsigned)NG_PG(5), (unsigned)(r2 >> 21 & 1), (unsigned)(r2 >> 16 & 31));
+			}
 		}
 	}
 	Game::deinit();

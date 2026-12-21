@@ -54,7 +54,7 @@ int main(void)
 		line(63, (NG_PG(0) & NG_PG_READY) ? "The Pi stopped answering" : "No Pi memory: is the Pi fitted?");
 		for (;;) ng_show(scr, 1);
 	}
-	snprintf(b, sizeof(b), "Pi memory: %u MB, pool 1 MB", (unsigned)(NG_PG(2) / 16)); line(31, b);
+	snprintf(b, sizeof(b), "Pi memory: %u MB, pool 1 MB", (unsigned)((NG_PG(2) & 0x7FF) / 16)); line(31, b);
 
 	volatile uint32_t *m = NG_PAGED;
 	uint32_t n = MB << 18, bad = 0, t;
