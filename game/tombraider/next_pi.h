@@ -21,6 +21,7 @@
     float piFlatW = 0.06f, piFlatL = 2.0f;   // (0.60) triangles drawn flat: tr_pi.h ("flatw=" percent, "flatl=" rows x 10)            // a batch goes when it has this many indices ("pichunk=")
     uint32 piQueued;
     bool piMatsOk, piLightsOk, piCtxOk;
+    bool piPart = true;                 // (0.65) register 7 sends part of a page (pi_pager.v and pilink.c 0.65; older ones send it all)
     float piMats[16];
     uint32 piLightW[1 + TR_LIGHTS_MAX * 5], piLightN;
     uint32 piTris, piFalls, piLocalDips, piDips;   // (counts for the log)
@@ -106,7 +107,10 @@
         piPut(piSum);
         const uint32 cmdPages = (piN * 4 + 4095) >> 12;
         for (uint32 i = 0; i < cmdPages; ++i) {
-            pgCmd(1u << 30 | (((GEO_CMD + piBuf * GEO_CMD_BUF) >> 12) + i));
+            // (0.65) the last page: only its words in use, if the core and the Pi can
+            const uint32 left = piN - i * 1024;
+            const uint32 part = piPart && left < 1024 ? left << 14 : 0;
+            pgCmd(1u << 30 | part | (((GEO_CMD + piBuf * GEO_CMD_BUF) >> 12) + i));
         }
     }
 

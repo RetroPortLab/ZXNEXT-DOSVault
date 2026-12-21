@@ -10,11 +10,11 @@ rem From a card set up before 0.37 it moves the old games folder, pilink.bin and
 rem SoundFont (.sf2) out of the machines folder, and puts both folders' names right.
 rem A SoundFont in sdcard\nextdosvault or sdcard\machines\nextdosvault (.sf2, the instruments for General MIDI
 rem music) goes to the SD card too, but not into the release.
-rem This file is named for the version (build_all_0.64.bat now) and is renamed
+rem This file is named for the version (build_all_0.65.bat now) and is renamed
 rem with every one.
 rem It also makes a release named after the version in fw\main.c:
-rem release\ZXNEXT-DOSVAULT v0.64\ (the files as they go on the SD card) and
-rem release\ZXNEXT-DOSVAULT v0.64.zip.
+rem release\ZXNEXT-DOSVAULT v0.65\ (the files as they go on the SD card) and
+rem release\ZXNEXT-DOSVAULT v0.65.zip.
 rem Vivado's output goes to vivado\build\vivado.log too.
 rem If the build fails, vivado\build\utilization_synth_hier.rpt says how
 rem big each part came out (it is written before placing).
@@ -34,11 +34,11 @@ if not defined VIV (
 )
 echo Vivado: !VIV!
 
-rem ---- the release name: VERSION in fw\main.c ("NEXTDOSVAULT 0.64" -> ZXNEXT-DOSVAULT v0.64)
+rem ---- the release name: VERSION in fw\main.c ("NEXTDOSVAULT 0.65" -> ZXNEXT-DOSVAULT v0.65)
 set REL=
 for /f tokens^=2^ delims^=^" %%V in ('findstr /c:"#define VERSION " "..\fw\main.c"') do set "REL=%%V"
 if not defined REL set "REL=NEXTDOSVAULT 0.0"
-rem ("NEXTDOSVAULT 0.64" -> ZXNEXT-DOSVAULT v0.64: every release zip is ZXNEXT-<Machine> v<version>.zip)
+rem ("NEXTDOSVAULT 0.65" -> ZXNEXT-DOSVAULT v0.65: every release zip is ZXNEXT-<Machine> v<version>.zip)
 for /f "tokens=2" %%A in ("!REL!") do set "VER=%%A"
 set "REL=ZXNEXT-DOSVAULT v!VER!"
 echo Release: !REL!

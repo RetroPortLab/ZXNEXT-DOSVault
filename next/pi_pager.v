@@ -22,7 +22,7 @@
 // Registers (game CPU 0xE000_0000 + 4n):
 //   0 W the pool's SRAM address (byte; a multiple of its size)
 //     R [0] the Pi is there (its program runs), [1] on, [2] busy, [3] failed (the Pi stopped answering),
-//       [4] register 7 is there (0.53), [5] streamed page outs are there (0.61)
+//       [4] register 7 is there (0.53), [6] register 7 sends part of a page (0.65; the Pi too: [7])
 //   1 W [8:0] sets (1, 2, 4 .. 256: the pool is sets x 16 KB), [31] on (clears the store and the pool)
 //   2 R the store's size, in 64 KB (1024: 64 MB)
 //   3 R pages in      4 R pages out      5 R checksums that failed      6 R clocks the CPU was held
@@ -31,21 +31,12 @@
 //       it again; 3: ring the Pi with [23:0] (a step with GAP 6, MODE 0: the Pi's program
 //       answers in the report).  Busy (register 0 [2]) until done.
 //     R the last ring's answer
-//   2 W (0.61) [4:0] the shortest hold of a streamed word, in clocks (0: page outs one word a step, as before)
-//     R [10:0] the store's size in 64 KB, [20:16] the hold now, [21] the Pi takes streamed page outs
-//
-// (0.61) Streamed page outs.  A page out used to be a step per 16-bit word (the
-// core drives AD, REQ, the Pi reads it and ACKs: about 1-2 ms a page, the
-// slowest part of every paged game).  If the Pi's program says it can (bit 15
-// of its answer when the store is cleared), and the count's second step has
-// AD bit 15 set, the words come without ACKs: per word the core takes VALID
-// (GAP bit 2) low, puts the word on AD and its number [2:0] on {GAP[1:0], REQ},
-// then takes VALID high and holds it for `hold` clocks.  The Pi reads the pins
-// as fast as it can and keeps each new number seen with VALID high; a number
-// skipped (a pause on the Pi) or a bad checksum and the report says so: the
-// page is sent again with a longer hold (+2), the 5th try a step a word.
-// After 64 good pages the hold comes down by 1, to the shortest set.
-// The end: VALID low, MODE 3, then the usual report step.
+//       (0.65) with 1: [24:14] only the page's first so many 32-bit words go to the Pi
+//       (0: all 1024), if the Pi's program says it takes that (bit 14 of its answer when the
+//       store is cleared; else the whole page).  The rest stays in the pool as written but
+//       the page counts as sent: for a buffer the Pi reads only so far (a batch of commands).
+//       The count's second step carries the words (AD [10:0]).  (0.61's streamed page outs
+//       are gone: the header's pins settle too slowly for them.)
 //
 // GPL-3.0
 
@@ -97,16 +88,11 @@ reg [10:0] store64 = 0;
 reg [31:0] n_in = 0, n_out = 0, n_bad = 0, n_held = 0;
 reg        failed = 0;
 reg  [1:0] cmd = 0;                    // (0.53) register 7's request, waiting
-reg [23:0] cmd_v = 0;
+reg [24:0] cmd_v = 0;
+reg        p_ok = 0;                   // (0.65) the Pi takes part of a page
+reg [10:0] op_n = 0;                   // (0.65) the page out's 32-bit words (0: 1024)
 reg [15:0] bell_q = 0;
 reg        c_op = 0;                   // the page step is register 7's (not a miss's)
-reg        s_ok = 0;                   // (0.61) the Pi takes streamed page outs
-reg  [4:0] s_min = 5'd12, s_hold = 5'd16;
-reg  [5:0] s_good = 0;
-reg        s_on = 0;                   // this step is streamed
-reg        s_req0 = 0;                 // REQ (= ACK) when the stream started
-reg [31:0] nx_word = 0;                // the next 32-bit word, read ahead
-reg        nx_ok = 0;
 
 (* ASYNC_REG = "TRUE" *) reg [2:0] armed_s = 0;
 always @(posedge clk) armed_s <= {armed_s[1:0], armed};
@@ -168,9 +154,7 @@ assign pi_oe  = own ? {{2{ad_oe}}, 2'b00, 1'b1, 2'b00, 5'h1F, 2'b00, {14{ad_oe}}
 localparam P_IDLE = 5'd0, P_LOOK = 5'd1, P_CMP = 5'd2, P_DIRTY = 5'd3, P_WB_RD = 5'd4, P_WB_LO = 5'd5,
            P_WB_HI = 5'd6, P_WB_SUM = 5'd7, P_IN = 5'd8, P_IN_WR = 5'd9, P_REP = 5'd10, P_REP_T = 5'd11,
            P_REL = 5'd12, P_DONE = 5'd13, P_CNT0 = 5'd14, P_CNT1 = 5'd15, P_STEP = 5'd16, P_WAIT = 5'd17,
-           P_CLR = 5'd18, P_CLRT = 5'd19, P_TOUT = 5'd20, P_CLOOK = 5'd21, P_CCMP = 5'd22,
-           P_S0 = 5'd23, P_S1 = 5'd24, P_S2 = 5'd25;
-localparam S_SET = 5'd2;               // (0.61) clocks between VALID, AD and VALID
+           P_CLR = 5'd18, P_CLRT = 5'd19, P_TOUT = 5'd20, P_CLOOK = 5'd21, P_CCMP = 5'd22;
 localparam L_CLR = 2'd0, L_IN = 2'd1, L_OUT = 2'd2, L_BELL = 2'd3;
 reg  [4:0] st = P_IDLE, ret = P_IDLE;
 reg  [1:0] op = L_CLR;                 // the page step being made
@@ -181,7 +165,6 @@ reg  [1:0] way = 0;
 reg [11:0] wi = 0;                     // words (16-bit) done
 reg [15:0] sum = 0;
 reg  [3:0] tries = 0;
-wire       s_use = s_ok & (s_hold != 5'd0) & (tries < 4'd4);   // (0.61) a page out streamed
 reg [27:0] idle_t = 0;
 reg [31:0] wb_word = 0;
 reg [15:0] lo_word = 0;
@@ -242,25 +225,23 @@ always @(posedge clk) begin
 
 	// registers
 	if (r_wr && r_a == 3'd0) pool_pg <= r_d[21:12];
-	if (r_wr && r_a == 3'd7) begin cmd <= r_d[31:30]; cmd_v <= r_d[23:0]; end
-	if (r_wr && r_a == 3'd2) begin s_min <= r_d[4:0]; s_hold <= (r_d[4:0] == 5'd0) ? 5'd0 : (r_d[4:0] > 5'd16) ? r_d[4:0] : 5'd16; end
-	if (pa && s_on) begin nx_word <= a_q; nx_ok <= 1; end
+	if (r_wr && r_a == 3'd7) begin cmd <= r_d[31:30]; cmd_v <= r_d[24:0]; end
 	if (r_wr && r_a == 3'd1) begin
 		set_mask <= r_d[8:0] - 1'd1;
 		on <= r_d[31];
 		tlb_v <= 0;
-		if (r_d[31]) begin n_in <= 0; n_out <= 0; n_bad <= 0; n_held <= 0; failed <= 0; clr_set <= 0; s_ok <= 0; st <= P_CLR; end
+		if (r_d[31]) begin n_in <= 0; n_out <= 0; n_bad <= 0; n_held <= 0; failed <= 0; clr_set <= 0; p_ok <= 0; st <= P_CLR; end
 	end
 
 	if (rst) begin
-		on <= 0; st <= P_IDLE; tlb_v <= 0; p_stb <= 0; ad_oe <= 0; failed <= 0; s_on <= 0;
+		on <= 0; st <= P_IDLE; tlb_v <= 0; p_stb <= 0; ad_oe <= 0; failed <= 0;
 	end
 	else if (!own && st != P_IDLE && st != P_CLR) begin
 		// the Pi went away (or the pager was turned off) in the middle: give up
-		st <= P_IDLE; ad_oe <= 0; failed <= on; p_stb <= 0; s_on <= 0;
+		st <= P_IDLE; ad_oe <= 0; failed <= on; p_stb <= 0;
 	end
 	else if (st != P_IDLE && idle_t[27]) begin
-		st <= P_IDLE; ad_oe <= 0; failed <= 1; p_stb <= 0; s_on <= 0;   // 1.4 s without an answer
+		st <= P_IDLE; ad_oe <= 0; failed <= 1; p_stb <= 0;   // 1.4 s without an answer
 	end
 	else case (st)
 	P_IDLE: begin
@@ -295,6 +276,7 @@ always @(posedge clk) begin
 			// written: to the Pi first
 			c_op <= 1; op <= L_OUT; tries <= 0;
 			op_pg <= cmd_v[13:0]; op_ph <= pool_pg | {t_a, hn};
+			op_n <= (cmd == 2'd1 && p_ok && cmd_v[24:14] < 11'd1024) ? cmd_v[24:14] : 11'd0;
 			ad_o <= {2'b00, cmd_v[13:0]}; mode_o <= 2'd2; gap_o <= 3'd7;
 			ret <= P_CNT0; step_out;
 		end
@@ -311,7 +293,7 @@ always @(posedge clk) begin
 			st <= P_IDLE;
 		end
 		else begin
-			way <= vict; tries <= 0;
+			way <= vict; tries <= 0; op_n <= 0;
 			op_ph <= pool_pg | {t_a, vict};
 			tlb_v <= 0;
 			if (vtag[15] && vtag[14]) begin op_pg <= vtag[13:0]; op <= L_OUT; end
@@ -335,23 +317,12 @@ always @(posedge clk) begin
 	P_STEP: if (wait_n != 0) wait_n <= wait_n - 1'd1; else begin req_o <= ~req_o; st <= P_WAIT; end
 	P_WAIT: if (ack_s[2] == req_o) begin idle_t <= 0; st <= ret; end
 	// the count's second step
-	P_CNT0: begin
-		ad_o <= (op == L_BELL) ? {8'd0, cmd_v[23:16]} : {op == L_OUT && s_use, 15'd0};
-		s_on <= (op == L_OUT) & s_use;
-		ret <= P_CNT1; step_out;
-	end
+	P_CNT0: begin ad_o <= (op == L_BELL) ? {8'd0, cmd_v[23:16]} : (op == L_OUT) ? {5'd0, op_n} : 16'd0; ret <= P_CNT1; step_out; end
 	P_CNT1: begin
 		wi <= 0; sum <= 16'h5AA5 + op_pg; fq_w <= 0; fq_r <= 0; fifo_bad <= 0;
 		case (op)
 		L_IN:  begin ad_oe <= 0; req_o <= ~req_o; st <= P_IN; end
-		L_OUT: begin
-			p_wa <= 0; p_we <= 0; p_stb <= 1; nx_ok <= 0;
-			if (s_on) begin
-				// (0.61) streamed: VALID low first (GAP 7 was showing)
-				s_req0 <= req_o; gap_o[2] <= 0; wait_n <= S_SET; st <= P_S0;
-			end
-			else st <= P_WB_RD;
-		end
+		L_OUT: begin p_wa <= 0; p_we <= 0; p_stb <= 1; st <= P_WB_RD; end
 		default: begin ad_oe <= 0; mode_o <= 2'd3; ret <= P_REP; wait_n <= 5'd18; st <= P_STEP; end
 		endcase
 	end
@@ -382,39 +353,14 @@ always @(posedge clk) begin
 	P_WB_LO: begin sum <= sum + ad_o; ad_o <= wb_word[31:16]; ret <= P_WB_HI; step_out; end
 	P_WB_HI: begin
 		sum <= sum + ad_o;
-		if (p_wa == 10'd1023) begin ad_o <= sum + ad_o; ret <= P_WB_SUM; step_out; end
+		if (p_wa == ((op_n == 11'd0) ? 10'd1023 : op_n[9:0] - 1'd1)) begin ad_o <= sum + ad_o; ret <= P_WB_SUM; step_out; end
 		else begin p_wa <= p_wa + 1'd1; p_stb <= 1; st <= P_WB_RD; end
 	end
 	P_WB_SUM: begin ad_oe <= 0; mode_o <= 2'd3; ret <= P_REP; wait_n <= 5'd18; st <= P_STEP; end
-	// (0.61) a streamed page out: word wi (2048: the checksum) with VALID low
-	P_S0: if (wait_n != 0) wait_n <= wait_n - 1'd1;
-	else if (wi[11] || wi[0] || nx_ok) begin : s0
-		reg [15:0] v;
-		v = wi[11] ? sum : wi[0] ? wb_word[31:16] : nx_word[15:0];
-		if (!wi[11] && !wi[0]) begin
-			wb_word <= nx_word; nx_ok <= 0;
-			if (p_wa != 10'd1023) begin p_wa <= p_wa + 1'd1; p_stb <= 1; end
-		end
-		if (!wi[11]) sum <= sum + v;
-		ad_o <= v; ad_oe <= 1;
-		{gap_o[1:0], req_o} <= wi[2:0];
-		wait_n <= S_SET; st <= P_S1;
-	end
-	// the word and its number are on the pins: VALID
-	P_S1: if (wait_n != 0) wait_n <= wait_n - 1'd1; else begin gap_o[2] <= 1; wait_n <= s_hold; st <= P_S2; end
-	P_S2: if (wait_n != 0) wait_n <= wait_n - 1'd1; else begin
-		gap_o[2] <= 0;
-		if (wi[11]) begin
-			// the end: MODE 3 and AD let go; the report step's REQ makes it differ from ACK
-			ad_oe <= 0; mode_o <= 2'd3; req_o <= s_req0; s_on <= 0;
-			idle_t <= 0; ret <= P_REP; wait_n <= 5'd18; st <= P_STEP;
-		end
-		else begin wi <= wi + 1'd1; wait_n <= S_SET; st <= P_S0; end
-	end
 	// the report: the Pi drives it
 	P_REP: begin wait_n <= 5'd18; st <= P_REP_T; end
 	P_REP_T: if (wait_n != 0) wait_n <= wait_n - 1'd1; else begin
-		if (op == L_CLR) begin store64 <= ad_in[10:0]; s_ok <= ad_in[15]; end
+		if (op == L_CLR) begin store64 <= ad_in[10:0]; p_ok <= ad_in[14]; end
 		if (op == L_BELL) bell_q <= ad_in;
 		if (op == L_OUT && ad_in != 0) fifo_bad <= 1;
 		ret <= P_REL; ad_oe <= 0; wait_n <= 5'd18; st <= P_STEP;
@@ -425,7 +371,6 @@ always @(posedge clk) begin
 		if (fifo_bad && tries != 4'd8) begin
 			// again
 			n_bad <= n_bad + 1'd1; tries <= tries + 1'd1;
-			if (op == L_OUT && s_use) begin s_hold <= (s_hold > 5'd29) ? 5'd31 : s_hold + 5'd2; s_good <= 0; end
 			ad_o <= {2'b00, op_pg}; mode_o <= (op == L_OUT) ? 2'd2 : (op == L_IN) ? 2'd1 : 2'd0; gap_o <= 3'd7;
 			ret <= P_CNT0; step_out;
 		end
@@ -435,10 +380,6 @@ always @(posedge clk) begin
 	P_IN_WR: st <= P_REL;              // (the queue drains below)
 	P_DONE: begin
 		gap_o <= 0;
-		if (op == L_OUT && s_ok && s_hold != 5'd0) begin
-			s_good <= s_good + 1'd1;
-			if (s_good == 6'd63 && s_hold > s_min) s_hold <= s_hold - 1'd1;
-		end
 		if (c_op) begin
 			// (0.53) register 7's step done: the page now clean (sent) or let go
 			c_op <= 0;
@@ -480,9 +421,9 @@ end
 
 // ------------------------------------------------------------------ reads
 always @(*) case (r_a)
-	3'd0: r_q = {26'd0, 1'b1, 1'b1, failed, st != P_IDLE || cmd != 2'd0, on, ready};   // [4]: register 7 is here (0.53)
+	3'd0: r_q = {24'd0, p_ok, 1'b1, 1'b0, 1'b1, failed, st != P_IDLE || cmd != 2'd0, on, ready};   // [4]: register 7 is here (0.53)
 	3'd1: r_q = {on, 22'd0, {1'b0, set_mask} + 9'd1};
-	3'd2: r_q = {10'd0, s_ok, s_hold, 5'd0, store64};
+	3'd2: r_q = {21'd0, store64};
 	3'd3: r_q = n_in;
 	3'd7: r_q = {16'd0, bell_q};
 	3'd4: r_q = n_out;

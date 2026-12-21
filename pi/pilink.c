@@ -39,13 +39,9 @@
 // worked out here while the pager's steps are still answered (pi_service,
 // between polygons); 2 waits for it (its report held until it is done).
 //
-// v0.61: streamed page outs (next/pi_pager.v): this program says it takes
-// them with bit 15 of the clear's report; a page out whose count's second step
-// has AD bit 15 set comes without ACKs.  Per word the core takes VALID (GPIO 20)
-// low, puts the word on AD and its number [2:0] on GPIO 19, 18, 23, then takes
-// VALID high for a while: each new number read with VALID high is a word.  A
-// number skipped, a count not 2049 or a bad checksum: the report is 1 and the
-// core sends the page again, slower.  MODE 3 ends it.
+// v0.65: a page out (MODE 2) may be part of a page: the count's second step
+// has its 32-bit words in AD [10:0] (0: all 1024); this program says it takes
+// that with bit 14 of the clear's report.  (next/pi_pager.v register 7.)
 //
 // Ctrl-C (the firmware sends one when the test page closes) ends it; so do
 // ten minutes without a step, unless the pager has used the store.
@@ -185,8 +181,8 @@ static int transact(uint32_t l)
 	uint32_t n = ad_val(l);
 	ack_toggle();
 	l = wait_step(); if (!l) return 0;
-	n |= (ad_val(l) & 0xFF) << 16;
-	const uint32_t streamed = (l >> 27) & 1;    // (0.61: AD bit 15)
+	const uint32_t second = ad_val(l);
+	n |= (second & 0xFF) << 16;
 	uint32_t mode = (l >> 16) & 3, gap = ((l >> 18) & 7) == 7 ? 0xFF : gap_reads[(l >> 18) & 7];
 	ack_toggle();
 	uint32_t w = 0x1234, bad = 0;
@@ -211,15 +207,13 @@ static int transact(uint32_t l)
 	}
 	else if (gap == 0xFF) {
 		// a page step (GAP 7)
-		uint32_t pg = n, sum = 0x5AA5 + pg;
+		uint32_t pg = n & 0xFFFF, sum = 0x5AA5 + pg;     // (0.65: the second step is a page out's length)
+		const uint32_t halves = mode == 2 && (second & 0x7FF) && (second & 0x7FF) < 1024 ? (second & 0x7FF) * 2 : 2048;
 		uint16_t *pw = store + (pg & (store_pages - 1)) * 2048;   // (store_pages: a power of two)
 		paged = 1;
 		if (mode == 0) {
 			for (uint32_t i = 0; i < store_pages * 2048; i++) store[i] = 0;
-			// the report: the size in 64 KB.  (0.63) Streamed page outs are NOT offered (bit 15):
-			// on a real Next the pins need far longer to settle than the stream gave them
-			// (0.61 HW: nearly every streamed page failed, and some wrong ones passed the checksum)
-			bad = store_pages >> 4;
+			bad = store_pages >> 4 | 0x4000;     // the report: the size in 64 KB; part pages taken (0.65)
 		}
 		else if (mode == 1) {
 			if (!wait_step()) return 0;
@@ -231,40 +225,16 @@ static int transact(uint32_t l)
 				ack_toggle();
 			}
 		}
-		else if (mode == 2 && streamed) {
-			// (0.61) streamed: VALID low first (GAP 7 was showing)
-			static uint16_t sbuf[2049 + 8];
-			uint32_t last = 7, cnt = 0, skip = 0;
-			do l = GPLEV0; while ((l & (1u << 20)) && ((l >> 16) & 3) == 2);
-			for (;;) {
-				l = GPLEV0;
-				if ((l & (3u << 16)) != (2u << 16)) break;
-				if (!(l & (1u << 20))) continue;
-				const uint32_t c = ((l >> 17) & 6) | ((l >> 23) & 1);
-				if (c == last) continue;
-				const uint32_t d = (c - last) & 7;
-				skip |= d != 1;
-				cnt += d; last = c;
-				if (cnt <= 2049) sbuf[cnt - 1] = ad_val(l);
-			}
-			if (((l >> 16) & 3) != 3) return 1;        // the pager gave up: no report
-			if (skip || cnt != 2049) bad = 1;
-			else {
-				for (uint32_t i = 0; i < 2048; i++) sum += sbuf[i];
-				bad = (sum & 0xFFFF) != sbuf[2048];
-				if (!bad && store) for (int i = 0; i < 2048; i++) pw[i] = sbuf[i];
-			}
-		}
 		else if (mode == 2) {
 			static uint16_t buf[2048];
-			for (uint32_t i = 0; i < 2049; i++) {
+			for (uint32_t i = 0; i <= halves; i++) {
 				l = wait_step(); if (!l) return 0;
 				uint32_t v = ad_val(l);
-				if (i < 2048) { buf[i] = v; sum += v; }
+				if (i < halves) { buf[i] = v; sum += v; }
 				else bad = ((sum & 0xFFFF) != v);
 				ack_toggle();
 			}
-			if (!bad && store) for (int i = 0; i < 2048; i++) pw[i] = buf[i];
+			if (!bad && store) for (uint32_t i = 0; i < halves; i++) pw[i] = buf[i];
 		}
 	}
 	else if (mode == 0) {

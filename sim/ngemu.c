@@ -147,7 +147,12 @@ static void pg_cmd(uint32_t v)
 	}
 	for (w = 0; w < 4; w++) if (pg_tag[set][w] == page + 1) break;
 	if (w == 4) return;
-	if (pg_dirty[set][w]) { clk += getenv("NG_PGOUT") ? atoi(getenv("NG_PGOUT")) * 96 : 96000; pg_out++; pg_dirty[set][w] = 0; }
+	if (pg_dirty[set][w]) {
+		// (0.65) [24:14] words of the page sent (0: all 1024): a step a word, so less is quicker
+		const uint32_t n = op == 1 ? (v >> 14 & 0x7FF) : 0;
+		const uint64_t full = getenv("NG_PGOUT") ? atoi(getenv("NG_PGOUT")) * 96 : 96000;
+		clk += n && n < 1024 ? full * n / 1024 + 960 : full; pg_out++; pg_dirty[set][w] = 0;
+	}
 	if (op == 2) pg_tag[set][w] = 0;
 }
 static uint64_t icount;
