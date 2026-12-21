@@ -167,8 +167,26 @@ File *fileOpen(const char *fileName, int *fileSize, int fileType, bool errorIfNo
 	return fp;
 }
 
+// (a file being written: buf holds what was written from bufAt, bufN bytes,
+// not sent yet.  Each write is a request to the control CPU and the card, and
+// a save is thousands of a few bytes each: minutes on the Next)
+static void writeOut(File *fp) {
+	if (fp->write && fp->bufN) {
+		const uint32_t n = fp->bufN;
+		fp->bufN = 0;
+		const int r = ng_write(fp->h, fp->bufAt, fp->buf, n);
+		if (r != (int)n) {
+			error("I/O error writing %d bytes (%d)", (int)n, r);
+		}
+		if (fp->bufAt + n > fp->size) {
+			fp->size = fp->bufAt + n;
+		}
+	}
+}
+
 void fileClose(File *fp) {
 	if (fp) {
+		writeOut(fp);
 		ng_close(fp->h);
 		free(fp);
 	}
@@ -243,6 +261,7 @@ uint32_t fileGetPos(File *fp) {
 }
 
 void fileSetPos(File *fp, uint32_t pos, int origin) {
+	writeOut(fp);
 	if (origin == kFilePosition_CUR) {
 		fp->pos += pos;
 	} else {
@@ -293,9 +312,26 @@ uint32_t fileCrc32(File *fp) {
 }
 
 void fileWrite(File *fp, const void *buf, int size) {
+	if (fp->write) {
+		if (fp->bufN && (fp->pos != fp->bufAt + fp->bufN || fp->bufN + size > sizeof(fp->buf))) {
+			writeOut(fp);
+		}
+		if (size < (int)sizeof(fp->buf)) {
+			if (!fp->bufN) {
+				fp->bufAt = fp->pos;
+			}
+			memcpy(fp->buf + fp->bufN, buf, size);
+			fp->bufN += size;
+			fp->pos += size;
+			if (fp->pos > fp->size) {
+				fp->size = fp->pos;
+			}
+			return;
+		}
+	}
 	const int r = ng_write(fp->h, fp->pos, buf, size);
 	if (r != size) {
-		error("I/O error writing %d bytes", size);
+		error("I/O error writing %d bytes (%d)", size, r);
 	}
 	fp->pos += size;
 	if (fp->pos > fp->size) {
