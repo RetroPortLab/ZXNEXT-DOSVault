@@ -67,6 +67,7 @@ static void pi_service(void);
 #define GEO_SERVICE() pi_service()
 #define GEO_PI_RUN
 #include "../game/fadeblack/geo_pi.h"
+#include "../game/tombraider/tr_pi.h"       // (0.59: Tomb Raider's 3D maths, the same ring)
 static int has_fpu;                              // (the kernel says the VFP is there: AT_HWCAP)
 
 static volatile uint32_t *gpio;
@@ -185,7 +186,7 @@ static int transact(uint32_t l)
 		const uint32_t op = n >> 22 & 3, buf = n >> 21 & 1, words = n & 0xFFFF;
 		paged = 1;
 		if (!store || !has_fpu) bad = n ? GEO_ANSWER_BAD : 0;
-		else if (op == 3) bad = GEO_OVERLAP54;
+		else if (op == 3) bad = words == TR_ASK ? TR_HELLO : GEO_OVERLAP54;
 		else if (op == 2) {
 			if (job_on) { wait_held = 1; return 1; }   // (the report when the batch is done)
 			bad = job_ans;
@@ -197,7 +198,7 @@ static int transact(uint32_t l)
 		}
 		else if (!n) bad = GEO_HELLO;
 		else if (job_on) bad = GEO_ANSWER_BAD;          // (not while one is worked out)
-		else bad = geo_pi_run((uint8_t *)store, store_pages * 4096 - 1, n, 0);
+		else bad = pi_run((uint8_t *)store, store_pages * 4096 - 1, n, 0);
 	}
 	else if (gap == 0xFF) {
 		// a page step (GAP 7)
@@ -331,7 +332,7 @@ int main(uint32_t *sp)
 	for (;;) {
 		if (quit) break;
 		if (job_on) {
-			job_ans = geo_pi_run((uint8_t *)store, store_pages * 4096 - 1, job_n, job_buf);
+			job_ans = pi_run((uint8_t *)store, store_pages * 4096 - 1, job_n, job_buf);
 			job_on = 0;
 			if (quit) break;
 			if (wait_held) { wait_held = 0; if (!report(job_ans)) break; }

@@ -365,7 +365,7 @@ static void pagerStart() {
 	void *pool = memalign(POOL_SETS * 16384, POOL_SETS * 16384);
 	if (pool && ng_pager_on(pool, POOL_SETS)) {
 		_paged = true;
-		tr_paged_reset(NG_PAGED, NG_PAGED_MB << 20);
+		tr_paged_reset(NG_PAGED, 60u << 20);    // (0.59: from 60 MB the Pi's 3D maths, tr_pi.h)
 		// (a level's texture pages, 64 KB each: as many as the SRAM above the
 		// pager's pool holds, 13 (most of TR1's levels); a level with more has
 		// them in the Pi's memory, drawn by the CPU)
@@ -419,7 +419,7 @@ int main(int argc, char **argv) {
 		if (Game::update()) {
 			const uint32_t us1 = NG_US;
 			Game::render();
-			GAPI::spSync();                  // (the drawing unit's last runs)
+			GAPI::spSyncAll();               // (the drawing unit's last runs, and the Pi's)
 			const uint32_t us2 = NG_US;
 			const uint32_t tris = Core::stats.tris;
 			if (_paletteChanged) {
@@ -445,6 +445,10 @@ int main(int argc, char **argv) {
 			LOG("%s\n", t);
 			LOG("TR unit: %u tris, CPU %u (light) %u (values) %u (kind)\n", (unsigned)GAPI::spHit, (unsigned)GAPI::spMiss, (unsigned)GAPI::spMissFit, (unsigned)GAPI::spNoUnit);
 			GAPI::spHit = GAPI::spMiss = GAPI::spMissFit = GAPI::spNoUnit = 0;
+			if (GAPI::piState == 1) {
+				LOG("TR Pi: %u draw calls (%u here), unit %u tris, CPU %u\n", (unsigned)GAPI::piDips, (unsigned)GAPI::piLocalDips, (unsigned)GAPI::piTris, (unsigned)GAPI::piFalls);
+			}
+			GAPI::piDips = GAPI::piLocalDips = GAPI::piTris = GAPI::piFalls = 0;
 		}
 	}
 	Game::deinit();

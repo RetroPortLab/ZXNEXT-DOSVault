@@ -103,6 +103,7 @@ static void pg_touch(uint32_t a, int wr)
 // here on the store, with a guess at the Pi's time (NG_PIPOLY / NG_PITRI ns)
 #define GEO_PI_RUN
 #include "../game/fadeblack/geo_pi.h"
+#include "../game/tombraider/tr_pi.h"        // (0.59: Tomb Raider's, the same ring)
 static uint64_t pg_rings, pg_ringClk;
 static void pg_cmd(uint32_t v)
 {
@@ -113,7 +114,8 @@ static void pg_cmd(uint32_t v)
 		static uint64_t piDone;                             // (overlap: when the Pi is done with the batch started)
 		static uint32_t piAns;
 		if (getenv("NG_PISYNC") && rop) rop = 4;          // (NG_PISYNC=1: as the old program, no overlap)
-		if (rop == 3) pg_bell = getenv("NG_PIOLD") ? GEO_OVERLAP : GEO_OVERLAP54;     // (NG_PIOLD=1: as the 0.53 program says)
+		if (rop == 3 && n == TR_ASK) pg_bell = getenv("NG_PIOLD") ? GEO_OVERLAP54 : TR_HELLO;
+		else if (rop == 3) pg_bell = getenv("NG_PIOLD") ? GEO_OVERLAP : GEO_OVERLAP54;     // (NG_PIOLD=1: as the 0.53 program says)
 		else if (rop == 4) pg_bell = GEO_ANSWER_BAD | 0x1000;
 		else if (rop == 2) {
 			if (piDone > clk) { pg_ringClk += piDone - clk; clk = piDone; }
@@ -130,12 +132,13 @@ static void pg_cmd(uint32_t v)
 				FILE *f = fopen("pistore.bin", "wb"); fwrite(paged, 1, PG_SIZE, f); fclose(f);
 				f = fopen("piring.txt", "w"); fprintf(f, "%u %u\n", n, buf); fclose(f);     // (words, buffer)
 			}
-			pg_bell = geo_pi_run(paged, PG_SIZE - 1, n, buf);
+			pg_bell = pi_run(paged, PG_SIZE - 1, n, buf);
 			if ((int)pg_rings == dumpAt) { FILE *f = fopen("pires.bin", "wb"); fwrite(paged + (buf ? GEO_RES1 : GEO_RES), 1, pg_bell * 4096, f); fclose(f); }
 			const uint64_t work = ((uint64_t)geo_polys * pp + (uint64_t)geo_o.tris * pt) * 96 / 1000;
 			if (rop == 1) { piAns = pg_bell; pg_bell = GEO_STARTED; piDone = clk + c + work; }
 			else c += work;
-			if (getenv("NG_PIDBG") && pg_rings % 20 == 0) printf("ring: %u cmd words, %u polys, %u tris, %u result pages, out %u in %u; left solid %u lit %u tint %u tex %u\n", n, geo_polys, geo_o.tris, pg_bell, pg_out, pg_in, geo_o.fall[0], geo_o.fall[1], geo_o.fall[2], geo_o.fall[3]);
+			if (getenv("NG_PIDBG") && pg_rings % 20 == 0 && (((uint32_t *)(paged + GEO_CMD + buf * GEO_CMD_BUF))[0] & 15) == T_CTX) printf("TR ring: %u cmd words, %u polys, %u tris, %u result pages, out %u in %u; to the Next %u (light %u values %u)\n", n, geo_polys, geo_o.tris, pg_bell, pg_out, pg_in, tr_rtri, tr_fallLight, tr_fallFit);
+			else if (getenv("NG_PIDBG") && pg_rings % 20 == 0) printf("ring: %u cmd words, %u polys, %u tris, %u result pages, out %u in %u; left solid %u lit %u tint %u tex %u\n", n, geo_polys, geo_o.tris, pg_bell, pg_out, pg_in, geo_o.fall[0], geo_o.fall[1], geo_o.fall[2], geo_o.fall[3]);
 		}
 		clk += c; pg_held += 0; pg_rings++; pg_ringClk += c;
 		return;

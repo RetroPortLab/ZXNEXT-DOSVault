@@ -19,6 +19,8 @@
     #define COLOR_8
     #define CONV_COLOR(r,g,b) 0
     extern void nextPalette(const uint8 *rgb);
+    #include "../../../fadeblack/geo_pi.h"     // (0.59: the Pi's ring, its pages and answers)
+    #include "../../tr_pi.h"                   // (Tomb Raider's 3D maths on the Pi)
 #elif defined(COLOR_16)
     #if defined(_OS_LINUX) || defined(_OS_TNS)
         #define COLOR_FMT_565
@@ -141,8 +143,15 @@ namespace GAPI {
         int          iCount;
         int          vCount;
         bool         dynamic;
+    #ifdef COLOR_8
+        bool         piSent;        // (0.59) its pages sent to the Pi since it was written
+    #endif
 
-        Mesh(bool dynamic) : iBuffer(NULL), vBuffer(NULL), dynamic(dynamic) {}
+        Mesh(bool dynamic) : iBuffer(NULL), vBuffer(NULL), dynamic(dynamic) {
+    #ifdef COLOR_8
+            piSent = false;
+    #endif
+        }
 
         void init(Index *indices, int iCount, ::Vertex *vertices, int vCount, int aCount) {
             this->iCount  = iCount;
@@ -160,6 +169,9 @@ namespace GAPI {
         }
 
         void update(Index *indices, int iCount, ::Vertex *vertices, int vCount) {
+    #ifdef COLOR_8
+            piSent = false;
+    #endif
             if (indices) {
                 memcpy(iBuffer, indices, iCount * sizeof(indices[0]));
             }
@@ -222,6 +234,12 @@ namespace GAPI {
         }
     }
     inline bool spCan(const void *p, uint32 n) { return (uint32)p + n <= 0x400000u; }
+    void piFinish();                // (0.59: next_pi.h)
+    void piClip();
+    inline void spSyncAll() {       // (what the Pi was given drawn too)
+        piFinish();
+        spSync();
+    }
 
     // (0.55) the triangle unit (core 0.51 on): it walks a triangle's rows and
     // divides out u and v itself, so the CPU only works out the gradients.  Its
@@ -235,7 +253,7 @@ namespace GAPI {
     const float kLightStep = 13.5f / 31.0f;
     uint32 spMiss, spHit, spMissFit, spNoUnit;   // (counts: the CPU drew for their light / values / the polygon's kind)
     void spLightReady(const uint8 *lmap) {
-        spSync();
+        spSyncAll();
         for (int f = 1; f < 16; f++) {
             const int r = clamp((int32)((f + 0.5f - 1.25f) / kLightStep + 0.5f), 0, 31);
             memcpy(spLight + f * 2048, lmap + r * 256, 256);
@@ -361,7 +379,7 @@ namespace GAPI {
 
     void clear(bool color, bool depth) {
     #ifdef COLOR_8
-        spSync();
+        spSyncAll();
     #endif
     #ifdef TR_DEBUG
         if (color && ++dbgFrames % 25 == 0) { LOG("polys %d far %d near %d back %d off %d drawn %d\n", dbgIn, dbgFar, dbgNear, dbgBack, dbgOff, dbgDrawn); }
@@ -387,6 +405,9 @@ namespace GAPI {
         swClipRect.y = Core::active.viewport.w - (s.y + s.w);
         swClipRect.z = s.x + s.z;
         swClipRect.w = Core::active.viewport.w - s.y;
+    #ifdef COLOR_8
+        piClip();
+    #endif
     }
 
     void setDepthTest(bool enable) {
@@ -1028,6 +1049,19 @@ namespace GAPI {
         return true;
     }
 
+    void spUnitReady() {
+        static bool once;
+        if (!once) {            // (the picture and its depths: 320 a row, from these)
+            once = true;
+            SPT(28) = (uint32)swColor;
+            SPT(29) = (uint32)swZ;
+            SPT(34) = 255 | 255 << 16;
+            SPT(35) = (uint32)spLight;
+        }
+    }
+
+    #include "../../next_pi.h"
+
     // a polygon (3 or 4 corners): cut where it passes the camera, onto the screen, as triangles
     bool swOrtho;                   // the picture's own flat things (w = 1): nothing to cut
 
@@ -1095,16 +1129,7 @@ namespace GAPI {
         }
         if (!spReady) spStart();
         const bool unit = spTri && !swOrtho && swDepthTest && swDepthWrite && swLightmap == swLightmapShade && spCan(tex, 65536);
-        if (unit) {
-            static bool once;
-            if (!once) {            // (the picture and its depths: 320 a row, from these)
-                once = true;
-                SPT(28) = (uint32)swColor;
-                SPT(29) = (uint32)swZ;
-                SPT(34) = 255 | 255 << 16;
-                SPT(35) = (uint32)spLight;
-            }
-        }
+        if (unit) spUnitReady();
         if (!unit) spNoUnit += count - 2;
         for (int i = 1; i + 1 < count; i++) {
             if (!(unit && drawTriangleU(&sc[0], &sc[i], &sc[i + 1], tex))) {
@@ -1155,7 +1180,7 @@ namespace GAPI {
     }
 
     void drawPictureN(const Texture *t, const Index *indices, const Vertex *vertices, int iCount, const mat4 &m) {
-        spSync();
+        spSyncAll();
         float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f, u0 = 0, v0 = 0, u1 = 0, v1 = 0;
         for (int i = 0; i < iCount; i++) {
             const Vertex &vx = vertices[indices[i]];
@@ -1226,6 +1251,16 @@ namespace GAPI {
         const bool colored = vertices[indices[0]].color.w == 142;
         swOrtho = m.e30 == 0.0f && m.e31 == 0.0f && m.e32 == 0.0f;
         const uint8 *tex = colored ? swGradient : curTile->index;
+
+        // (0.59) to the Pi, if it can take it; else drawn here, after all it was given
+        if (piReady()) {
+            if (spTri && !swOrtho && swDepthTest && swDepthWrite && swLightmap == swLightmapShade && spCan(tex, 65536)
+                && piDip(mesh, range, m, tex, colored)) {
+                return;
+            }
+            piLocalDips++;
+            piFinish();
+        }
 
         // (0.55, as Fade to Black) each corner worked out once for the mesh, not once for
         // each polygon it is in, and its light only for polygons facing us on the screen
@@ -1358,7 +1393,7 @@ namespace GAPI {
         }
 
     #ifdef COLOR_8
-        spSync();
+        spSyncAll();
     #endif
         for (uint32 i = 0; i < 256 * 32; i++) {
             swLightmapNone[i]  = i % 256;
