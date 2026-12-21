@@ -155,6 +155,37 @@ void tr_free(void *p) {
 	}
 }
 
+// (0.57) The level's texture pages (64 KB each) must be in the SRAM for the
+// drawing unit to read them.  After the title screen the SRAM's heap is in
+// pieces too small for them, so a block for them is set aside at the start.
+static uint8_t *_tiles;
+static uint32_t _tilesSize;
+static bool _tilesUsed;
+
+void tr_tiles_reserve(uint32_t n) {
+	_tiles = (uint8_t *)memalign(64, n);
+	if (_tiles) {
+		_tilesSize = n;
+		_sramUsed += malloc_usable_size(_tiles);
+	}
+}
+
+void *tr_tiles_alloc(size_t n) {
+	if (_tiles && !_tilesUsed && n <= _tilesSize) {
+		_tilesUsed = true;
+		return _tiles;
+	}
+	return tr_alloc(n);
+}
+
+void tr_tiles_free(void *p) {
+	if (p && p == _tiles) {
+		_tilesUsed = false;
+	} else {
+		tr_free(p);
+	}
+}
+
 void *operator new(size_t n) { return tr_alloc(n); }
 void *operator new[](size_t n) { return tr_alloc(n); }
 void operator delete(void *p) noexcept { tr_free(p); }

@@ -7,6 +7,7 @@ SECTIONS {
 	ASSERT(. == 0x800, "the header is not 2 KB")
 	.text : { *(.text.start) *(.text .text.*) } > RAM
 	.rodata : { . = ALIGN(4); *(.rodata .rodata.* .srodata .srodata.*) } > RAM
+	__ro_end = ALIGN(4);                /* (0.57: ngame.c sums the code and constants up to here) */
 	.data : { . = ALIGN(4); *(.data .data.*) __global_pointer$ = . + 0x800; *(.sdata .sdata.*) . = ALIGN(4); } > RAM
 	.init_array : { __init_array_start = .; KEEP(*(.init_array .init_array.* .ctors .ctors.*)) __init_array_end = .; } > RAM
 	/* (OpenLara has static constructors: next_main.cpp calls them) */

@@ -1524,8 +1524,17 @@ struct Tile4 {
     ColorIndex4 index[256 * 256 / 2];
 };
 
+#ifdef __NEXT__
+void *tr_tiles_alloc(size_t n);     // (NEXTDOSVAULT 0.57: next_heap.cpp, kept in the SRAM for the drawing unit)
+void tr_tiles_free(void *p);
+#endif
+
 struct Tile8 {
     uint8 index[256 * 256];
+#ifdef __NEXT__
+    static void *operator new[](size_t n) { return tr_tiles_alloc(n); }
+    static void operator delete[](void *p) { tr_tiles_free(p); }
+#endif
 };
 
 struct Tile16 {

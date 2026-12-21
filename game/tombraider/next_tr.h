@@ -17,5 +17,8 @@ void tr_free(void *p);
 uint32_t tr_paged_used(void);
 uint32_t tr_paged_most(void);
 uint32_t tr_sram_used(void);
+void tr_tiles_reserve(uint32_t n);    // the texture pages' own SRAM block (0.57)
+void *tr_tiles_alloc(size_t n);
+void tr_tiles_free(void *p);
 
 #endif

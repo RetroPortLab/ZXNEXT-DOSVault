@@ -366,6 +366,11 @@ static void pagerStart() {
 	if (pool && ng_pager_on(pool, POOL_SETS)) {
 		_paged = true;
 		tr_paged_reset(NG_PAGED, NG_PAGED_MB << 20);
+		// (a level's texture pages, 64 KB each: as many as the SRAM above the
+		// pager's pool holds, 13 (most of TR1's levels); a level with more has
+		// them in the Pi's memory, drawn by the CPU)
+		for (int n = 13; n >= 8 && !tr_sram_used(); n--) tr_tiles_reserve(n * 65536);
+		ng_log(tr_sram_used() ? "Tomb Raider: texture pages kept in the SRAM" : "Tomb Raider: no SRAM block for the texture pages");
 		ng_log("Tomb Raider: data in the Pi's memory");
 	} else {
 		free(pool);
@@ -438,6 +443,8 @@ int main(int argc, char **argv) {
 			char t[80];
 			snprintf(t, sizeof(t), "TR memory: SRAM %u KB, Pi %u KB (most %u KB)", (unsigned)(tr_sram_used() >> 10), (unsigned)(tr_paged_used() >> 10), (unsigned)(tr_paged_most() >> 10));
 			LOG("%s\n", t);
+			LOG("TR unit: %u tris, CPU %u (light) %u (values) %u (kind)\n", (unsigned)GAPI::spHit, (unsigned)GAPI::spMiss, (unsigned)GAPI::spMissFit, (unsigned)GAPI::spNoUnit);
+			GAPI::spHit = GAPI::spMiss = GAPI::spMissFit = GAPI::spNoUnit = 0;
 		}
 	}
 	Game::deinit();

@@ -233,7 +233,7 @@ namespace GAPI {
     uint8 spLight[16 * 2048] __attribute__((aligned(32)));
     const uint8 *spLightOf;           // the lightmap spLight holds
     const float kLightStep = 13.5f / 31.0f;
-    uint32 spMiss;                    // (triangles the CPU drew for their light)
+    uint32 spMiss, spHit, spMissFit, spNoUnit;   // (counts: the CPU drew for their light / values / the polygon's kind)
     void spLightReady(const uint8 *lmap) {
         spSync();
         for (int f = 1; f < 16; f++) {
@@ -964,16 +964,16 @@ namespace GAPI {
         const float dxac = (c->x - a->x) / (c->y - a->y);
         const float dxab = (b->y - a->y) > 1e-4f ? (b->x - a->x) / (b->y - a->y) : 0.0f;
         const float dxbc = (c->y - b->y) > 1e-4f ? (c->x - b->x) / (c->y - b->y) : 0.0f;
-        if (!(fabsf(dxac) < 30000.0f && fabsf(dxab) < 30000.0f && fabsf(dxbc) < 30000.0f)) return false;
+        if (!(fabsf(dxac) < 30000.0f && fabsf(dxab) < 30000.0f && fabsf(dxbc) < 30000.0f)) { spMissFit++; return false; }
         // depth 24.8 (stepped a pixel as an integer: it must not drift far), u/w and v/w scaled
         // as it (u = S x 2^24 / Z), light 20.12
         const float zs = kZUnit, k = kZUnit * (1.0f / 256.0f), lim = 268435456.0f;
         const float zX = diwdx * zs;
-        if (!(fabsf(zX) < 65536.0f)) return false;
+        if (!(fabsf(zX) < 65536.0f)) { spMissFit++; return false; }
         const float su = max(fabsf(a->uw), max(fabsf(b->uw), fabsf(c->uw))) * k;
         const float sv = max(fabsf(a->vw), max(fabsf(b->vw), fabsf(c->vw))) * k;
         if (!(su < lim && sv < lim && fabsf(duwdx * k) * 640.0f < lim && fabsf(dvwdx * k) * 640.0f < lim
-              && fabsf(duwdy * k) * 480.0f < lim && fabsf(dvwdy * k) * 480.0f < lim)) return false;
+              && fabsf(duwdy * k) * 480.0f < lim && fabsf(dvwdy * k) * 480.0f < lim)) { spMissFit++; return false; }
         // runs of 16, 32 or 64 pixels: longer where 1/w changes little, shorter where the light steps
         const float adw = fabsf(diwdx);
         const float iwMin = min(a->iw, min(b->iw, c->iw));
@@ -1024,6 +1024,7 @@ namespace GAPI {
             SPT(30) = go | (uint32)(ye - ys) << 16 | (uint32)ys;
         }
         spDirty = true;
+        spHit++;
         return true;
     }
 
@@ -1104,6 +1105,7 @@ namespace GAPI {
                 SPT(35) = (uint32)spLight;
             }
         }
+        if (!unit) spNoUnit += count - 2;
         for (int i = 1; i + 1 < count; i++) {
             if (!(unit && drawTriangleU(&sc[0], &sc[i], &sc[i + 1], tex))) {
                 drawTriangleN(&sc[0], &sc[i], &sc[i + 1], tex);
@@ -1366,6 +1368,7 @@ namespace GAPI {
         swLightmap = swLightmapShade;
         swPalette  = swPaletteColor;
     #ifdef COLOR_8
+        spLightOf  = NULL;             // (0.57) a new level's lightmap: the unit's table is made again
         nextPalette(swRgbColor);
         swNearestReady = false;
     #endif
