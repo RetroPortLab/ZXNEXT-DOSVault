@@ -10,8 +10,11 @@
 //   analogue audio; two joysticks (Mega Drive pads or Atari), the Next's
 //   keyboard, a PS/2 keyboard, a PS/2 mouse
 //
+// (0.67) the design is called dosvaultnext_top: the name in the .bit header,
+// which TBBLUE.FW 1.48 goes by with the version, is no longer Doom's
+//
 // GPL-3.0
-module doomnext_top
+module dosvaultnext_top
 (
 	input         clock_50_i,
 

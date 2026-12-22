@@ -10,11 +10,12 @@ rem From a card set up before 0.37 it moves the old games folder, pilink.bin and
 rem SoundFont (.sf2) out of the machines folder, and puts both folders' names right.
 rem A SoundFont in sdcard\nextdosvault or sdcard\machines\nextdosvault (.sf2, the instruments for General MIDI
 rem music) goes to the SD card too, but not into the release.
-rem This file is named for the version (build_all_0.66.bat now) and is renamed
+rem This file is named for the version (build_all_0.67.bat now) and is renamed
 rem with every one.
-rem It also makes a release named after the version in fw\main.c:
-rem release\ZXNEXT-DOSVAULT v0.66\ (the files as they go on the SD card) and
-rem release\ZXNEXT-DOSVAULT v0.66.zip.
+rem It also makes a release named after ..\VERSION (0.67: the one place it is
+rem written; corever checks the .bit's version first, NextCores\tools_misc\corever):
+rem release\ZXNEXT-DOSVAULT v0.67\ (the files as they go on the SD card) and
+rem release\ZXNEXT-DOSVAULT v0.67.zip.
 rem Vivado's output goes to vivado\build\vivado.log too.
 rem If the build fails, vivado\build\utilization_synth_hier.rpt says how
 rem big each part came out (it is written before placing).
@@ -34,13 +35,14 @@ if not defined VIV (
 )
 echo Vivado: !VIV!
 
-rem ---- the release name: VERSION in fw\main.c ("NEXTDOSVAULT 0.66" -> ZXNEXT-DOSVAULT v0.66)
-set REL=
-for /f tokens^=2^ delims^=^" %%V in ('findstr /c:"#define VERSION " "..\fw\main.c"') do set "REL=%%V"
-if not defined REL set "REL=NEXTDOSVAULT 0.0"
-rem ("NEXTDOSVAULT 0.66" -> ZXNEXT-DOSVAULT v0.66: every release zip is ZXNEXT-<Machine> v<version>.zip)
-for /f "tokens=2" %%A in ("!REL!") do set "VER=%%A"
+rem ---- the release name: ..\VERSION (0.67 -> ZXNEXT-DOSVAULT v0.67: every release zip is ZXNEXT-<Machine> v<version>.zip)
+set VER=
+set /p VER=<"..\VERSION"
+if not defined VER ( echo No VERSION file in the core's folder. & pause & exit /b 1 )
+set "VER=!VER: =!"
 set "REL=ZXNEXT-DOSVAULT v!VER!"
+rem (0.67) the Next cores' shared corever tools (not in this repository)
+set "CVDIR=%~dp0..\..\tools_misc\corever"
 echo Release: !REL!
 set FAILED=
 
@@ -50,6 +52,21 @@ if not exist "build\" mkdir "build"
 if exist "build\nextdosvault.bit" del "build\nextdosvault.bit"
 call "!VIV!" -mode batch -nojournal -log build\vivado.log -source build.tcl
 if not exist "build\nextdosvault.bit" ( echo *** NEXTDOSVAULT FAILED *** & set "FAILED=!FAILED! NEXTDOSVAULT" )
+
+rem ---- (0.67) corever must read the version back from the .bit; if not, the
+rem file goes nowhere.  (Without the shared tools, the check is skipped.)
+if exist "build\nextdosvault.bit" (
+	if exist "!CVDIR!\check_version.bat" (
+		set SHOWN=
+		if exist "build\version.txt" set /p SHOWN=<"build\version.txt"
+		call "!CVDIR!\check_version.bat" "build\nextdosvault.bit" "!SHOWN!"
+		if errorlevel 1 (
+			echo *** VERSION CHECK FAILED: nothing copied ***
+			set "FAILED=!FAILED! version"
+			move /y "build\nextdosvault.bit" "build\nextdosvault_badversion.bit" >nul
+		)
+	) else echo corever tools not found: the .bit's version is not checked
+)
 
 if exist "build\nextdosvault.bit" (
 	echo.
@@ -73,6 +90,8 @@ if exist "build\nextdosvault.bit" (
 	copy /y "..\README.md" "..\release\!REL!\" >nul
 	if exist "..\release\!REL!.zip" del "..\release\!REL!.zip"
 	powershell -NoProfile -Command "Compress-Archive -Path '..\release\!REL!\*' -DestinationPath '..\release\!REL!.zip' -Force" && echo   release\!REL!.zip
+	rem (the next build's VERSION must not be lower than this)
+	>"..\release\last_version.txt" echo !VER!
 )
 
 echo.

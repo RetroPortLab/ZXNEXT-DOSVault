@@ -27,10 +27,13 @@ def tool(name, *a, out=False):
 
 
 b = os.path.join(HERE, 'build'); os.makedirs(b, exist_ok=True)
+# (0.67) the version comes from ../VERSION, the one place it is written
+ver = open(os.path.join(HERE, '..', 'VERSION')).read().strip()
+open(os.path.join(b, 'version.h'), 'w', newline='\n').write('#define CORE_VERSION "%s"\n' % ver)
 SIM = '--sim' in sys.argv
 h = os.path.join(HERE, 'build', 'simhex') if SIM else os.path.join(HERE, 'hex'); os.makedirs(h, exist_ok=True)
 objs = []
-inc = ['-I' + HERE, '-I' + os.path.join(HERE, 'fatfs')]
+inc = ['-I' + HERE, '-I' + os.path.join(HERE, 'fatfs'), '-I' + b]
 for s in ['start.S'] + SRCS:
     o = os.path.join(b, 'start.o' if s == 'start.S' else os.path.basename(s) + '.o')
     tool('gcc', *ARCH, *CFLAGS, *(['-DUART_DEBUG'] if '--uart' in sys.argv else []), *(['-DSIM'] if SIM else []), *inc, '-c', os.path.join(HERE, s), '-o', o)
