@@ -1,0 +1,6 @@
+Put the files of your Fade to Black (the PC CD version, 1995) in this folder: the DATA
+folder from the CD (or from the game's folder on a PC where it is installed), so that
+DATA\PLAYER.INI is here, with DELPHINE.INI and TRIGO.DAT from beside it, and the TEXT
+and VOICE folders if they are beside it too.
+Fade to Black needs the Pi Zero in the Next.
+Saved games are kept here too, in saves.
