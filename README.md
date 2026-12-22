@@ -62,15 +62,6 @@ Each room has one game at a time, and nobody can join once it has started. If yo
 - "Can't find the server" or "No response from server": check the address in **Server**.
 - "A game is on there: try later": others are playing, or your own last game hasn't ended there yet.
 
-## The hardware test
-(Not in the zip any more: only if you have `hwtest.bin` in `NEXTDOSVault\programs`, and `debug=1` in `nextdosvault.cfg`.)
-1. Open **Game** in the menu and choose **Hardware test**.
-2. The SRAM and Files lines should be green and say "good".
-3. Press Fire on the pad, or any key: you should hear a note, and a falling sound that moves from left to right.
-4. Keys, pad buttons and mouse movements show on the screen as you use them.
-
-A photo of the screen is the best way to report what you see.
-
 ## Using it
 
 **Open the menu:** F12 on a PS/2 keyboard, EXTEND + ENTER on the Next's keyboard, Start + Z on a Mega Drive pad, or the Drive button. A running game pauses while the menu is open, unless others are playing in it.
