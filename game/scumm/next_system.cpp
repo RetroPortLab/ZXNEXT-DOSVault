@@ -95,6 +95,8 @@ public:
 	int shouldReturnToLauncher() const override { return false; }
 	void resetReturnToLauncher() override {}
 	void resetQuit() override { g_nextQuit = false; }
+	void clear();                          // what the player did so far is not wanted
+
 	Common::Keymapper *getKeymapper() override { return nullptr; }
 	Common::Keymap *getGlobalKeymap() override { return nullptr; }
 
@@ -111,13 +113,17 @@ private:
 	uint32 _repeatAt = 0;
 
 	void purge(bool mouse);
-	void moved();
+	void moved(int dx, int dy);
 	void buttons(int now);
 	void key(int code, bool down, bool repeat = false);
 	void steer();
+#ifdef NEXT_REBEL
+	void action(Scumm::ScummAction what, bool down);
+#endif
 };
 
 static NextEvents *_events;
+static Common::EventObserver *_observer;       // (Rebel Assault looks at the events before the engine does)
 
 void NextEvents::purge(bool mouse) {
 	Common::Queue<Common::Event> keep;
@@ -132,13 +138,37 @@ void NextEvents::purge(bool mouse) {
 		_queue.push(keep.pop());
 }
 
-void NextEvents::moved() {
+void NextEvents::clear() {
+	Common::Queue<Common::Event> keep;
+	while (!_queue.empty()) {
+		const Common::Event e = _queue.pop();
+		if (e.type == Common::EVENT_LBUTTONUP || e.type == Common::EVENT_RBUTTONUP || e.type == Common::EVENT_CUSTOM_ENGINE_ACTION_END)
+			keep.push(e);
+	}
+	while (!keep.empty())
+		_queue.push(keep.pop());
+}
+
+#ifdef NEXT_REBEL
+// Rebel Assault: the keys are what a game pad's cross and buttons are to ScummVM
+void NextEvents::action(Scumm::ScummAction what, bool down) {
+	Common::Event e;
+	e.type = down ? Common::EVENT_CUSTOM_ENGINE_ACTION_START : Common::EVENT_CUSTOM_ENGINE_ACTION_END;
+	e.customType = what;
+	_queue.push(e);
+}
+#endif
+
+void NextEvents::moved(int dx, int dy) {
 	Common::Event e;
 	e.type = Common::EVENT_MOUSEMOVE;
 	e.mouse = getMousePos();
 	// (one is enough: the engine looks only at where it is)
-	if (!_queue.empty() && _queue.back().type == Common::EVENT_MOUSEMOVE)
+	e.relMouse = Common::Point(dx, dy);
+	if (!_queue.empty() && _queue.back().type == Common::EVENT_MOUSEMOVE) {
 		_queue.back().mouse = e.mouse;
+		_queue.back().relMouse += e.relMouse;
+	}
 	else
 		_queue.push(e);
 }
@@ -166,6 +196,15 @@ void NextEvents::key(int code, bool down, bool repeat) {
 	using namespace Common;
 	int mod = 0;
 	switch (code) {
+#ifdef NEXT_REBEL
+	case 0xC8: action(Scumm::kScummActionInsaneUp, down); return;
+	case 0xD0: action(Scumm::kScummActionInsaneDown, down); return;
+	case 0xCB: action(Scumm::kScummActionInsaneLeft, down); return;
+	case 0xCD: action(Scumm::kScummActionInsaneRight, down); return;
+	case 0x52: case 0x1D: case 0x9D: action(Scumm::kScummActionInsaneAttack, down); return;
+	case 0x53: case 0x38: case 0xB8: action(Scumm::kScummActionInsaneSwitch, down); return;
+	case 0x01: action(Scumm::kScummActionInsaneSkip, down); return;
+#else
 	case 0xC8: case 0xD0: case 0xCB: case 0xCD: {
 		const uint bit = code == 0xC8 ? 1 : code == 0xD0 ? 2 : code == 0xCB ? 4 : 8;
 		if (down) {
@@ -187,6 +226,7 @@ void NextEvents::key(int code, bool down, bool repeat) {
 		_keyButtons = down ? _keyButtons | 2 : _keyButtons & ~2;
 		buttons(_mouseButtons | _keyButtons);
 		return;
+#endif
 	case 0x2A: case 0x36: mod = KBD_SHIFT; break;
 	}
 	if (mod) {
@@ -222,7 +262,7 @@ void NextEvents::key(int code, bool down, bool repeat) {
 	}
 
 	Event e;
-#ifdef NEXT_ONLY_V7                             // (Full Throttle's Shift+V: wins a fight on the road)
+#if defined(NEXT_ONLY_V7) && !defined(NEXT_REBEL)  // (Full Throttle's Shift+V: wins a fight on the road)
 	if (code == 0x2F && (!down || _mods & KBD_SHIFT) && !repeat) {
 		e.type = down ? EVENT_CUSTOM_ENGINE_ACTION_START : EVENT_CUSTOM_ENGINE_ACTION_END;
 		e.customType = Scumm::kScummActionInsaneCheat;
@@ -267,7 +307,7 @@ void NextEvents::steer() {
 	_fy -= dy * 256;
 	_cursor.x = CLIP(_cursor.x + dx, 0, W - 1);
 	_cursor.y = CLIP(_cursor.y + dy, 0, H - 1);
-	moved();
+	moved(dx, dy);
 }
 
 void NextEvents::read() {
@@ -280,7 +320,7 @@ void NextEvents::read() {
 			if (e.dx || e.dy) {
 				_cursor.x = CLIP(_cursor.x + e.dx, 0, W - 1);
 				_cursor.y = CLIP(_cursor.y - e.dy, 0, H - 1);
-				moved();
+				moved(e.dx, -e.dy);
 			}
 			_mouseButtons = e.buttons & 3;
 			buttons(_mouseButtons | _keyButtons);
@@ -295,18 +335,27 @@ void NextEvents::read() {
 bool NextEvents::pollEvent(Common::Event &event) {
 	nextSoundPump();
 	read();
-	if (_queue.empty())
-		return false;
-	event = _queue.pop();
-	return true;
+	while (!_queue.empty()) {
+		event = _queue.pop();
+		if (!_observer || !_observer->notifyEvent(event))
+			return true;
+	}
+	return false;
 }
 
 Common::EventManager::~EventManager() {}
 
-// (no keymapper: nothing looks at the events before the engine does)
+// (no keymapper: only Rebel Assault looks at the events before the engine does)
 namespace Common {
 EventDispatcher::EventDispatcher() {}
 EventDispatcher::~EventDispatcher() {}
+void EventDispatcher::registerObserver(EventObserver *obs, uint, bool, bool) { _observer = obs; }
+void EventDispatcher::unregisterObserver(EventObserver *obs) {
+	if (_observer == obs)
+		_observer = nullptr;
+}
+void EventDispatcher::clearEvents() { _events->clear(); }
+EventObserver::~EventObserver() {}
 }
 
 // ------------------------------------------------------------ no CD music

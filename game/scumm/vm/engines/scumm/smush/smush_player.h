@@ -141,7 +141,7 @@ private:
 		int32 sdatSize;
 
 		// NEXTDOSVAULT: the sound stays in the film's file: where its parts are
-		struct Piece { int32 start, pos; };    // its first sample, that one's place in the file
+		struct Piece { int32 start, pos; Common::SharedPtr<Common::Array<uint8> > mem; };  // its first sample, that one's place in the file (or a copy, if it isn't in one)
 		Common::Array<Piece> pieces;
 		Common::SharedPtr<ScummFile> file;
 		int32 cacheAt, cacheSize;              // what the cache holds
@@ -152,7 +152,7 @@ private:
 	Common::String _audioFileName, _baseName;
 	uint32 _backBufSize;                       // the screen's second buffer, given up for the film's
 	uint8 *_feedBuf;                           // the part being fed (its start), and its place in the file
-	int32 _feedPos;
+	int32 _feedPos;                            // (-1: not in a file)
 	const Common::SharedPtr<ScummFile> &openAudioFile();
 	void feedAudioFrom(Common::SeekableReadStream &b, int32 subSize);
 	void addPiece(int trk, const uint8 *srcBuf, int32 size);

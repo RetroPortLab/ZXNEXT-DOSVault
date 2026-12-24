@@ -1944,6 +1944,8 @@ void SmushPlayer::addPiece(int trk, const uint8 *srcBuf, int32 size) {
 	SmushAudioTrack::Piece p;
 	p.start = _smushTracks[trk].availableSize;
 	p.pos = _feedPos + (srcBuf - _feedBuf);
+	if (_feedPos < 0)                          // (Rebel Assault II: films kept in memory)
+		p.mem = Common::SharedPtr<Common::Array<uint8> >(new Common::Array<uint8>(srcBuf, size));
 	_smushTracks[trk].pieces.push_back(p);
 }
 
@@ -1969,8 +1971,12 @@ uint8 *SmushPlayer::trackData(int trk, int32 offset, int32 size) {
 			const int32 at = offset + have - t.pieces[lo].start;
 			const int32 end = lo + 1 < (int)t.pieces.size() ? t.pieces[lo + 1].start : t.availableSize;
 			const int32 n = MIN<int32>(want - have, end - (offset + have));
-			t.file->seek(t.pieces[lo].pos + at, SEEK_SET);
-			t.file->read(t.cache + have, n);
+			if (t.pieces[lo].mem) {
+				memcpy(t.cache + have, t.pieces[lo].mem->begin() + at, n);
+			} else {
+				t.file->seek(t.pieces[lo].pos + at, SEEK_SET);
+				t.file->read(t.cache + have, n);
+			}
 			have += n;
 			++lo;
 		}

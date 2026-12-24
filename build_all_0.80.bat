@@ -10,12 +10,12 @@ rem From a card set up before 0.37 it moves the old games folder, pilink.bin and
 rem SoundFont (.sf2) out of the machines folder, and puts both folders' names right.
 rem A SoundFont in sdcard\nextdosvault or sdcard\machines\nextdosvault (.sf2, the instruments for General MIDI
 rem music) goes to the SD card too, but not into the release.
-rem This file is named for the version (build_all_0.79.bat now) and is renamed
+rem This file is named for the version (build_all_0.80.bat now) and is renamed
 rem with every one.
 rem It also makes a release named after ..\VERSION (0.67: the one place it is
 rem written; corever checks the .bit's version first, NextCores\tools_misc\corever):
 rem release\ZXNEXT-DOSVAULT v0.67\ (the files as they go on the SD card) and
-rem release\ZXNEXT-DOSVAULT v0.79.zip.
+rem release\ZXNEXT-DOSVAULT v0.80.zip.
 rem Vivado's output goes to vivado\build\vivado.log too.
 rem If the build fails, vivado\build\utilization_synth_hier.rpt says how
 rem big each part came out (it is written before placing).

@@ -1,6 +1,8 @@
-# ZXNEXT-DOSVAULT v0.79
+# ZXNEXT-DOSVAULT v0.80
 
-A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny, Duke Nukem 3D, Theme Park, Quake, Fade to Black, Tomb Raider, Magic Carpet, and the LucasArts adventures from Maniac Mansion to The Dig.
+A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny, Duke Nukem 3D, Theme Park, Quake, Fade to Black, Tomb Raider, Magic Carpet, and the LucasArts adventures from Maniac Mansion to The Dig, and Rebel Assault 1 and 2.
+
+New in 0.80: Star Wars: Rebel Assault (1993) and Rebel Assault II (1995), a first version: the films, music and controls are in, but the missions have not been played through on a Next yet. They do not need the Pi Zero.
 
 New in 0.79: The Dig (LucasArts, 1995), with its films, speech and music. It does not need the Pi Zero.
 
@@ -34,6 +36,8 @@ New in 0.67: the core is ready for core updates: it now carries its version numb
    | Sam & Max Hit the Road | `samnmax` | `SAMNMAX.000`, `SAMNMAX.001`, and `MONSTER.SOU` for speech |
    | Full Throttle | `throttle` | `FT.LA0`, `FT.LA1`, `MONSTER.SOU`, and the `DATA` and `VIDEO` folders (all in the `RESOURCE` folder of the CD). The PC demo works too (`FT.000`, `FT.001`, `MONSTER.SOU`, `DATA` and `VIDEO`) |
    | The Dig | `dig` | `DIG.LA0`, `DIG.LA1`, `DIGMUSIC.BUN`, `DIGVOICE.BUN`, and the `VIDEO` folder (all in the `DIG` folder of the CD). The PC demo works too (`DIG.LA0`, `DIG.LA1`, `AUDIO` and `VIDEO`) |
+   | Rebel Assault | `rebel1` | everything on the CD: `ASSAULT.EXE` with the folders beside it (`OPEN`, `SYS`, `LVL1` to `LVL15`, `CUT1` and so on) |
+   | Rebel Assault II | `rebel2` | everything on both CDs, put together in the one folder: `REBEL2.EXE` with the folders beside it (`OPEN`, `SYSTM` and the levels' folders) |
 
    These are the original PC versions, not the remastered ones. Add-ons go with their game, or in folders inside its folder.
 3. Choose **NEXTDOSVAULT** from the Next's cores menu.
@@ -139,6 +143,8 @@ Brightness, the volumes, AdLib or General MIDI, add-ons, the mouse and everythin
 
 **The LucasArts adventures:** the cursor keys move the pointer, faster the longer you hold them; SYMBOL SHIFT is the left button and GRAPH the right one. A mouse works too. "." skips a line of talk, BREAK skips a scene, Space pauses, and + and - change how fast the text goes. EXTEND+5 opens the game's own menu, where you save, load and leave the game: in most of them, to save, choose Save, click a line, type a name and press Enter. In The Dig, the small button at the bottom left of the screen, or the right button, opens what you carry. Maniac Mansion, Zak McKracken, Loom and Indiana Jones and the Last Crusade have a save screen of their own on the same keys. In Maniac Mansion and Zak McKracken, EXTEND+1, 2 and 3 change who you play. On the pad, the D-pad moves the pointer, and the buttons can be changed on the Controls page. Saved games are kept in `lucasarts\saves`. With General MIDI chosen on the Sound page the music plays on the SoundFont's instruments. In Full Throttle, hold the left button on something to get the skull, fist and boot, move to the one you want and let go; the right button shows what you carry. In the fights on the road the pointer steers, the left button hits and the right one changes weapon; CAPS SHIFT+V wins a fight for you, as in the original. BREAK skips a film.
 
+**Rebel Assault 1 and 2:** the cursor keys steer the ship or the sight, SYMBOL SHIFT fires, and GRAPH is the second button (in Rebel Assault II, take cover). In the menus the cursor keys choose, Enter or SYMBOL SHIFT accepts and BREAK goes back. BREAK also skips a film. In Rebel Assault II, Space pauses. On the pad, the D-pad steers, B fires and C is the second button; the buttons can be changed on the Controls page. A mouse works too. Rebel Assault keeps the last chapter you reached: EXTEND+5 goes on from it. Rebel Assault II keeps your pilots' progress by itself. Both are kept in `lucasarts\saves`.
+
 **Pi Zero memory:** 0.61 tried sending the Next's pages to the Pi in one quick stream, but on a real Next the Pi misread too many of them (Tomb Raider's textures came out scrambled), so from 0.63 the pages go a word at a time again, as before. New in 0.65: when Tomb Raider hands the Pi a batch of work, only the part of the last page that holds it is sent, not the whole page, so the Next spends much less time waiting on the link and Tomb Raider runs faster (about 15% in busy views). The core, the Pi's program (`pilink.bin`) and the game must all be from 0.65 for this; with any older one, whole pages go as before.
 
 **The Next's keyboard:** CAPS SHIFT is Shift, SYMBOL SHIFT is Ctrl, GRAPH is Alt, CAPS LOCK is Tab, EDIT and BREAK are Esc. EXTEND with a number is F1 to F10. EXTEND with V, B, N and M gives / \ [ and ], and EXTEND with C gives ` (which opens Quake's console).
@@ -163,8 +169,8 @@ Brightness, the volumes, AdLib or General MIDI, add-ons, the mouse and everythin
 - f2bgl by Gregory Montoir: the new program for Fade to Black's files that this core runs, used with his permission
 - Tomb Raider by Core Design
 - OpenLara by Timur Gagiev (XProger): the new program for Tomb Raider's files that this core runs
-- Indiana Jones and the Fate of Atlantis, Indiana Jones and the Last Crusade, The Secret of Monkey Island, Monkey Island 2, Day of the Tentacle, Sam & Max Hit the Road, Full Throttle, The Dig, Loom, Maniac Mansion and Zak McKracken by Lucasfilm Games and LucasArts
-- ScummVM by the ScummVM team: its SCUMM engine runs the LucasArts adventures
+- Indiana Jones and the Fate of Atlantis, Indiana Jones and the Last Crusade, The Secret of Monkey Island, Monkey Island 2, Day of the Tentacle, Sam & Max Hit the Road, Full Throttle, The Dig, Rebel Assault, Rebel Assault II, Loom, Maniac Mansion and Zak McKracken by Lucasfilm Games and LucasArts
+- ScummVM by the ScummVM team: its SCUMM engine runs the LucasArts adventures and Rebel Assault
 - Magic Carpet by Bullfrog Productions
 - Magic-Carpet-port by jessperler88: the new program for Magic Carpet's files that this core runs
 - Chocolate Doom by Simon Howard and others: the version of Doom, Heretic, Hexen and Strife this core runs

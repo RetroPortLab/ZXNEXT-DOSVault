@@ -18,7 +18,8 @@ prog = sys.argv[1] if len(sys.argv) > 1 else 'scumm'
 out = os.path.join(HERE, 'game', 'build', prog)
 objs = [o.strip('"') for o in open(os.path.join(out, 'objs.txt')).read().split() if 'next_missing' not in o]
 arch = build.words(os.path.join(HERE, 'game', prog, 'arch.txt'))
-code, text = build.run('gcc', *arch, '-nostartfiles', '-Wl,--gc-sections', '-Wl,--no-demangle', '-Wl,--noinhibit-exec',
+wrap = [f for f in build.words(os.path.join(HERE, 'game', prog, 'flags.txt')) if f.startswith('-Wl,')]
+code, text = build.run('gcc', *arch, *wrap, '-nostartfiles', '-Wl,--gc-sections', '-Wl,--no-demangle', '-Wl,--noinhibit-exec',
                        '-T', os.path.join(out, 'game.ld'), *objs, '-lm', '-o', os.path.join(out, 'missing.elf'))
 names = sorted(set(re.findall(r"undefined reference to [`'](\w+)'", text)) - {'next_missing_called'})
 with open(os.path.join(HERE, 'game', prog, 'next_missing.S'), 'w', newline='\n') as f:

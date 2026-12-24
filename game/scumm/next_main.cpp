@@ -117,6 +117,15 @@ static void settings() {
 	ConfMan.registerDefault("enable_competitive_mods", false);
 	ConfMan.registerDefault("disable_mi2_ni_demo", false);
 	ConfMan.registerDefault("tts_enabled", false);
+#ifdef NEXT_REBEL
+	static const char *const rebel[] = { "rebel1_restored_content", "rebel2_hires", "rebel2_yoda_mode", "rebel2_restored_content" };
+	for (uint i = 0; i < ARRAYSIZE(rebel); ++i)
+		ConfMan.registerDefault(rebel[i], false);
+	const bool test = ng_arg("cheat", 0) != nullptr;   // (tests: all chapters, no damage)
+	static const char *const cheats[] = { "rebel1_unlock_all", "rebel1_no_damage", "rebel2_unlock_all", "rebel2_no_damage" };
+	for (uint i = 0; i < ARRAYSIZE(cheats); ++i)
+		ConfMan.registerDefault(cheats[i], test);
+#endif
 	ConfMan.registerDefault("loom_overture_ticks", 0);
 	ConfMan.registerDefault("mi1_intro_adjustment", 0);
 	ConfMan.registerDefault("mi1_outlook_adjustment", 0);
@@ -179,6 +188,17 @@ int main(int argc, char **argv) {
 	Scumm::DetectorResult res;
 	if (!nextDetect(folder, file, res))
 		ng_exit("This is not a game that this program knows");
+#ifdef NEXT_REBEL
+	// (the program file alone is not enough: the films are in the CD's folders)
+	Common::SeekableReadStream *film = nextOpen(folder + "open/o1logo.anm");
+	if (!film)
+		film = nextOpen(folder + "open/o_open_a.san");
+	if (!film)
+		film = nextOpen(folder + "open/o_demo.san");
+	if (!film)
+		ng_exit("The game's folders (OPEN, SYS...) are missing");
+	delete film;
+#endif
 
 	settings();
 	ConfMan.loadDefaultConfigFile("");

@@ -60,7 +60,7 @@ bool nextDetect(const Common::String &folder, const Common::String &file, Detect
 	const GameFilenamePattern *pattern = nullptr;
 	for (int pass = 0; pass < 2 && !pattern; ++pass) {
 		for (const GameFilenamePattern *p = gameFilenamesTable; p->gameid && !pattern; ++p) {
-			if (p->genMethod != kGenDiskNum && p->genMethod != kGenRoomNum && p->genMethod != kGenDiskNumSteam && p->genMethod != kGenRoomNumSteam)
+			if ((p->genMethod != kGenUnchanged || strncmp(p->gameid, "rebel", 5) || p->platform != Common::kPlatformDOS) && p->genMethod != kGenDiskNum && p->genMethod != kGenRoomNum && p->genMethod != kGenDiskNumSteam && p->genMethod != kGenRoomNumSteam)
 				continue;
 			if (!Common::String::format(p->pattern, 0).equalsIgnoreCase(file) || (!game.empty() && !game.equalsIgnoreCase(p->gameid)))
 				continue;
@@ -77,13 +77,16 @@ bool nextDetect(const Common::String &folder, const Common::String &file, Detect
 	res.fp.genMethod = pattern->genMethod;
 
 	const char *variant = m ? m->variant : pattern->variant ? pattern->variant : "";
+	// (Rebel Assault II's preview film: a demo with that film and no game text)
+	if (!m && !strcmp(pattern->gameid, "rebel2") && there(folder + "open/o_demo.san") && !there(folder + "systm/game.trs"))
+		variant = "Demo";
 	// (the first bytes tell the old games' versions apart, as in ScummVM's testGame)
 	if (!m && !*variant && file.equalsIgnoreCase("00.lfl")) {
 		const bool old = head[0] == 0xFF && head[1] == 0xFE, first = game.equalsIgnoreCase("maniac") || game.equalsIgnoreCase("zak");
 		variant = head[0] == 0xCE && head[1] == 0xF5 ? "V1" : first ? "V2" : old ? "EGA" : "VGA";
 	}
 	// (the CD version of such a game has its speech in a file of its own)
-	if (!m && !*variant && !there(folder + "monster.sou") && !there(folder + "monster.sog"))
+	if (!m && !*variant && pattern->genMethod != kGenUnchanged && !there(folder + "monster.sou") && !there(folder + "monster.sog"))
 		variant = "Floppy";
 	const GameSettings *found = nullptr;
 	for (const GameSettings *g = gameVariantsTable; g->gameid; ++g) {

@@ -68,6 +68,7 @@ protected:
 public:
 	NutRenderer(ScummEngine *vm, const char *filename = nullptr);
 	virtual ~NutRenderer();
+	virtual bool isRebel2() const { return false; } // NEXTDOSVAULT: (no dynamic_cast)
 	void loadFontFromData(const byte *data, int32 dataSize);
 	int getNumChars() const { return _numChars; }
 
