@@ -10,12 +10,12 @@ rem From a card set up before 0.37 it moves the old games folder, pilink.bin and
 rem SoundFont (.sf2) out of the machines folder, and puts both folders' names right.
 rem A SoundFont in sdcard\nextdosvault or sdcard\machines\nextdosvault (.sf2, the instruments for General MIDI
 rem music) goes to the SD card too, but not into the release.
-rem This file is named for the version (build_all_0.68.bat now) and is renamed
+rem This file is named for the version (build_all_0.69.bat now) and is renamed
 rem with every one.
 rem It also makes a release named after ..\VERSION (0.67: the one place it is
 rem written; corever checks the .bit's version first, NextCores\tools_misc\corever):
 rem release\ZXNEXT-DOSVAULT v0.67\ (the files as they go on the SD card) and
-rem release\ZXNEXT-DOSVAULT v0.68.zip.
+rem release\ZXNEXT-DOSVAULT v0.69.zip.
 rem Vivado's output goes to vivado\build\vivado.log too.
 rem If the build fails, vivado\build\utilization_synth_hier.rpt says how
 rem big each part came out (it is written before placing).
@@ -135,8 +135,8 @@ for %%L in (D E F G H I J K L M N O P Q R S T U V W X Y Z) do (
 		if exist "%%L:\NEXTDOSVault\nextdosvault.cfg" (
 			findstr /b /c:"debug=1" "%%L:\NEXTDOSVault\nextdosvault.cfg" >nul || powershell -NoProfile -Command "$f='%%L:\NEXTDOSVault\nextdosvault.cfg'; @(Get-Content $f | Where-Object { $_ -notmatch '^debug=' }) + 'debug=1' | Set-Content -Encoding ascii $f" && echo   debug=1 in NEXTDOSVault\nextdosvault.cfg
 		) else ( >"%%L:\NEXTDOSVault\nextdosvault.cfg" echo debug=1)
-		rem (Tyke's own Tomb Raider and Fade to Black files from ..\testdata, for testing on his card only: never in the release)
-		for %%T in (tombraider fadeblack) do if exist "..\..\testdata\%%T\" if not exist "%%L:\NEXTDOSVault\%%T\DATA\" (
+		rem (Tyke's own Tomb Raider, Fade to Black and Magic Carpet files from ..\testdata, for testing on his card only: never in the release)
+		for %%T in (tombraider fadeblack magiccarpet) do if exist "..\..\testdata\%%T\" if not exist "%%L:\NEXTDOSVault\%%T\DATA\" (
 			xcopy /e /i /q /y "..\..\testdata\%%T" "%%L:\NEXTDOSVault\%%T" >nul && echo   NEXTDOSVault\%%T from testdata
 		)
 	)

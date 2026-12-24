@@ -1,0 +1,5 @@
+Put the files of your Magic Carpet (the PC version, Bullfrog 1994) in this folder: the
+game's folder from the CD or from a PC where it is installed, so that
+carpet.exe is here with the data and levels folders beside it (and intro and movie if
+you have them). The core reads what it needs from your own carpet.exe.
+Saved games are kept here too, in saves.
