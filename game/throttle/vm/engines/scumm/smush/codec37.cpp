@@ -24,18 +24,44 @@
 #include "common/textconsole.h"
 #include "common/util.h"
 #include "scumm/bomp.h"
+#include "scumm/scumm.h"
+#include "scumm/resource.h"
 #include "scumm/smush/codec37.h"
 
 namespace Scumm {
+
+// (two pictures of 320x200 with 62 lines around each; the longest compressed
+// picture has 74104 bytes)
+static byte *filmMemory;
+static const uint32 filmMemorySize[2] = { 320 * 200 * 2 + 0x13600, 76000 };
+
+bool nextFilmMemoryTake() {
+	if (!filmMemory)
+		filmMemory = g_scumm->_res->allocLarge(filmMemorySize[0] + filmMemorySize[1], true);
+	return filmMemory != nullptr;
+}
+
+void nextFilmMemoryGiveBack() {
+	free(filmMemory);
+	filmMemory = nullptr;
+}
+
+byte *nextFilmMemory(uint32 size, FilmMemory what) {
+	return filmMemory && size <= filmMemorySize[what] ? filmMemory + (what ? filmMemorySize[0] : 0) : nullptr;
+}
 
 SmushDeltaBlocksDecoder::SmushDeltaBlocksDecoder(int width, int height, bool rebel2Variant) {
 	_rebel2Variant = rebel2Variant;
 	_width = width;
 	_height = height;
 	_frameSize = _width * _height;
-	_deltaSize = _frameSize * 3 + 0x13600;
-	_deltaBuf = (byte *)calloc(_deltaSize, sizeof(byte));
+	_deltaSize = _frameSize * 2 + 0x13600; // NEXTDOSVAULT: was for three pictures
+	_deltaBuf = nextFilmMemory(_deltaSize, kFilmMemoryDecoder);
 	if (_deltaBuf == nullptr)
+		_deltaBuf = (byte *)malloc(_deltaSize);
+	if (_deltaBuf)
+		memset(_deltaBuf, 0, _deltaSize);
+	else
 		error("SmushDeltaBlocksDecoder::SmushDeltaBlocksDecoder(): ERROR: Unable to allocate decoder buffer.");
 	_deltaBufs[0] = _deltaBuf + 0x4D80;
 	_deltaBufs[1] = _deltaBuf + 0xE880 + _frameSize;
@@ -56,7 +82,8 @@ SmushDeltaBlocksDecoder::~SmushDeltaBlocksDecoder() {
 		_tableLastIndex = -1;
 	}
 	if (_deltaBuf) {
-		free(_deltaBuf);
+		if (_deltaBuf != filmMemory)
+			free(_deltaBuf);
 		_deltaSize = 0;
 		_deltaBuf = nullptr;
 		_deltaBufs[0] = nullptr;

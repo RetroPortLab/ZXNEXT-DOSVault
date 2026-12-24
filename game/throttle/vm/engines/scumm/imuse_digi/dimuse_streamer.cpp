@@ -82,6 +82,7 @@ int IMuseDigital::streamerClearSoundInStream(IMuseDigiStream *streamPtr) {
 }
 
 int IMuseDigital::streamerProcessStreams() {
+	filmPump();
 	if (!_isEarlyDiMUSE)
 		dispatchPredictFirstStream();
 
@@ -281,6 +282,9 @@ int IMuseDigital::streamerFeedStream(IMuseDigiStream *streamPtr, uint8 *srcBuf, 
 }
 
 int IMuseDigital::streamerFetchData(IMuseDigiStream *streamPtr) {
+	if (streamPtr->soundId > DIMUSE_SMUSH_SOUNDID && _filmSounds[streamPtr->bufId].file)
+		return 0;                          // (filmPump() does it: a film whose sound comes late isn't at its end)
+
 	if (!_isEarlyDiMUSE && streamPtr->endOffset == 0) {
 		streamPtr->endOffset = _filesHandler->seek(streamPtr->soundId, 0, SEEK_END, streamPtr->bufId);
 	}
@@ -381,6 +385,87 @@ void IMuseDigital::streamerSetLoopFlag(IMuseDigiStream *streamPtr, int offset) {
 
 void IMuseDigital::streamerRemoveLoopFlag(IMuseDigiStream *streamPtr) {
 	streamPtr->vocLoopFlag = 0;
+}
+
+// ---------------------------------------------------------------- NEXTDOSVAULT
+IMuseDigiStream *IMuseDigital::filmStream(int bufId) {
+	for (int l = 0; l < DIMUSE_MAX_STREAMS; l++) {
+		if (_streams[l].soundId == DIMUSE_SMUSH_SOUNDID + bufId && _streams[l].bufId == bufId)
+			return &_streams[l];
+	}
+	return nullptr;
+}
+
+// The next part of a film's sound is at this place in its file
+void IMuseDigital::filmFeed(int bufId, bool isStart, const Common::SharedPtr<ScummFile> &file, uint32 at, int32 size, int paused) {
+	FilmSound &f = _filmSounds[bufId];
+	if (isStart) {
+		f.first = f.count = 0;
+		f.file = file;
+	}
+	if (f.count < FilmSound::kPieces && size > 0) {
+		const int i = (f.first + f.count) % FilmSound::kPieces;
+		f.pieces[i].at = at;
+		f.pieces[i].size = size;
+		f.count++;
+	}
+	f.paused = paused;
+	filmPump();
+}
+
+// The film is over: what is still in its lists is all there is
+void IMuseDigital::filmEnd() {
+	for (int bufId = 1; bufId < 4; bufId++)
+		_filmSounds[bufId].paused = 1;
+	filmPump();
+}
+
+// Fills the buffers from the films' files, 16 KB each at most
+void IMuseDigital::filmPump() {
+	for (int bufId = 1; bufId < 4; bufId++) {
+		FilmSound &f = _filmSounds[bufId];
+		if (!f.file)
+			continue;
+		IMuseDigiStream *s = filmStream(bufId);
+		if (!s) {                          // (another sound has the buffer)
+			f.count = 0;
+			f.file.reset();
+			continue;
+		}
+		int32 left = 16384;
+		while (f.count && left > 0) {
+			_mutex->lock();
+			int32 room = s->readIndex - s->loadIndex;
+			if (room <= 0)
+				room += s->bufFreeSize;
+			const int32 at = s->loadIndex;
+			_mutex->unlock();
+
+			int32 size = MIN<int32>(f.pieces[f.first].size, room - 16);
+			size = MIN<int32>(MIN<int32>(size, left), s->bufFreeSize - at);
+			if (size <= 0)
+				break;
+			f.file->seek(f.pieces[f.first].at, SEEK_SET);
+			if (f.file->read(&s->buf[at], size) != (uint32)size) {
+				f.count = 0;
+				break;
+			}
+			_mutex->lock();
+			if (filmStream(bufId) == s) {
+				s->curOffset += size;
+				s->loadIndex = at + size == s->bufFreeSize ? 0 : at + size;
+			}
+			_mutex->unlock();
+			left -= size;
+			f.pieces[f.first].at += size;
+			f.pieces[f.first].size -= size;
+			if (!f.pieces[f.first].size) {
+				f.first = (f.first + 1) % FilmSound::kPieces;
+				f.count--;
+			}
+		}
+		s->paused = f.count ? 0 : f.paused;
+	}
 }
 
 } // End of namespace Scumm

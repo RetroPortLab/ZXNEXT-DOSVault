@@ -82,7 +82,7 @@ def build(name, sim):
     own_ld = os.path.join(src, 'game.ld')          # (a game may lay out the SRAM its own way: Quake)
     with open(ld, 'w') as f: f.write(open(own_ld if os.path.exists(own_ld) else os.path.join(lib, 'game.ld')).read().replace('*(.text.start)', '*(.text.start) ' + hot))
     with open(os.path.join(out, 'objs.txt'), 'w') as f: f.write('\n'.join('"%s"' % o.replace('\\', '/') for o in objs))
-    must('gcc', *arch, *CFLAGS, *syslib, *[f for f in extra if f.startswith(('-flto', '-O'))], '-nostartfiles', '-Wl,--gc-sections', '-Wl,--no-warn-rwx-segments', '-T', ld,
+    must('gcc', *arch, *CFLAGS, *syslib, *[f for f in extra if f.startswith(('-flto', '-O', '-Wl,'))], '-nostartfiles', '-Wl,--gc-sections', '-Wl,--no-warn-rwx-segments', '-T', ld,
          '-Wl,-Map=' + elf + '.map', '@' + os.path.join(out, 'objs.txt').replace('\\', '/'), '-lm', '-o', elf)
     b = os.path.join(HERE, 'build', name + '_sim.bin') if sim else os.path.join(HERE, 'bin', name + '.bin')
     must('objcopy', '-O', 'binary', elf, b)

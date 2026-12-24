@@ -31,31 +31,62 @@ namespace Scumm {
 
 BundleDirCache::BundleDirCache(const ScummEngine *vm) : _vm(vm) {
 	for (int fileId = 0; fileId < ARRAYSIZE(_bundleDirCache); fileId++) {
-		_bundleDirCache[fileId].bundleTable = nullptr;
+		_bundleDirCache[fileId].hashes = nullptr;
 		_bundleDirCache[fileId].fileName[0] = 0;
 		_bundleDirCache[fileId].numFiles = 0;
 		_bundleDirCache[fileId].isCompressed = false;
-		_bundleDirCache[fileId].indexTable = nullptr;
 	}
 }
 
 BundleDirCache::~BundleDirCache() {
 	for (int fileId = 0; fileId < ARRAYSIZE(_bundleDirCache); fileId++) {
-		free(_bundleDirCache[fileId].bundleTable);
-		free(_bundleDirCache[fileId].indexTable);
+		free(_bundleDirCache[fileId].hashes);
 	}
 }
 
-BundleDirCache::AudioTable *BundleDirCache::getTable(int slot) {
-	return _bundleDirCache[slot].bundleTable;
+static uint32 hashOfName(const char *name) {
+	uint32 h = 2166136261u;
+	while (*name)
+		h = (h ^ tolower((byte)*name++)) * 16777619u;
+	return h;
+}
+
+static void readEntry(BaseScummFile &file, bool isCompressed, BundleDirCache::AudioTable &entry) {
+	char *name = entry.filename;
+	if (isCompressed) {
+		file.read(name, 24);
+		name[23] = 0;
+	} else {
+		byte raw[12];
+		file.read(raw, 12);
+		for (int i = 0; i < 12; i++) {
+			if (i == 8)
+				*name++ = '.';
+			if (raw[i])
+				*name++ = raw[i];
+		}
+		*name = 0;
+	}
+	entry.offset = file.readUint32BE();
+	entry.size = file.readUint32BE();
+}
+
+bool BundleDirCache::find(int slot, BaseScummFile *file, const char *name, AudioTable &entry) {
+	const FileDirCache &dir = _bundleDirCache[slot];
+	const uint32 hash = hashOfName(name);
+	for (int32 i = 0; i < dir.numFiles; i++) {
+		if (dir.hashes[i] != hash)
+			continue;
+		file->seek(dir.dirOffset + i * (dir.isCompressed ? 32 : 20), SEEK_SET);
+		readEntry(*file, dir.isCompressed, entry);
+		if (!scumm_stricmp(name, entry.filename))
+			return true;
+	}
+	return false;
 }
 
 int32 BundleDirCache::getNumFiles(int slot) {
 	return _bundleDirCache[slot].numFiles;
-}
-
-BundleDirCache::IndexNode *BundleDirCache::getIndexTable(int slot) {
-	return _bundleDirCache[slot].indexTable;
 }
 
 bool BundleDirCache::isSndDataExtComp(int slot) {
@@ -69,7 +100,7 @@ int BundleDirCache::matchFile(const char *filename) {
 	int fileId;
 
 	for (fileId = 0; fileId < ARRAYSIZE(_bundleDirCache); fileId++) {
-		if ((_bundleDirCache[fileId].bundleTable == nullptr) && (freeSlot == -1)) {
+		if ((_bundleDirCache[fileId].hashes == nullptr) && (freeSlot == -1)) {
 			freeSlot = fileId;
 		}
 		if (scumm_stricmp(filename, _bundleDirCache[fileId].fileName) == 0) {
@@ -94,43 +125,19 @@ int BundleDirCache::matchFile(const char *filename) {
 			_bundleDirCache[freeSlot].isCompressed = true;
 		offset = file.readUint32BE();
 
-		Common::strlcpy(_bundleDirCache[freeSlot].fileName, filename, sizeof(_bundleDirCache[freeSlot].fileName));
-		_bundleDirCache[freeSlot].numFiles = file.readUint32BE();
-		_bundleDirCache[freeSlot].bundleTable = (AudioTable *)malloc(_bundleDirCache[freeSlot].numFiles * sizeof(AudioTable));
-		assert(_bundleDirCache[freeSlot].bundleTable);
+		FileDirCache &dir = _bundleDirCache[freeSlot];
+		Common::strlcpy(dir.fileName, filename, sizeof(dir.fileName));
+		dir.numFiles = file.readUint32BE();
+		dir.dirOffset = offset;
+		dir.hashes = (uint32 *)malloc(dir.numFiles * sizeof(uint32));
+		assert(dir.hashes);
 
 		file.seek(offset, SEEK_SET);
-
-		_bundleDirCache[freeSlot].indexTable =
-				(IndexNode *)calloc(_bundleDirCache[freeSlot].numFiles, sizeof(IndexNode));
-		assert(_bundleDirCache[freeSlot].indexTable);
-
-		for (int32 i = 0; i < _bundleDirCache[freeSlot].numFiles; i++) {
-			char name[24], c;
-			int32 z = 0;
-			int32 z2;
-
-			if (tag == MKTAG('L','B','2','3')) {
-				file.read(_bundleDirCache[freeSlot].bundleTable[i].filename, 24);
-			} else {
-				for (z2 = 0; z2 < 8; z2++)
-					if ((c = file.readByte()) != 0)
-						name[z++] = c;
-				name[z++] = '.';
-				for (z2 = 0; z2 < 4; z2++)
-					if ((c = file.readByte()) != 0)
-						name[z++] = c;
-
-				name[z] = '\0';
-				Common::strlcpy(_bundleDirCache[freeSlot].bundleTable[i].filename, name, sizeof(_bundleDirCache[freeSlot].bundleTable[i].filename));
-			}
-			_bundleDirCache[freeSlot].bundleTable[i].offset = file.readUint32BE();
-			_bundleDirCache[freeSlot].bundleTable[i].size = file.readUint32BE();
-			Common::strlcpy(_bundleDirCache[freeSlot].indexTable[i].filename, _bundleDirCache[freeSlot].bundleTable[i].filename, sizeof(_bundleDirCache[freeSlot].indexTable[i].filename));
-			_bundleDirCache[freeSlot].indexTable[i].index = i;
+		for (int32 i = 0; i < dir.numFiles; i++) {
+			AudioTable entry;
+			readEntry(file, dir.isCompressed, entry);
+			dir.hashes[i] = hashOfName(entry.filename);
 		}
-		qsort(_bundleDirCache[freeSlot].indexTable, _bundleDirCache[freeSlot].numFiles,
-				sizeof(IndexNode), (int (*)(const void *, const void *))scumm_stricmp);
 		return freeSlot;
 	} else {
 		return fileId;
@@ -139,12 +146,11 @@ int BundleDirCache::matchFile(const char *filename) {
 
 BundleMgr::BundleMgr(const ScummEngine *vm, BundleDirCache *cache) {
 	_cache = cache;
-	_bundleTable = nullptr;
+	_sample.filename[0] = 0;
 	_compTable = nullptr;
 	_numFiles = 0;
 	_numCompItems = 0;
 	_lastBlockDecompressedSize = 0;
-	_curSampleId = -1;
 	_fileBundleId = -1;
 	_file = new ScummFile(vm);
 	_compInputBuff = nullptr;
@@ -156,14 +162,11 @@ BundleMgr::~BundleMgr() {
 }
 
 Common::SeekableReadStream *BundleMgr::getFile(const char *filename, int32 &offset, int32 &size) {
-	BundleDirCache::IndexNode target;
-	Common::strlcpy(target.filename, filename, sizeof(target.filename));
-	BundleDirCache::IndexNode *found = (BundleDirCache::IndexNode *)bsearch(&target, _indexTable, _numFiles,
-			sizeof(BundleDirCache::IndexNode), (int (*)(const void *, const void *))scumm_stricmp);
-	if (found) {
-		_file->seek(_bundleTable[found->index].offset, SEEK_SET);
-		offset = _bundleTable[found->index].offset;
-		size = _bundleTable[found->index].size;
+	BundleDirCache::AudioTable found;
+	if (_cache->find(_slot, _file, filename, found)) {
+		_file->seek(found.offset, SEEK_SET);
+		offset = found.offset;
+		size = found.size;
 		return _file;
 	}
 
@@ -188,9 +191,8 @@ bool BundleMgr::open(const char *filename, bool &isCompressed, bool errorFlag) {
 	isCompressed = _cache->isSndDataExtComp(slot);
 	_numFiles = _cache->getNumFiles(slot);
 	assert(_numFiles);
-	_bundleTable = _cache->getTable(slot);
-	_indexTable = _cache->getIndexTable(slot);
-	assert(_bundleTable);
+	_slot = slot;
+	_sample.filename[0] = 0;
 	_compTableLoaded = false;
 	_isUncompressed = false;
 	_outputSize = 0;
@@ -204,7 +206,7 @@ bool BundleMgr::open(const char *filename, bool &isCompressed, bool errorFlag) {
 void BundleMgr::close() {
 	if (_file->isOpen()) {
 		_file->close();
-		_bundleTable = nullptr;
+		_sample.filename[0] = 0;
 		_numFiles = 0;
 		_numCompItems = 0;
 		_lastBlockDecompressedSize = 0;
@@ -213,7 +215,6 @@ void BundleMgr::close() {
 		_isUncompressed = false;
 		_lastBlock = -1;
 		_outputSize = 0;
-		_curSampleId = -1;
 		free(_compTable);
 		_compTable = nullptr;
 		free(_compInputBuff);
@@ -221,8 +222,8 @@ void BundleMgr::close() {
 	}
 }
 
-bool BundleMgr::loadCompTable(int32 index) {
-	_file->seek(_bundleTable[index].offset, SEEK_SET);
+bool BundleMgr::loadCompTable() {
+	_file->seek(_sample.offset, SEEK_SET);
 	uint32 tag = _file->readUint32BE();
 
 	if (tag == MKTAG('i','M','U','S')) {
@@ -235,7 +236,7 @@ bool BundleMgr::loadCompTable(int32 index) {
 	_file->seek(4, SEEK_CUR);
 	_lastBlockDecompressedSize = _file->readUint32BE();
 	if (tag != MKTAG('C','O','M','P')) {
-		debug("BundleMgr::loadCompTable() Compressed sound %d (%s:%d) invalid (%s)", index, _file->getDebugName().c_str(), _bundleTable[index].offset, tag2str(tag));
+		debug("BundleMgr::loadCompTable() Compressed sound %s (%s:%d) invalid (%s)", _sample.filename, _file->getDebugName().c_str(), _sample.offset, tag2str(tag));
 		return false;
 	}
 
@@ -264,7 +265,7 @@ int32 BundleMgr::seekFile(int32 offset, int mode) {
 	switch (mode) {
 	case SEEK_END:
 		if (_isUncompressed) {
-			result = offset + _bundleTable[_curSampleId].size;
+			result = offset + _sample.size;
 		} else {
 			result = offset + ((_numCompItems - 1) * DIMUSE_BUN_CHUNK_SIZE) + _lastBlockDecompressedSize;
 		}
@@ -296,37 +297,26 @@ int32 BundleMgr::readFile(const char *name, int32 size, byte **comp_final, bool 
 	}
 
 	// Find the sound in the bundle
-	BundleDirCache::IndexNode target;
-	strncpy(target.filename, name, sizeof(target.filename));
-	target.filename[sizeof(target.filename) - 1] = '\0';
-	BundleDirCache::IndexNode *found = (BundleDirCache::IndexNode *)bsearch(&target, _indexTable, _numFiles,
-		sizeof(BundleDirCache::IndexNode), (int(*)(const void *, const void *))scumm_stricmp);
+	const bool found = !scumm_stricmp(name, _sample.filename) || _cache->find(_slot, _file, name, _sample);
 
 	if (found) {
 		int32 i, finalSize, outputSize;
 		int skip, firstBlock, lastBlock;
 		int headerSize = 0;
 
-		assert(0 <= found->index && found->index < _numFiles);
-
 		if (_file->isOpen() == false) {
 			error("BundleMgr::readFile() File is not open");
 			return 0;
 		}
 
-		if (_curSampleId == -1)
-			_curSampleId = found->index;
-
-		assert(_curSampleId == found->index);
-
 		if (!_compTableLoaded) {
-			_compTableLoaded = loadCompTable(found->index);
+			_compTableLoaded = loadCompTable();
 			if (!_compTableLoaded)
 				return 0;
 		}
 
 		if (_isUncompressed) {
-			_file->seek(_bundleTable[found->index].offset + _curDecompressedFilePos + headerSize, SEEK_SET);
+			_file->seek(_sample.offset + _curDecompressedFilePos + headerSize, SEEK_SET);
 			*comp_final = (byte *)malloc(size);
 			assert(*comp_final);
 			_file->read(*comp_final, size);
@@ -352,7 +342,7 @@ int32 BundleMgr::readFile(const char *name, int32 size, byte **comp_final, bool 
 			if (_lastBlock != i) {
 				// CMI hack: one more zero byte at the end of input buffer
 				_compInputBuff[_compTable[i].size] = 0;
-				_file->seek(_bundleTable[found->index].offset + _compTable[i].offset, SEEK_SET);
+				_file->seek(_sample.offset + _compTable[i].offset, SEEK_SET);
 				_file->read(_compInputBuff, _compTable[i].size);
 				_outputSize = BundleCodecs::decompressCodec(_compTable[i].codec, _compInputBuff, _compOutputBuff, _compTable[i].size);
 

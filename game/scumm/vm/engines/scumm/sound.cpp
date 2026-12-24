@@ -1276,6 +1276,20 @@ bool Sound::isAudioDisabled() {
  * could stand a thorough cleanup!
  */
 
+#ifdef NEXT_ONLY_V7
+// NEXTDOSVAULT: Full Throttle's sounds are up to 5 MB: a long one stays in the
+// data file. Only its start is kept, with its place and its size
+// (IMuseDigiFilesHandler::getSoundAddrData reads the rest as it plays).
+static void soundStub(ResourceManager *res, BaseScummFile *file, ResId idx, uint32 size) {
+	const uint32 offs = file->pos();
+	byte *ptr = res->createResource(rtSound, idx, NEXT_SOUND_STUB);
+	file->read(ptr, 48);
+	WRITE_UINT32(ptr + 48, NEXT_SOUND_MAGIC);
+	WRITE_UINT32(ptr + 52, offs);
+	WRITE_UINT32(ptr + 56, size);
+}
+#endif
+
 int ScummEngine::readSoundResource(ResId idx) {
 	uint32 pos, total_size, size, tag, basetag, max_total_size;
 	int pri, best_pri;
@@ -1298,6 +1312,12 @@ int ScummEngine::readSoundResource(ResId idx) {
 	case MKTAG('i','M','U','S'):
 		if (_sound->_musicType != MDT_PCSPK && _sound->_musicType != MDT_PCJR) {
 			_fileHandle->seek(-8, SEEK_CUR);
+#ifdef NEXT_ONLY_V7                             // (The Dig's sounds)
+			if (total_size + 8 > NEXT_SOUND_MAX) {
+				soundStub(_res, _fileHandle, idx, total_size + 8);
+				return 1;
+			}
+#endif
 			_fileHandle->read(_res->createResource(rtSound, idx, total_size + 8), total_size + 8);
 			return 1;
 		}
@@ -1434,16 +1454,8 @@ int ScummEngine::readSoundResource(ResId idx) {
 			_fileHandle->seek(-12, SEEK_CUR);
 			total_size = _fileHandle->readUint32BE();
 #ifdef NEXT_ONLY_V7
-			// NEXTDOSVAULT: Full Throttle's sounds are up to 5 MB: a long one stays in
-			// the data file. Only its start is kept, with its place and its size
-			// (IMuseDigiFilesHandler::getSoundAddrData reads the rest as it plays).
 			if (basetag == MKTAG('C','r','e','a') && total_size > NEXT_SOUND_MAX) {
-				const uint32 offs = _fileHandle->pos();
-				ptr = _res->createResource(rtSound, idx, NEXT_SOUND_STUB);
-				_fileHandle->read(ptr, 48);
-				WRITE_UINT32(ptr + 48, NEXT_SOUND_MAGIC);
-				WRITE_UINT32(ptr + 52, offs);
-				WRITE_UINT32(ptr + 56, total_size);
+				soundStub(_res, _fileHandle, idx, total_size);
 				return 1;
 			}
 #endif

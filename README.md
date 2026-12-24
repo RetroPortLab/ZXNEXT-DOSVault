@@ -1,6 +1,8 @@
-# ZXNEXT-DOSVAULT v0.78
+# ZXNEXT-DOSVAULT v0.79
 
-A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny, Duke Nukem 3D, Theme Park, Quake, Fade to Black, Tomb Raider, Magic Carpet, and the LucasArts adventures from Maniac Mansion to Full Throttle.
+A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny, Duke Nukem 3D, Theme Park, Quake, Fade to Black, Tomb Raider, Magic Carpet, and the LucasArts adventures from Maniac Mansion to The Dig.
+
+New in 0.79: The Dig (LucasArts, 1995), with its films, speech and music. It does not need the Pi Zero.
 
 New in 0.78: Full Throttle (LucasArts, 1995), with its films, speech and fights on the road. It does not need the Pi Zero.
 
@@ -31,6 +33,7 @@ New in 0.67: the core is ready for core updates: it now carries its version numb
    | Day of the Tentacle | `tentacle` | `TENTACLE.000`, `TENTACLE.001`, and `MONSTER.SOU` for speech |
    | Sam & Max Hit the Road | `samnmax` | `SAMNMAX.000`, `SAMNMAX.001`, and `MONSTER.SOU` for speech |
    | Full Throttle | `throttle` | `FT.LA0`, `FT.LA1`, `MONSTER.SOU`, and the `DATA` and `VIDEO` folders (all in the `RESOURCE` folder of the CD). The PC demo works too (`FT.000`, `FT.001`, `MONSTER.SOU`, `DATA` and `VIDEO`) |
+   | The Dig | `dig` | `DIG.LA0`, `DIG.LA1`, `DIGMUSIC.BUN`, `DIGVOICE.BUN`, and the `VIDEO` folder (all in the `DIG` folder of the CD). The PC demo works too (`DIG.LA0`, `DIG.LA1`, `AUDIO` and `VIDEO`) |
 
    These are the original PC versions, not the remastered ones. Add-ons go with their game, or in folders inside its folder.
 3. Choose **NEXTDOSVAULT** from the Next's cores menu.
@@ -134,7 +137,7 @@ Brightness, the volumes, AdLib or General MIDI, add-ons, the mouse and everythin
 
 **Magic Carpet:** in the menus the cursor keys move the pointer, SYMBOL SHIFT (or Enter) clicks and GRAPH is the right button; a mouse works too. The first time, choose your language and press Enter, and Enter again on the sound page. Flying: the cursor keys steer the carpet, W goes faster and S slower, A and D slide left and right, SYMBOL SHIFT or Z casts the left hand's spell and GRAPH or X the right hand's, Enter opens the spell book and map, Space flies you back after you are killed, P pauses and BREAK leaves the level. On the pad, the D-pad steers, B and C cast the left and right spells, A goes faster and X slower, Y opens the spell book and map, Z is Space, Mode pauses and Start leaves; the buttons can be changed on the Controls page. Saved games are kept in `magiccarpet\saves`. EXTEND+9 shows the frame rate along the top of the screen.
 
-**The LucasArts adventures:** the cursor keys move the pointer, faster the longer you hold them; SYMBOL SHIFT is the left button and GRAPH the right one. A mouse works too. "." skips a line of talk, BREAK skips a scene, Space pauses, and + and - change how fast the text goes. EXTEND+5 opens the game's own menu, where you save, load and leave the game: in most of them, to save, choose Save, click a line, type a name and press Enter. Maniac Mansion, Zak McKracken, Loom and Indiana Jones and the Last Crusade have a save screen of their own on the same keys. In Maniac Mansion and Zak McKracken, EXTEND+1, 2 and 3 change who you play. On the pad, the D-pad moves the pointer, and the buttons can be changed on the Controls page. Saved games are kept in `lucasarts\saves`. With General MIDI chosen on the Sound page the music plays on the SoundFont's instruments. In Full Throttle, hold the left button on something to get the skull, fist and boot, move to the one you want and let go; the right button shows what you carry. In the fights on the road the pointer steers, the left button hits and the right one changes weapon; CAPS SHIFT+V wins a fight for you, as in the original. BREAK skips a film.
+**The LucasArts adventures:** the cursor keys move the pointer, faster the longer you hold them; SYMBOL SHIFT is the left button and GRAPH the right one. A mouse works too. "." skips a line of talk, BREAK skips a scene, Space pauses, and + and - change how fast the text goes. EXTEND+5 opens the game's own menu, where you save, load and leave the game: in most of them, to save, choose Save, click a line, type a name and press Enter. In The Dig, the small button at the bottom left of the screen, or the right button, opens what you carry. Maniac Mansion, Zak McKracken, Loom and Indiana Jones and the Last Crusade have a save screen of their own on the same keys. In Maniac Mansion and Zak McKracken, EXTEND+1, 2 and 3 change who you play. On the pad, the D-pad moves the pointer, and the buttons can be changed on the Controls page. Saved games are kept in `lucasarts\saves`. With General MIDI chosen on the Sound page the music plays on the SoundFont's instruments. In Full Throttle, hold the left button on something to get the skull, fist and boot, move to the one you want and let go; the right button shows what you carry. In the fights on the road the pointer steers, the left button hits and the right one changes weapon; CAPS SHIFT+V wins a fight for you, as in the original. BREAK skips a film.
 
 **Pi Zero memory:** 0.61 tried sending the Next's pages to the Pi in one quick stream, but on a real Next the Pi misread too many of them (Tomb Raider's textures came out scrambled), so from 0.63 the pages go a word at a time again, as before. New in 0.65: when Tomb Raider hands the Pi a batch of work, only the part of the last page that holds it is sent, not the whole page, so the Next spends much less time waiting on the link and Tomb Raider runs faster (about 15% in busy views). The core, the Pi's program (`pilink.bin`) and the game must all be from 0.65 for this; with any older one, whole pages go as before.
 
@@ -160,7 +163,7 @@ Brightness, the volumes, AdLib or General MIDI, add-ons, the mouse and everythin
 - f2bgl by Gregory Montoir: the new program for Fade to Black's files that this core runs, used with his permission
 - Tomb Raider by Core Design
 - OpenLara by Timur Gagiev (XProger): the new program for Tomb Raider's files that this core runs
-- Indiana Jones and the Fate of Atlantis, Indiana Jones and the Last Crusade, The Secret of Monkey Island, Monkey Island 2, Day of the Tentacle, Sam & Max Hit the Road, Full Throttle, Loom, Maniac Mansion and Zak McKracken by Lucasfilm Games and LucasArts
+- Indiana Jones and the Fate of Atlantis, Indiana Jones and the Last Crusade, The Secret of Monkey Island, Monkey Island 2, Day of the Tentacle, Sam & Max Hit the Road, Full Throttle, The Dig, Loom, Maniac Mansion and Zak McKracken by Lucasfilm Games and LucasArts
 - ScummVM by the ScummVM team: its SCUMM engine runs the LucasArts adventures
 - Magic Carpet by Bullfrog Productions
 - Magic-Carpet-port by jessperler88: the new program for Magic Carpet's files that this core runs

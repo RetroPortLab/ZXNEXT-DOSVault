@@ -56,6 +56,17 @@ IMuseDigiInternalMixer::~IMuseDigiInternalMixer() {
 	_amp8Table = nullptr;
 }
 
+// NEXTDOSVAULT: 12-bit and 16-bit samples were scaled with a table of 139 KB,
+// more than the CPU's cache holds: a multiplication is as quick. The volume is
+// 0 to 16, as in the table for the 8-bit ones; the sample 0 to 4095.
+static inline int32 amp12Volume(int volume) {
+	return volume ? (8 * volume - 1) * 16384 / 127 : 0;
+}
+
+static inline int16 amp12(int32 volume, int sample) {
+	return ((sample - 2048) * volume) >> 14;
+}
+
 // Lookup table for a linear volume ramp (0 to 16) accounting for panning (-8 to 8)
 static const int8 _stereoVolumeTable[284] = {
 	0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  1,  1,  1,  1,  1,  1,  1,  1,  1,  1,  1,
@@ -74,9 +85,6 @@ static const int8 _stereoVolumeTable[284] = {
 int IMuseDigiInternalMixer::init(int bytesPerSample, int numChannels, uint8 *mixBuf, int mixBufSize, int sizeSampleKB, int mixChannelsNum) {
 	int amplitudeValue;
 	int waveMixChannelsCount;
-	uint softLdenominator;
-	uint softLnumerator;
-	int softLcurValue;
 	int zeroCenterOffset;
 
 	_outWordSize = bytesPerSample;
@@ -90,23 +98,19 @@ int IMuseDigiInternalMixer::init(int bytesPerSample, int numChannels, uint8 *mix
 	// We're allocating:
 	// - The amplitude quantization table for 8-bit audio ((17 * 256) int16 == 2176 int32)
 	// - The amplitude quantization table for 12-bit/16-bit audio ((17 * 4096) int16 == 34816 int32)
-	// - The pseudologarithmic curve for volume fade ((8 * 4096) int16 == 16384 int32)
 	//
 	// For the first two tables 17 represents the volume range (0-16), while
 	// 256 and 4096 are respectively the dynamic range for 8-bit and 12-bit audio;
 	//
 	// Every table is initialized with int16 values, but stored as int32 and manipulated
 	// at different levels of granularity depending on the case (as uint32, uint16 or uint8).
-	// The latter is populated from the middle, inside-out; hence _softLMID.
 
-	// NEXTDOSVAULT: Full Throttle's sounds are all 8-bit: no table for the others
-	const int amp12 = _isEarlyDiMUSE ? 0 : 34816, total = 2176 + amp12 + 16384;
+	// NEXTDOSVAULT: no table for 12-bit and 16-bit audio: see amp12()
+	const int total = 2176;
 	int32 *tableMalloc = (int32 *)malloc(total * sizeof(int32));
 
 	_amp8Table = tableMalloc;                  // Dim: 2176
-	_amp12Table = tableMalloc + 2176;          // Dim: 34816
-	_softLTable = tableMalloc + 2176 + amp12;  // Dim: 16384
-	_softLMID = _softLTable + 8192;            // Mid table
+	_softChannels = waveMixChannelsCount;
 
 	if (tableMalloc) {
 		// Any unpopulated cell is expected to be set to 0
@@ -122,46 +126,6 @@ int IMuseDigiInternalMixer::init(int bytesPerSample, int numChannels, uint8 *mix
 			zeroCenterOffset += 8;
 			if (zeroCenterOffset == 8)
 				zeroCenterOffset = 7;
-		}
-
-		zeroCenterOffset = 0;
-		for (int i = 0; amp12 && i < 17; i++) {
-			amplitudeValue = -2048 * zeroCenterOffset;
-			for (int j = 0; j < 4096; j++) {
-				((int16 *)&_amp12Table[i * 2048])[j] = (int16)(amplitudeValue / 127);
-				amplitudeValue += zeroCenterOffset;
-			}
-
-			zeroCenterOffset += 8;
-			if (zeroCenterOffset == 8)
-				zeroCenterOffset = 7;
-		}
-
-		if (_outWordSize == 8) {
-			if (waveMixChannelsCount * 1024 > 0) {
-				softLnumerator = 0;
-				softLdenominator = 2047 * waveMixChannelsCount;
-				for (int i = 0; i < waveMixChannelsCount * 2048; i++) {
-					softLcurValue = softLnumerator / softLdenominator + 1;
-					softLdenominator += waveMixChannelsCount - 1;
-					softLnumerator += 254 * waveMixChannelsCount;
-					softLcurValue /= 2;
-
-					((int8 *)_softLMID)[i] = (int8)softLcurValue + 128;
-					((int8 *)_softLMID)[-i] = 127 - (int8)softLcurValue;
-				}
-			}
-		} else if (waveMixChannelsCount * 2048 > 0) {
-			softLdenominator = 2047 * waveMixChannelsCount;
-			softLnumerator = 0;
-			for (int i = 0; i < waveMixChannelsCount * 2048; i++) {
-				softLcurValue = softLnumerator / softLdenominator + 1;
-				softLcurValue /= 2;
-				softLdenominator += waveMixChannelsCount - 1;
-				softLnumerator += 65534 * waveMixChannelsCount;
-				((int16 *)_softLMID)[i] = (int16)softLcurValue;
-				((int16 *)_softLMID)[-i - 1] = -1 - (int16)softLcurValue;
-			}
 		}
 
 		// In low latency the following stream is still used
@@ -199,7 +163,8 @@ int IMuseDigiInternalMixer::clearMixerBuffer() {
 }
 
 void IMuseDigiInternalMixer::mix(uint8 *srcBuf, int32 inFrameCount, int wordSize, int channelCount, int feedSize, int32 mixBufStartIndex, int volume, int pan, bool ftIs11025Hz) {
-	int32 *ampTable;
+	int32 *ampTable = nullptr;
+	int32 amp12 = 0;
 	int rightChannelVolume;
 	int leftChannelVolume;
 	int channelVolume;
@@ -238,16 +203,16 @@ void IMuseDigiInternalMixer::mix(uint8 *srcBuf, int32 inFrameCount, int wordSize
 							inFrameCount,
 							feedSize,
 							mixBufStartIndex,
-							&_amp12Table[leftChannelVolume * 2048],
-							&_amp12Table[rightChannelVolume * 2048]);
+							amp12Volume(leftChannelVolume),
+							amp12Volume(rightChannelVolume));
 					} else {
 						mixBits16ConvertToStereo(
 							srcBuf,
 							inFrameCount,
 							feedSize,
 							mixBufStartIndex,
-							&_amp12Table[leftChannelVolume * 2048],
-							&_amp12Table[rightChannelVolume * 2048]);
+							amp12Volume(leftChannelVolume),
+							amp12Volume(rightChannelVolume));
 					}
 				} else {
 					channelVolume = volume / 8;
@@ -259,30 +224,30 @@ void IMuseDigiInternalMixer::mix(uint8 *srcBuf, int32 inFrameCount, int wordSize
 					if (wordSize == 8)
 						ampTable = &_amp8Table[channelVolume * 128];
 					else
-						ampTable = &_amp12Table[channelVolume * 2048];
+						amp12 = amp12Volume(channelVolume);
 
 					if (_outChannelCount == 1) {
 						if (channelCount == 1) {
 							if (wordSize == 8) {
 								mixBits8Mono(srcBuf, inFrameCount, feedSize, mixBufStartIndex, ampTable, ftIs11025Hz);
 							} else if (wordSize == 12) {
-								mixBits12Mono(srcBuf, inFrameCount, feedSize, mixBufStartIndex, ampTable);
+								mixBits12Mono(srcBuf, inFrameCount, feedSize, mixBufStartIndex, amp12);
 							} else {
-								mixBits16Mono(srcBuf, inFrameCount, feedSize, mixBufStartIndex, ampTable);
+								mixBits16Mono(srcBuf, inFrameCount, feedSize, mixBufStartIndex, amp12);
 							}
 						} else if (wordSize == 8) {
 							mixBits8ConvertToMono(srcBuf, inFrameCount, feedSize, mixBufStartIndex, ampTable);
 						} else if (wordSize == 12) {
-							mixBits12ConvertToMono(srcBuf, inFrameCount, feedSize, mixBufStartIndex, ampTable);
+							mixBits12ConvertToMono(srcBuf, inFrameCount, feedSize, mixBufStartIndex, amp12);
 						} else {
-							mixBits16ConvertToMono(srcBuf, inFrameCount, feedSize, mixBufStartIndex, ampTable);
+							mixBits16ConvertToMono(srcBuf, inFrameCount, feedSize, mixBufStartIndex, amp12);
 						}
 					} else if (wordSize == 8) {
 						mixBits8Stereo(srcBuf, inFrameCount, feedSize, mixBufStartIndex, ampTable);
 					} else if (wordSize == 12) {
-						mixBits12Stereo(srcBuf, inFrameCount, feedSize, mixBufStartIndex, ampTable);
+						mixBits12Stereo(srcBuf, inFrameCount, feedSize, mixBufStartIndex, amp12);
 					} else {
-						mixBits16Stereo(srcBuf, inFrameCount, feedSize, mixBufStartIndex, ampTable);
+						mixBits16Stereo(srcBuf, inFrameCount, feedSize, mixBufStartIndex, amp12);
 					}
 				}
 			}
@@ -300,38 +265,15 @@ int IMuseDigiInternalMixer::loop(uint8 **destBuffer, int len) {
 	if (_outChannelCount == 2)
 		len *= 2;
 
-	if (!_stereoReverseFlag || _outChannelCount == 1) {
-		if (_outWordSize != 16) {
-			if (len) {
-				for (int i = 0; i < len; i++) {
-					destBuffer_tmp[i] = ((uint8 *)_softLMID)[mixBuffer[i]];
-				}
-			}
-		}
-
-		if (len) {
-			for (int i = 0; i < len; i++) {
-				((uint16 *)destBuffer_tmp)[i] = ((uint16 *)_softLMID)[mixBuffer[i]];
-			}
-		}
-	} else {
-		len /= 2;
-		if (_outWordSize == 16) {
-			if (len) {
-				for (int i = 0; i < len; i += 2) {
-					((uint16 *)destBuffer_tmp)[i]     = ((uint16 *)_softLMID)[mixBuffer[i + 1]];
-					((uint16 *)destBuffer_tmp)[i + 1] = ((uint16 *)_softLMID)[mixBuffer[i]];
-				}
-			}
-		}
-
-		if (len) {
-			for (int i = 0; i < len; i += 2) {
-				destBuffer_tmp[i] = ((uint8 *)_softLMID)[mixBuffer[i + 1]];
-				destBuffer_tmp[i + 1] = ((uint8 *)_softLMID)[mixBuffer[i]];
-			}
-		}
+	// NEXTDOSVAULT: the curve that softens the loudest parts was a table of 64 KB.
+	// (Only 16-bit output, and no swapped channels: see waveOutInit)
+	const int channels = _softChannels;
+	for (int i = 0; i < len; i++) {
+		const int v = mixBuffer[i], a = v < 0 ? -1 - v : v;
+		const int out = MIN<uint32>((65534u * a / (2047 + a * (channels - 1) / channels) + 1) >> 1, 32767);
+		((int16 *)destBuffer_tmp)[i] = v < 0 ? -1 - out : out;
 	}
+
 	return 0;
 }
 
@@ -451,7 +393,7 @@ void IMuseDigiInternalMixer::mixBits8Mono(uint8 *srcBuf, int32 inFrameCount, int
 	}
 }
 
-void IMuseDigiInternalMixer::mixBits12Mono(uint8 *srcBuf, int32 inFrameCount, int feedSize, int32 mixBufStartIndex, int32 *ampTable) {
+void IMuseDigiInternalMixer::mixBits12Mono(uint8 *srcBuf, int32 inFrameCount, int feedSize, int32 mixBufStartIndex, int32 ampTable) {
 	uint16 *mixBufCurCell;
 	uint8 *srcBuf_ptr;
 	int xorFlag;
@@ -469,8 +411,8 @@ void IMuseDigiInternalMixer::mixBits12Mono(uint8 *srcBuf, int32 inFrameCount, in
 		if (inFrameCount / 2) {
 			srcBuf_ptr = srcBuf;
 			for (int i = 0; i < inFrameCount / 2; i++) {
-				mixBufCurCell[0] += *((uint16 *)ampTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
-				mixBufCurCell[1] += *((uint16 *)ampTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+				mixBufCurCell[0] += amp12(ampTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
+				mixBufCurCell[1] += amp12(ampTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
 				srcBuf_ptr += 3;
 				mixBufCurCell += 2;
 			}
@@ -479,31 +421,31 @@ void IMuseDigiInternalMixer::mixBits12Mono(uint8 *srcBuf, int32 inFrameCount, in
 		srcBuf_ptr = srcBuf;
 		if ((inFrameCount / 2) - 1) {
 			for (int i = 0; i < (inFrameCount / 2) - 1; i++) {
-				mixBufCurCell[0] += *((uint16 *)ampTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
+				mixBufCurCell[0] += amp12(ampTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
 
-				mixBufCurCell[1] += (*((int16 *)ampTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4))) +
-									 *((int16 *)ampTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)))) >> 1;
+				mixBufCurCell[1] += (amp12(ampTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4))) +
+									 amp12(ampTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)))) >> 1;
 
-				mixBufCurCell[2] += *((uint16 *)ampTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+				mixBufCurCell[2] += amp12(ampTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
 
-				mixBufCurCell[3] += (*((int16 *)ampTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4))) +
-									 *((int16 *)ampTable + (srcBuf_ptr[3] | ((srcBuf_ptr[4] & 0xF)  << 8)))) >> 1;
+				mixBufCurCell[3] += (amp12(ampTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4))) +
+									 amp12(ampTable, (srcBuf_ptr[3] | ((srcBuf_ptr[4] & 0xF)  << 8)))) >> 1;
 
 				srcBuf_ptr += 3;
 				mixBufCurCell += 4;
 			}
 		}
 
-		mixBufCurCell[0] +=  *((uint16 *)ampTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
-		mixBufCurCell[1] +=  (*((int16 *)ampTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)))
-			                + *((int16 *)ampTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)))) >> 1;
-		mixBufCurCell[2] +=  *((uint16 *)ampTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
-		mixBufCurCell[3] +=  *((uint16 *)ampTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+		mixBufCurCell[0] +=  amp12(ampTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
+		mixBufCurCell[1] +=  (amp12(ampTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)))
+			                + amp12(ampTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)))) >> 1;
+		mixBufCurCell[2] +=  amp12(ampTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+		mixBufCurCell[3] +=  amp12(ampTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
 	} else if (2 * feedSize == inFrameCount) {
 		if (feedSize) {
 			srcBuf_ptr = srcBuf;
 			for (int i = 0; i < feedSize; i++) {
-				mixBufCurCell[i] += *((uint16 *)ampTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)));
+				mixBufCurCell[i] += amp12(ampTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)));
 				srcBuf_ptr += 3;
 			}
 		}
@@ -521,7 +463,7 @@ void IMuseDigiInternalMixer::mixBits12Mono(uint8 *srcBuf, int32 inFrameCount, in
 					term_2 = srcBuf_ptr[0];
 				}
 
-				mixBufCurCell[i] += *((uint16 *)ampTable + (term_2 | term_1));
+				mixBufCurCell[i] += amp12(ampTable, (term_2 | term_1));
 				residualLength += inFrameCount;
 				while (residualLength >= 0) {
 					residualLength -= feedSize;
@@ -534,7 +476,7 @@ void IMuseDigiInternalMixer::mixBits12Mono(uint8 *srcBuf, int32 inFrameCount, in
 	}
 }
 
-void IMuseDigiInternalMixer::mixBits16Mono(uint8 *srcBuf, int32 inFrameCount, int feedSize, int32 mixBufStartIndex, int32 *ampTable) {
+void IMuseDigiInternalMixer::mixBits16Mono(uint8 *srcBuf, int32 inFrameCount, int feedSize, int32 mixBufStartIndex, int32 ampTable) {
 	uint16 *mixBufCurCell;
 	uint16 *srcBuf_ptr;
 	int residualLength;
@@ -544,7 +486,7 @@ void IMuseDigiInternalMixer::mixBits16Mono(uint8 *srcBuf, int32 inFrameCount, in
 		if (feedSize) {
 			srcBuf_ptr = (uint16 *)srcBuf;
 			for (int i = 0; i < feedSize; i++) {
-				mixBufCurCell[i] += *(uint16 *)((uint8 *)ampTable + (((int16)srcBuf_ptr[i] & (int16)0xFFF7) >> 3) + 4096);
+				mixBufCurCell[i] += amp12(ampTable, ((int16)srcBuf_ptr[i] >> 4) + 2048);
 			}
 		}
 	} else if (2 * inFrameCount == feedSize) {
@@ -552,20 +494,20 @@ void IMuseDigiInternalMixer::mixBits16Mono(uint8 *srcBuf, int32 inFrameCount, in
 		int i = 0;
 		if (inFrameCount - 1 != 0) {
 			for (i = 0; i < inFrameCount - 1; i++) {
-				mixBufCurCell[0] += *(uint16 *)((uint8 *)ampTable + (((int16)srcBuf_ptr[i] & (int16)0xFFF7) >> 3) + 4096);
-				mixBufCurCell[1] += (*(int16 *)((uint8 *)ampTable + (((int16)srcBuf_ptr[i] & (int16)0xFFF7) >> 3) + 4096)
-							       + *(int16 *)((uint8 *)ampTable + (((int16)srcBuf_ptr[i + 1] & (int16) 0xFFF7) >> 3) + 4096)) >> 1;
+				mixBufCurCell[0] += amp12(ampTable, ((int16)srcBuf_ptr[i] >> 4) + 2048);
+				mixBufCurCell[1] += (amp12(ampTable, ((int16)srcBuf_ptr[i] >> 4) + 2048)
+							       + amp12(ampTable, ((int16)srcBuf_ptr[i + 1] >> 4) + 2048)) >> 1;
 				mixBufCurCell += 2;
 			}
 		}
-		mixBufCurCell[0] += *(uint16 *)((uint8 *)ampTable + (((int16)srcBuf_ptr[i] & (int16)0xFFF7) >> 3) + 4096);
-		mixBufCurCell[1] += *(uint16 *)((uint8 *)ampTable + (((int16)srcBuf_ptr[i] & (int16)0xFFF7) >> 3) + 4096);
+		mixBufCurCell[0] += amp12(ampTable, ((int16)srcBuf_ptr[i] >> 4) + 2048);
+		mixBufCurCell[1] += amp12(ampTable, ((int16)srcBuf_ptr[i] >> 4) + 2048);
 	} else {
 		if (2 * feedSize == inFrameCount) {
 			if (feedSize) {
 				srcBuf_ptr = (uint16 *)srcBuf;
 				for (int i = 0; i < feedSize; i++) {
-					mixBufCurCell[i] += *(uint16 *)((uint8 *)ampTable + (((int16)srcBuf_ptr[0] & (int16)0xFFF7) >> 3) + 4096);
+					mixBufCurCell[i] += amp12(ampTable, ((int16)srcBuf_ptr[0] >> 4) + 2048);
 					srcBuf_ptr += 2;
 				}
 			}
@@ -575,7 +517,7 @@ void IMuseDigiInternalMixer::mixBits16Mono(uint8 *srcBuf, int32 inFrameCount, in
 			if (feedSize) {
 				srcBuf_ptr = (uint16 *)srcBuf;
 				for (int i = 0; i < feedSize; i++) {
-					mixBufCurCell[i] += *(uint16 *)((uint8 *)ampTable + (((int16)srcBuf_ptr[0] & (int16)0xFFF7) >> 3) + 4096);
+					mixBufCurCell[i] += amp12(ampTable, ((int16)srcBuf_ptr[0] >> 4) + 2048);
 
 					for (residualLength += inFrameCount; residualLength >= 0; ++srcBuf_ptr)
 						residualLength -= feedSize;
@@ -631,7 +573,7 @@ void IMuseDigiInternalMixer::mixBits8ConvertToMono(uint8 *srcBuf, int32 inFrameC
 	}
 }
 
-void IMuseDigiInternalMixer::mixBits12ConvertToMono(uint8 *srcBuf, int32 inFrameCount, int feedSize, int32 mixBufStartIndex, int32 *ampTable) {
+void IMuseDigiInternalMixer::mixBits12ConvertToMono(uint8 *srcBuf, int32 inFrameCount, int feedSize, int32 mixBufStartIndex, int32 ampTable) {
 	uint8 *srcBuf_ptr;
 	int residualLength;
 	uint16 *mixBufCurCell;
@@ -644,8 +586,8 @@ void IMuseDigiInternalMixer::mixBits12ConvertToMono(uint8 *srcBuf, int32 inFrame
 			srcBuf_ptr = srcBuf;
 
 			for (int i = 0; i < feedSize; i++) {
-				mixBufCurCell[i] += (*((int16 *)ampTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8))) +
-									 *((int16 *)ampTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)))) >> 1;
+				mixBufCurCell[i] += (amp12(ampTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8))) +
+									 amp12(ampTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)))) >> 1;
 				srcBuf_ptr += 3;
 			}
 		}
@@ -653,22 +595,22 @@ void IMuseDigiInternalMixer::mixBits12ConvertToMono(uint8 *srcBuf, int32 inFrame
 		srcBuf_ptr = srcBuf;
 		if (inFrameCount - 1 != 0) {
 			for (int i = 0; i < inFrameCount - 1; i++) {
-				term_1 = *((int16 *)ampTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF0) << 8)));
-				term_2 = *((int16 *)ampTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF)  << 4)));
+				term_1 = amp12(ampTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF0) << 8)));
+				term_2 = amp12(ampTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF)  << 4)));
 
 				mixBufCurCell[0] += (term_1 + term_2) >> 1;
-				mixBufCurCell[1] += (((term_1 + *((int16 *)ampTable + (srcBuf_ptr[3] | ((srcBuf_ptr[4] & 0xF)  << 8)))) >> 1)
-								   + ((term_2 + *((int16 *)ampTable + (srcBuf_ptr[5] | ((srcBuf_ptr[4] & 0xF0) << 4)))) >> 1)) >> 1;
+				mixBufCurCell[1] += (((term_1 + amp12(ampTable, (srcBuf_ptr[3] | ((srcBuf_ptr[4] & 0xF)  << 8)))) >> 1)
+								   + ((term_2 + amp12(ampTable, (srcBuf_ptr[5] | ((srcBuf_ptr[4] & 0xF0) << 4)))) >> 1)) >> 1;
 
 				srcBuf_ptr += 3;
 				mixBufCurCell += 2;
 			}
 		}
 
-		mixBufCurCell[0] += (*((int16 *)ampTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)))
-						   + *((int16 *)ampTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)))) >> 1;
-		mixBufCurCell[1] += (*((int16 *)ampTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)))
-						   + *((int16 *)ampTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)))) >> 1;
+		mixBufCurCell[0] += (amp12(ampTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)))
+						   + amp12(ampTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)))) >> 1;
+		mixBufCurCell[1] += (amp12(ampTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)))
+						   + amp12(ampTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)))) >> 1;
 
 
 	} else if (2 * feedSize == inFrameCount) {
@@ -677,8 +619,8 @@ void IMuseDigiInternalMixer::mixBits12ConvertToMono(uint8 *srcBuf, int32 inFrame
 
 			for (int i = 0; i < feedSize; i++) {
 
-				mixBufCurCell[i] += (*((int16 *)ampTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)))
-								   + *((int16 *)ampTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)))) >> 1;
+				mixBufCurCell[i] += (amp12(ampTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)))
+								   + amp12(ampTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)))) >> 1;
 
 				srcBuf_ptr += 6;
 			}
@@ -688,8 +630,8 @@ void IMuseDigiInternalMixer::mixBits12ConvertToMono(uint8 *srcBuf, int32 inFrame
 		if (feedSize) {
 			srcBuf_ptr = srcBuf;
 			for (int i = 0; i < feedSize; i++) {
-				mixBufCurCell[i] += (*((int16 *)ampTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)))
-								   + *((int16 *)ampTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)))) >> 1;
+				mixBufCurCell[i] += (amp12(ampTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)))
+								   + amp12(ampTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)))) >> 1;
 
 				for (residualLength += inFrameCount; residualLength >= 0; srcBuf_ptr += 3)
 					residualLength -= feedSize;
@@ -698,7 +640,7 @@ void IMuseDigiInternalMixer::mixBits12ConvertToMono(uint8 *srcBuf, int32 inFrame
 	}
 }
 
-void IMuseDigiInternalMixer::mixBits16ConvertToMono(uint8 *srcBuf, int32 inFrameCount, int feedSize, int32 mixBufStartIndex, int32 *ampTable) {
+void IMuseDigiInternalMixer::mixBits16ConvertToMono(uint8 *srcBuf, int32 inFrameCount, int feedSize, int32 mixBufStartIndex, int32 ampTable) {
 	uint16 *mixBufCurCell;
 	uint16 *srcBuf_ptr;
 	int residualLength;
@@ -708,8 +650,8 @@ void IMuseDigiInternalMixer::mixBits16ConvertToMono(uint8 *srcBuf, int32 inFrame
 		if (feedSize) {
 			srcBuf_ptr = (uint16 *)srcBuf;
 			for (int i = 0; i < feedSize; i++) {
-				mixBufCurCell[i] += (*(int16 *)((uint8 *)ampTable + (((int16)srcBuf_ptr[0] & (int16)0xFFF7) >> 3) + 4096)
-								   + *(int16 *)((uint8 *)ampTable + (((int16)srcBuf_ptr[1] & (int16)0xFFF7) >> 3) + 4096)) >> 1;
+				mixBufCurCell[i] += (amp12(ampTable, ((int16)srcBuf_ptr[0] >> 4) + 2048)
+								   + amp12(ampTable, ((int16)srcBuf_ptr[1] >> 4) + 2048)) >> 1;
 				srcBuf_ptr += 2;
 			}
 		}
@@ -717,28 +659,28 @@ void IMuseDigiInternalMixer::mixBits16ConvertToMono(uint8 *srcBuf, int32 inFrame
 		srcBuf_ptr = (uint16 *)srcBuf;
 		if (inFrameCount - 1 != 0) {
 			for (int i = 0; i < inFrameCount - 1; i++) {
-				mixBufCurCell[0] += (*(int16 *)((uint8 *)ampTable + (((int16)srcBuf_ptr[1] & (int16)0xFFF7) >> 3) + 4096)
-								   + *(int16 *)((uint8 *)ampTable + (((int16)srcBuf_ptr[0] & (int16)0xFFF7) >> 3) + 4096)) >> 1;
+				mixBufCurCell[0] += (amp12(ampTable, ((int16)srcBuf_ptr[1] >> 4) + 2048)
+								   + amp12(ampTable, ((int16)srcBuf_ptr[0] >> 4) + 2048)) >> 1;
 
-				mixBufCurCell[1] +=  (((*(int16 *)((uint8 *)ampTable + (((int16)srcBuf_ptr[0] & (int16)0xFFF7) >> 3) + 4096)
-									+   *(int16 *)((uint8 *)ampTable + (((int16)srcBuf_ptr[2] & (int16)0xFFF7) >> 3) + 4096)) >> 1)
-									+ ((*(int16 *)((uint8 *)ampTable + (((int16)srcBuf_ptr[1] & (int16)0xFFF7) >> 3) + 4096)
-									+   *(int16 *)((uint8 *)ampTable + (((int16)srcBuf_ptr[3] & (int16)0xFFF7) >> 3) + 4096)) >> 1)) >> 1;
+				mixBufCurCell[1] +=  (((amp12(ampTable, ((int16)srcBuf_ptr[0] >> 4) + 2048)
+									+   amp12(ampTable, ((int16)srcBuf_ptr[2] >> 4) + 2048)) >> 1)
+									+ ((amp12(ampTable, ((int16)srcBuf_ptr[1] >> 4) + 2048)
+									+   amp12(ampTable, ((int16)srcBuf_ptr[3] >> 4) + 2048)) >> 1)) >> 1;
 				mixBufCurCell += 2;
 				srcBuf_ptr += 2;
 			}
 		}
 
-		mixBufCurCell[0] += (*(int16 *)((uint8 *)ampTable + (((int16)srcBuf_ptr[1] & (int16)0xFFF7) >> 3) + 4096)
-						   + *(int16 *)((uint8 *)ampTable + (((int16)srcBuf_ptr[0] & (int16)0xFFF7) >> 3) + 4096)) >> 1;
-		mixBufCurCell[1] += (*(int16 *)((uint8 *)ampTable + (((int16)srcBuf_ptr[1] & (int16)0xFFF7) >> 3) + 4096)
-						   + *(int16 *)((uint8 *)ampTable + (((int16)srcBuf_ptr[0] & (int16)0xFFF7) >> 3) + 4096)) >> 1;
+		mixBufCurCell[0] += (amp12(ampTable, ((int16)srcBuf_ptr[1] >> 4) + 2048)
+						   + amp12(ampTable, ((int16)srcBuf_ptr[0] >> 4) + 2048)) >> 1;
+		mixBufCurCell[1] += (amp12(ampTable, ((int16)srcBuf_ptr[1] >> 4) + 2048)
+						   + amp12(ampTable, ((int16)srcBuf_ptr[0] >> 4) + 2048)) >> 1;
 	} else if (2 * feedSize == inFrameCount) {
 		if (feedSize) {
 			srcBuf_ptr = (uint16 *)srcBuf;
 			for (int i = 0; i < feedSize; i++) {
-				mixBufCurCell[i] += (*(int16 *)((uint8 *)ampTable + (((int16)srcBuf_ptr[0] & (int16)0xFFF7) >> 3) + 4096)
-								   + *(int16 *)((uint8 *)ampTable + (((int16)srcBuf_ptr[1] & (int16)0xFFF7) >> 3) + 4096)) >> 1;
+				mixBufCurCell[i] += (amp12(ampTable, ((int16)srcBuf_ptr[0] >> 4) + 2048)
+								   + amp12(ampTable, ((int16)srcBuf_ptr[1] >> 4) + 2048)) >> 1;
 				srcBuf_ptr += 4;
 			}
 		}
@@ -748,8 +690,8 @@ void IMuseDigiInternalMixer::mixBits16ConvertToMono(uint8 *srcBuf, int32 inFrame
 		if (feedSize) {
 			srcBuf_ptr = (uint16 *)srcBuf;
 			for (int i = 0; i < feedSize; i++) {
-				mixBufCurCell[i] += (*(int16 *)((uint8 *)ampTable + (((int16)srcBuf_ptr[0] & (int16)0xFFF7) >> 3) + 4096)
-								   + *(int16 *)((uint8 *)ampTable + (((int16)srcBuf_ptr[1] & (int16)0xFFF7) >> 3) + 4096)) >> 1;
+				mixBufCurCell[i] += (amp12(ampTable, ((int16)srcBuf_ptr[0] >> 4) + 2048)
+								   + amp12(ampTable, ((int16)srcBuf_ptr[1] >> 4) + 2048)) >> 1;
 
 				for (residualLength += inFrameCount; residualLength >= 0; srcBuf_ptr += 2)
 					residualLength -= feedSize;
@@ -886,7 +828,7 @@ void IMuseDigiInternalMixer::mixBits8ConvertToStereo(uint8 *srcBuf, int32 inFram
 	}
 }
 
-void IMuseDigiInternalMixer::mixBits12ConvertToStereo(uint8 *srcBuf, int32 inFrameCount, int feedSize, int32 mixBufStartIndex, int32 *leftAmpTable, int32 *rightAmpTable) {
+void IMuseDigiInternalMixer::mixBits12ConvertToStereo(uint8 *srcBuf, int32 inFrameCount, int feedSize, int32 mixBufStartIndex, int32 leftAmpTable, int32 rightAmpTable) {
 	uint16 *mixBufCurCell;
 	uint8 *srcBuf_ptr;
 
@@ -898,10 +840,10 @@ void IMuseDigiInternalMixer::mixBits12ConvertToStereo(uint8 *srcBuf, int32 inFra
 		if (inFrameCount / 2) {
 			srcBuf_ptr = srcBuf;
 			for (int i = 0; i < (inFrameCount / 2); i++) {
-				mixBufCurCell[0] += *((uint16 *)leftAmpTable  + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
-				mixBufCurCell[1] += *((uint16 *)rightAmpTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
-				mixBufCurCell[2] += *((uint16 *)leftAmpTable  + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
-				mixBufCurCell[3] += *((uint16 *)rightAmpTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+				mixBufCurCell[0] += amp12(leftAmpTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
+				mixBufCurCell[1] += amp12(rightAmpTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
+				mixBufCurCell[2] += amp12(leftAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+				mixBufCurCell[3] += amp12(rightAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
 				srcBuf_ptr += 3;
 				mixBufCurCell += 4;
 			}
@@ -910,47 +852,47 @@ void IMuseDigiInternalMixer::mixBits12ConvertToStereo(uint8 *srcBuf, int32 inFra
 		srcBuf_ptr = srcBuf;
 		if ((inFrameCount / 2) - 1 != 0) {
 			for (int i = 0; i < (inFrameCount / 2) - 1; i++) {
-				mixBufCurCell[0] += *((uint16 *)leftAmpTable  + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)));
-				mixBufCurCell[1] += *((uint16 *)rightAmpTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)));
+				mixBufCurCell[0] += amp12(leftAmpTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)));
+				mixBufCurCell[1] += amp12(rightAmpTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)));
 
-				mixBufCurCell[2] += (*((int16 *)leftAmpTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)))
-								   + *((int16 *)leftAmpTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)))) >> 1;
+				mixBufCurCell[2] += (amp12(leftAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)))
+								   + amp12(leftAmpTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)))) >> 1;
 
-				mixBufCurCell[3] += (*((int16 *)rightAmpTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)))
-								   + *((int16 *)rightAmpTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)))) >> 1;
+				mixBufCurCell[3] += (amp12(rightAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)))
+								   + amp12(rightAmpTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)))) >> 1;
 
-				mixBufCurCell[4] += *((uint16 *)leftAmpTable  + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
-				mixBufCurCell[5] += *((uint16 *)rightAmpTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+				mixBufCurCell[4] += amp12(leftAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+				mixBufCurCell[5] += amp12(rightAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
 
-				mixBufCurCell[6] += (*((int16 *)leftAmpTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4))) +
-									 *((int16 *)leftAmpTable + (srcBuf_ptr[3] | ((srcBuf_ptr[4] & 0xF)  << 8)))) >> 1;
+				mixBufCurCell[6] += (amp12(leftAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4))) +
+									 amp12(leftAmpTable, (srcBuf_ptr[3] | ((srcBuf_ptr[4] & 0xF)  << 8)))) >> 1;
 
-				mixBufCurCell[7] += (*((int16 *)rightAmpTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4))) +
-									 *((int16 *)rightAmpTable + (srcBuf_ptr[3] | ((srcBuf_ptr[4] & 0xF)  << 8)))) >> 1;
+				mixBufCurCell[7] += (amp12(rightAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4))) +
+									 amp12(rightAmpTable, (srcBuf_ptr[3] | ((srcBuf_ptr[4] & 0xF)  << 8)))) >> 1;
 
 				srcBuf_ptr += 3;
 				mixBufCurCell += 8;
 			}
 		}
-		mixBufCurCell[0] += *((uint16 *)leftAmpTable  + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)));
-		mixBufCurCell[1] += *((uint16 *)rightAmpTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)));
+		mixBufCurCell[0] += amp12(leftAmpTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)));
+		mixBufCurCell[1] += amp12(rightAmpTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)));
 
-		mixBufCurCell[2] += (*((int16 *)leftAmpTable  + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)))
-						   + *((int16 *)leftAmpTable  + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)))) >> 1;
+		mixBufCurCell[2] += (amp12(leftAmpTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)))
+						   + amp12(leftAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)))) >> 1;
 
-		mixBufCurCell[3] += (*((int16 *)rightAmpTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)))
-						   + *((int16 *)rightAmpTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)))) >> 1;
+		mixBufCurCell[3] += (amp12(rightAmpTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)))
+						   + amp12(rightAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)))) >> 1;
 
-		mixBufCurCell[4] += *((uint16 *)leftAmpTable  + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
-		mixBufCurCell[5] += *((uint16 *)rightAmpTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
-		mixBufCurCell[6] += *((uint16 *)leftAmpTable  + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
-		mixBufCurCell[7] += *((uint16 *)rightAmpTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+		mixBufCurCell[4] += amp12(leftAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+		mixBufCurCell[5] += amp12(rightAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+		mixBufCurCell[6] += amp12(leftAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+		mixBufCurCell[7] += amp12(rightAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
 	} else if (2 * feedSize == inFrameCount) {
 		if (feedSize) {
 			srcBuf_ptr = srcBuf;
 			for (int i = 0; i < feedSize; i++) {
-				mixBufCurCell[0] += *((uint16 *)leftAmpTable  + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)));
-				mixBufCurCell[1] += *((uint16 *)rightAmpTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)));
+				mixBufCurCell[0] += amp12(leftAmpTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)));
+				mixBufCurCell[1] += amp12(rightAmpTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)));
 				srcBuf_ptr += 3;
 				mixBufCurCell += 2;
 			}
@@ -959,53 +901,53 @@ void IMuseDigiInternalMixer::mixBits12ConvertToStereo(uint8 *srcBuf, int32 inFra
 		srcBuf_ptr = srcBuf;
 		if ((inFrameCount / 2) - 1 != 0) {
 			for (int i = 0; i < (inFrameCount / 2) - 1; i++) {
-				mixBufCurCell[0] += *((uint16 *)leftAmpTable  + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)));
-				mixBufCurCell[1] += *((uint16 *)rightAmpTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)));
-				mixBufCurCell[2] += *((uint16 *)leftAmpTable  + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)));
-				mixBufCurCell[3] += *((uint16 *)rightAmpTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)));
+				mixBufCurCell[0] += amp12(leftAmpTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)));
+				mixBufCurCell[1] += amp12(rightAmpTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)));
+				mixBufCurCell[2] += amp12(leftAmpTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)));
+				mixBufCurCell[3] += amp12(rightAmpTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)));
 
-				mixBufCurCell[4] += (*((int16 *)leftAmpTable  + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4))) + *((int16 *)leftAmpTable  + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)))) >> 1;
-				mixBufCurCell[5] += (*((int16 *)rightAmpTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4))) + *((int16 *)rightAmpTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)))) >> 1;
-				mixBufCurCell[6] += (*((int16 *)leftAmpTable  + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4))) + *((int16 *)leftAmpTable  + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)))) >> 1;
-				mixBufCurCell[7] += (*((int16 *)rightAmpTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4))) + *((int16 *)rightAmpTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)))) >> 1;
+				mixBufCurCell[4] += (amp12(leftAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4))) + amp12(leftAmpTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)))) >> 1;
+				mixBufCurCell[5] += (amp12(rightAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4))) + amp12(rightAmpTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)))) >> 1;
+				mixBufCurCell[6] += (amp12(leftAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4))) + amp12(leftAmpTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)))) >> 1;
+				mixBufCurCell[7] += (amp12(rightAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4))) + amp12(rightAmpTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)))) >> 1;
 
-				mixBufCurCell[8]  += *((uint16 *)leftAmpTable  + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
-				mixBufCurCell[9]  += *((uint16 *)rightAmpTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
-				mixBufCurCell[10] += *((uint16 *)leftAmpTable  + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
-				mixBufCurCell[11] += *((uint16 *)rightAmpTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+				mixBufCurCell[8]  += amp12(leftAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+				mixBufCurCell[9]  += amp12(rightAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+				mixBufCurCell[10] += amp12(leftAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+				mixBufCurCell[11] += amp12(rightAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
 
-				mixBufCurCell[12] += (*((int16 *)leftAmpTable  + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4))) +
-									  *((int16 *)leftAmpTable  + (srcBuf_ptr[3] | ((srcBuf_ptr[4] & 0xF)  << 8)))) >> 1;
-				mixBufCurCell[13] += (*((int16 *)rightAmpTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4))) +
-									  *((int16 *)rightAmpTable + (srcBuf_ptr[3] | ((srcBuf_ptr[4] & 0xF)  << 8)))) >> 1;
-				mixBufCurCell[14] += (*((int16 *)leftAmpTable  + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4))) +
-									  *((int16 *)leftAmpTable  + (srcBuf_ptr[3] | ((srcBuf_ptr[4] & 0xF)  << 8)))) >> 1;
-				mixBufCurCell[15] += (*((int16 *)rightAmpTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4))) +
-									  *((int16 *)rightAmpTable + (srcBuf_ptr[3] | ((srcBuf_ptr[4] & 0xF)  << 8)))) >> 1;
+				mixBufCurCell[12] += (amp12(leftAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4))) +
+									  amp12(leftAmpTable, (srcBuf_ptr[3] | ((srcBuf_ptr[4] & 0xF)  << 8)))) >> 1;
+				mixBufCurCell[13] += (amp12(rightAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4))) +
+									  amp12(rightAmpTable, (srcBuf_ptr[3] | ((srcBuf_ptr[4] & 0xF)  << 8)))) >> 1;
+				mixBufCurCell[14] += (amp12(leftAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4))) +
+									  amp12(leftAmpTable, (srcBuf_ptr[3] | ((srcBuf_ptr[4] & 0xF)  << 8)))) >> 1;
+				mixBufCurCell[15] += (amp12(rightAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4))) +
+									  amp12(rightAmpTable, (srcBuf_ptr[3] | ((srcBuf_ptr[4] & 0xF)  << 8)))) >> 1;
 
 				srcBuf_ptr += 3;
 				mixBufCurCell += 16;
 			}
 		}
-		mixBufCurCell[0] += *((uint16 *)leftAmpTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)));
-		mixBufCurCell[1] += *((uint16 *)rightAmpTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)));
-		mixBufCurCell[2] += *((uint16 *)leftAmpTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)));
-		mixBufCurCell[3] += *((uint16 *)rightAmpTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)));
+		mixBufCurCell[0] += amp12(leftAmpTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)));
+		mixBufCurCell[1] += amp12(rightAmpTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)));
+		mixBufCurCell[2] += amp12(leftAmpTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)));
+		mixBufCurCell[3] += amp12(rightAmpTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8)));
 
-		mixBufCurCell[4] += (*((int16 *)leftAmpTable  + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8))) + *((int16 *)leftAmpTable  + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)))) >> 1;
-		mixBufCurCell[5] += (*((int16 *)rightAmpTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8))) + *((int16 *)rightAmpTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)))) >> 1;
-		mixBufCurCell[6] += (*((int16 *)leftAmpTable  + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8))) + *((int16 *)leftAmpTable  + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)))) >> 1;
-		mixBufCurCell[7] += (*((int16 *)rightAmpTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8))) + *((int16 *)rightAmpTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)))) >> 1;
+		mixBufCurCell[4] += (amp12(leftAmpTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8))) + amp12(leftAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)))) >> 1;
+		mixBufCurCell[5] += (amp12(rightAmpTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8))) + amp12(rightAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)))) >> 1;
+		mixBufCurCell[6] += (amp12(leftAmpTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8))) + amp12(leftAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)))) >> 1;
+		mixBufCurCell[7] += (amp12(rightAmpTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF) << 8))) + amp12(rightAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)))) >> 1;
 
-		mixBufCurCell[8] += *((uint16 *)leftAmpTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
-		mixBufCurCell[9] += *((uint16 *)rightAmpTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
-		mixBufCurCell[10] += *((uint16 *)leftAmpTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
-		mixBufCurCell[11] += *((uint16 *)rightAmpTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+		mixBufCurCell[8] += amp12(leftAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+		mixBufCurCell[9] += amp12(rightAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+		mixBufCurCell[10] += amp12(leftAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+		mixBufCurCell[11] += amp12(rightAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
 
-		mixBufCurCell[12] += *((uint16 *)leftAmpTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
-		mixBufCurCell[13] += *((uint16 *)rightAmpTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
-		mixBufCurCell[14] += *((uint16 *)leftAmpTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
-		mixBufCurCell[15] += *((uint16 *)rightAmpTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+		mixBufCurCell[12] += amp12(leftAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+		mixBufCurCell[13] += amp12(rightAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+		mixBufCurCell[14] += amp12(leftAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+		mixBufCurCell[15] += amp12(rightAmpTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
 	} else {
 		xorFlag = 0;
 		residualLength = -inFrameCount;
@@ -1013,11 +955,11 @@ void IMuseDigiInternalMixer::mixBits12ConvertToStereo(uint8 *srcBuf, int32 inFra
 			srcBuf_ptr = srcBuf;
 			for (int i = 0; i < feedSize; i++) {
 				if (xorFlag) {
-					mixBufCurCell[0] += *((uint16 *)leftAmpTable  + (srcBuf_ptr[2] | (srcBuf_ptr[1] & 0xF0) << 4));
-					mixBufCurCell[1] += *((uint16 *)rightAmpTable + (srcBuf_ptr[2] | (srcBuf_ptr[1] & 0xF0) << 4));
+					mixBufCurCell[0] += amp12(leftAmpTable, (srcBuf_ptr[2] | (srcBuf_ptr[1] & 0xF0) << 4));
+					mixBufCurCell[1] += amp12(rightAmpTable, (srcBuf_ptr[2] | (srcBuf_ptr[1] & 0xF0) << 4));
 				} else {
-					mixBufCurCell[0] += *((uint16 *)leftAmpTable  + (srcBuf_ptr[0] | (srcBuf_ptr[1] & 0xF)  << 8));
-					mixBufCurCell[1] += *((uint16 *)rightAmpTable + (srcBuf_ptr[0] | (srcBuf_ptr[1] & 0xF)  << 8));
+					mixBufCurCell[0] += amp12(leftAmpTable, (srcBuf_ptr[0] | (srcBuf_ptr[1] & 0xF)  << 8));
+					mixBufCurCell[1] += amp12(rightAmpTable, (srcBuf_ptr[0] | (srcBuf_ptr[1] & 0xF)  << 8));
 				}
 
 				residualLength += inFrameCount;
@@ -1034,7 +976,7 @@ void IMuseDigiInternalMixer::mixBits12ConvertToStereo(uint8 *srcBuf, int32 inFra
 	}
 }
 
-void IMuseDigiInternalMixer::mixBits16ConvertToStereo(uint8 *srcBuf, int32 inFrameCount, int feedSize, int32 mixBufStartIndex, int32 *leftAmpTable, int32 *rightAmpTable) {
+void IMuseDigiInternalMixer::mixBits16ConvertToStereo(uint8 *srcBuf, int32 inFrameCount, int feedSize, int32 mixBufStartIndex, int32 leftAmpTable, int32 rightAmpTable) {
 	uint16 *mixBufCurCell;
 	uint16 *srcBuf_tmp;
 	int residualLength;
@@ -1045,8 +987,8 @@ void IMuseDigiInternalMixer::mixBits16ConvertToStereo(uint8 *srcBuf, int32 inFra
 		if (feedSize) {
 			srcBuf_tmp = (uint16 *)srcBuf;
 			for (int i = 0; i < feedSize; i++) {
-				mixBufCurCell[0] += *(uint16 *)((uint8 *)leftAmpTable  + (((int16)srcBuf_tmp[i] & (int16)0xFFF7) >> 3) + 4096);
-				mixBufCurCell[1] += *(uint16 *)((uint8 *)rightAmpTable + (((int16)srcBuf_tmp[i] & (int16)0xFFF7) >> 3) + 4096);
+				mixBufCurCell[0] += amp12(leftAmpTable, ((int16)srcBuf_tmp[i] >> 4) + 2048);
+				mixBufCurCell[1] += amp12(rightAmpTable, ((int16)srcBuf_tmp[i] >> 4) + 2048);
 				mixBufCurCell += 2;
 			}
 		}
@@ -1055,27 +997,27 @@ void IMuseDigiInternalMixer::mixBits16ConvertToStereo(uint8 *srcBuf, int32 inFra
 		int i = 0;
 		if (inFrameCount - 1 != 0) {
 			for (i = 0; i < inFrameCount - 1; i++) {
-				mixBufCurCell[0] += *(uint16 *)((uint8 *)leftAmpTable  + (((int16)srcBuf_tmp[i] & (int16)0xFFF7) >> 3) + 4096);
-				mixBufCurCell[1] += *(uint16 *)((uint8 *)rightAmpTable + (((int16)srcBuf_tmp[i] & (int16)0xFFF7) >> 3) + 4096);
+				mixBufCurCell[0] += amp12(leftAmpTable, ((int16)srcBuf_tmp[i] >> 4) + 2048);
+				mixBufCurCell[1] += amp12(rightAmpTable, ((int16)srcBuf_tmp[i] >> 4) + 2048);
 
-				mixBufCurCell[2] += (*(int16 *)((uint8 *)leftAmpTable + (((int16)srcBuf_tmp[i]     & (int16)0xFFF7) >> 3) + 4096)
-								   + *(int16 *)((uint8 *)leftAmpTable + (((int16)srcBuf_tmp[i + 1] & (int16)0xFFF7) >> 3) + 4096)) >> 1;
+				mixBufCurCell[2] += (amp12(leftAmpTable, ((int16)srcBuf_tmp[i] >> 4) + 2048)
+								   + amp12(leftAmpTable, ((int16)srcBuf_tmp[i + 1] >> 4) + 2048)) >> 1;
 
-				mixBufCurCell[3] += (*(int16 *)((uint8 *)rightAmpTable + (((int16)srcBuf_tmp[i]     & (int16)0xFFF7) >> 3) + 4096)
-								   + *(int16 *)((uint8 *)rightAmpTable + (((int16)srcBuf_tmp[i + 1] & (int16)0xFFF7) >> 3) + 4096)) >> 1;
+				mixBufCurCell[3] += (amp12(rightAmpTable, ((int16)srcBuf_tmp[i] >> 4) + 2048)
+								   + amp12(rightAmpTable, ((int16)srcBuf_tmp[i + 1] >> 4) + 2048)) >> 1;
 				mixBufCurCell += 4;
 			}
 		}
-		mixBufCurCell[0] += *(uint16 *)((uint8 *)leftAmpTable  + (((int16)srcBuf_tmp[i] & (int16)0xFFF7) >> 3) + 4096);
-		mixBufCurCell[1] += *(uint16 *)((uint8 *)rightAmpTable + (((int16)srcBuf_tmp[i] & (int16)0xFFF7) >> 3) + 4096);
-		mixBufCurCell[2] += *(uint16 *)((uint8 *)leftAmpTable  + (((int16)srcBuf_tmp[i] & (int16)0xFFF7) >> 3) + 4096);
-		mixBufCurCell[3] += *(uint16 *)((uint8 *)rightAmpTable + (((int16)srcBuf_tmp[i] & (int16)0xFFF7) >> 3) + 4096);
+		mixBufCurCell[0] += amp12(leftAmpTable, ((int16)srcBuf_tmp[i] >> 4) + 2048);
+		mixBufCurCell[1] += amp12(rightAmpTable, ((int16)srcBuf_tmp[i] >> 4) + 2048);
+		mixBufCurCell[2] += amp12(leftAmpTable, ((int16)srcBuf_tmp[i] >> 4) + 2048);
+		mixBufCurCell[3] += amp12(rightAmpTable, ((int16)srcBuf_tmp[i] >> 4) + 2048);
 	} else if (2 * feedSize == inFrameCount) {
 		if (feedSize) {
 			srcBuf_tmp = (uint16 *)srcBuf;
 			for (int i = 0; i < feedSize; i++) {
-				mixBufCurCell[0] += *(uint16 *)((uint8 *)leftAmpTable  + (((int16)srcBuf_tmp[0] & (int16)0xFFF7) >> 3) + 4096);
-				mixBufCurCell[1] += *(uint16 *)((uint8 *)rightAmpTable + (((int16)srcBuf_tmp[0] & (int16)0xFFF7) >> 3) + 4096);
+				mixBufCurCell[0] += amp12(leftAmpTable, ((int16)srcBuf_tmp[0] >> 4) + 2048);
+				mixBufCurCell[1] += amp12(rightAmpTable, ((int16)srcBuf_tmp[0] >> 4) + 2048);
 				srcBuf_tmp += 2;
 				mixBufCurCell += 2;
 			}
@@ -1085,34 +1027,34 @@ void IMuseDigiInternalMixer::mixBits16ConvertToStereo(uint8 *srcBuf, int32 inFra
 		int i = 0;
 		if (inFrameCount - 1 != 0) {
 			for (i = 0; i < inFrameCount - 1; i++) {
-				mixBufCurCell[0] += *(uint16 *)((uint8 *)leftAmpTable  + (((int16)srcBuf_tmp[i] & (int16)0xFFF7) >> 3) + 4096);
-				mixBufCurCell[1] += *(uint16 *)((uint8 *)rightAmpTable + (((int16)srcBuf_tmp[i] & (int16)0xFFF7) >> 3) + 4096);
-				mixBufCurCell[2] += *(uint16 *)((uint8 *)leftAmpTable  + (((int16)srcBuf_tmp[i] & (int16)0xFFF7) >> 3) + 4096);
-				mixBufCurCell[3] += *(uint16 *)((uint8 *)rightAmpTable + (((int16)srcBuf_tmp[i] & (int16)0xFFF7) >> 3) + 4096);
+				mixBufCurCell[0] += amp12(leftAmpTable, ((int16)srcBuf_tmp[i] >> 4) + 2048);
+				mixBufCurCell[1] += amp12(rightAmpTable, ((int16)srcBuf_tmp[i] >> 4) + 2048);
+				mixBufCurCell[2] += amp12(leftAmpTable, ((int16)srcBuf_tmp[i] >> 4) + 2048);
+				mixBufCurCell[3] += amp12(rightAmpTable, ((int16)srcBuf_tmp[i] >> 4) + 2048);
 
-				mixBufCurCell[4] += (*(int16 *)((uint8 *)leftAmpTable  + (((int16)srcBuf_tmp[i] & (int16)0xFFF7) >> 3) + 4096) + *(int16 *)((uint8 *)leftAmpTable  + (((int16)srcBuf_tmp[i + 1] & (int16)0xFFF7) >> 3) + 4096)) >> 1;
-				mixBufCurCell[5] += (*(int16 *)((uint8 *)rightAmpTable + (((int16)srcBuf_tmp[i] & (int16)0xFFF7) >> 3) + 4096) + *(int16 *)((uint8 *)rightAmpTable + (((int16)srcBuf_tmp[i + 1] & (int16)0xFFF7) >> 3) + 4096)) >> 1;
-				mixBufCurCell[6] += (*(int16 *)((uint8 *)leftAmpTable  + (((int16)srcBuf_tmp[i] & (int16)0xFFF7) >> 3) + 4096) + *(int16 *)((uint8 *)leftAmpTable  + (((int16)srcBuf_tmp[i + 1] & (int16)0xFFF7) >> 3) + 4096)) >> 1;
-				mixBufCurCell[7] += (*(int16 *)((uint8 *)rightAmpTable + (((int16)srcBuf_tmp[i] & (int16)0xFFF7) >> 3) + 4096) + *(int16 *)((uint8 *)rightAmpTable + (((int16)srcBuf_tmp[i + 1] & (int16)0xFFF7) >> 3) + 4096)) >> 1;
+				mixBufCurCell[4] += (amp12(leftAmpTable, ((int16)srcBuf_tmp[i] >> 4) + 2048) + amp12(leftAmpTable, ((int16)srcBuf_tmp[i + 1] >> 4) + 2048)) >> 1;
+				mixBufCurCell[5] += (amp12(rightAmpTable, ((int16)srcBuf_tmp[i] >> 4) + 2048) + amp12(rightAmpTable, ((int16)srcBuf_tmp[i + 1] >> 4) + 2048)) >> 1;
+				mixBufCurCell[6] += (amp12(leftAmpTable, ((int16)srcBuf_tmp[i] >> 4) + 2048) + amp12(leftAmpTable, ((int16)srcBuf_tmp[i + 1] >> 4) + 2048)) >> 1;
+				mixBufCurCell[7] += (amp12(rightAmpTable, ((int16)srcBuf_tmp[i] >> 4) + 2048) + amp12(rightAmpTable, ((int16)srcBuf_tmp[i + 1] >> 4) + 2048)) >> 1;
 				mixBufCurCell += 8;
 			}
 		}
-		mixBufCurCell[0] += *(uint16 *)((uint8 *)leftAmpTable  + (((int16)srcBuf_tmp[i] & (int16)0xFFF7) >> 3) + 4096);
-		mixBufCurCell[1] += *(uint16 *)((uint8 *)rightAmpTable + (((int16)srcBuf_tmp[i] & (int16)0xFFF7) >> 3) + 4096);
-		mixBufCurCell[2] += *(uint16 *)((uint8 *)leftAmpTable  + (((int16)srcBuf_tmp[i] & (int16)0xFFF7) >> 3) + 4096);
-		mixBufCurCell[3] += *(uint16 *)((uint8 *)rightAmpTable + (((int16)srcBuf_tmp[i] & (int16)0xFFF7) >> 3) + 4096);
+		mixBufCurCell[0] += amp12(leftAmpTable, ((int16)srcBuf_tmp[i] >> 4) + 2048);
+		mixBufCurCell[1] += amp12(rightAmpTable, ((int16)srcBuf_tmp[i] >> 4) + 2048);
+		mixBufCurCell[2] += amp12(leftAmpTable, ((int16)srcBuf_tmp[i] >> 4) + 2048);
+		mixBufCurCell[3] += amp12(rightAmpTable, ((int16)srcBuf_tmp[i] >> 4) + 2048);
 
-		mixBufCurCell[4] += *(uint16 *)((uint8 *)leftAmpTable  + (((int16)srcBuf_tmp[i] & (int16)0xFFF7) >> 3) + 4096);
-		mixBufCurCell[5] += *(uint16 *)((uint8 *)rightAmpTable + (((int16)srcBuf_tmp[i] & (int16)0xFFF7) >> 3) + 4096);
-		mixBufCurCell[6] += *(uint16 *)((uint8 *)leftAmpTable  + (((int16)srcBuf_tmp[i] & (int16)0xFFF7) >> 3) + 4096);
-		mixBufCurCell[7] += *(uint16 *)((uint8 *)rightAmpTable + (((int16)srcBuf_tmp[i] & (int16)0xFFF7) >> 3) + 4096);
+		mixBufCurCell[4] += amp12(leftAmpTable, ((int16)srcBuf_tmp[i] >> 4) + 2048);
+		mixBufCurCell[5] += amp12(rightAmpTable, ((int16)srcBuf_tmp[i] >> 4) + 2048);
+		mixBufCurCell[6] += amp12(leftAmpTable, ((int16)srcBuf_tmp[i] >> 4) + 2048);
+		mixBufCurCell[7] += amp12(rightAmpTable, ((int16)srcBuf_tmp[i] >> 4) + 2048);
 	} else {
 		residualLength = -inFrameCount;
 		if (feedSize) {
 			srcBuf_tmp = (uint16 *)srcBuf;
 			for (int i = 0; i < feedSize; i++) {
-				mixBufCurCell[0] += *(uint16 *)((uint8 *)leftAmpTable  + (((int16)srcBuf_tmp[0] & (int16)0xFFF7) >> 3) + 4096);
-				mixBufCurCell[1] += *(uint16 *)((uint8 *)rightAmpTable + (((int16)srcBuf_tmp[0] & (int16)0xFFF7) >> 3) + 4096);
+				mixBufCurCell[0] += amp12(leftAmpTable, ((int16)srcBuf_tmp[0] >> 4) + 2048);
+				mixBufCurCell[1] += amp12(rightAmpTable, ((int16)srcBuf_tmp[0] >> 4) + 2048);
 
 				for (residualLength += inFrameCount; residualLength > 0; ++srcBuf_tmp)
 					residualLength -= feedSize;
@@ -1207,7 +1149,7 @@ void IMuseDigiInternalMixer::mixBits8Stereo(uint8 *srcBuf, int32 inFrameCount, i
 	}
 }
 
-void IMuseDigiInternalMixer::mixBits12Stereo(uint8 *srcBuf, int32 inFrameCount, int feedSize, int32 mixBufStartIndex, int32 *ampTable) {
+void IMuseDigiInternalMixer::mixBits12Stereo(uint8 *srcBuf, int32 inFrameCount, int feedSize, int32 mixBufStartIndex, int32 ampTable) {
 	uint16 *mixBufCurCell;
 	uint8 *srcBuf_ptr;
 	int residualLength;
@@ -1218,8 +1160,8 @@ void IMuseDigiInternalMixer::mixBits12Stereo(uint8 *srcBuf, int32 inFrameCount, 
 			srcBuf_ptr = srcBuf;
 
 			for (int i = 0; i < feedSize; i++) {
-				mixBufCurCell[0] += *((uint16 *)ampTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
-				mixBufCurCell[1] += *((uint16 *)ampTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+				mixBufCurCell[0] += amp12(ampTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
+				mixBufCurCell[1] += amp12(ampTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
 
 				srcBuf_ptr += 3;
 				mixBufCurCell += 2;
@@ -1229,28 +1171,28 @@ void IMuseDigiInternalMixer::mixBits12Stereo(uint8 *srcBuf, int32 inFrameCount, 
 		srcBuf_ptr = srcBuf;
 		if (inFrameCount - 1 != 0) {
 			for (int i = 0; i < inFrameCount - 1; i++) {
-				mixBufCurCell[0] += *((uint16 *)ampTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
-				mixBufCurCell[1] += *((uint16 *)ampTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
-				mixBufCurCell[2] += (*((int16 *)ampTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)))
-								   + *((int16 *)ampTable + (srcBuf_ptr[3] | ((srcBuf_ptr[4] & 0xF)  << 8)))) >> 1;
-				mixBufCurCell[3] += (*((int16 *)ampTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)))
-								   + *((int16 *)ampTable + (srcBuf_ptr[5] | ((srcBuf_ptr[4] & 0xF0) << 4)))) >> 1;
+				mixBufCurCell[0] += amp12(ampTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
+				mixBufCurCell[1] += amp12(ampTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+				mixBufCurCell[2] += (amp12(ampTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)))
+								   + amp12(ampTable, (srcBuf_ptr[3] | ((srcBuf_ptr[4] & 0xF)  << 8)))) >> 1;
+				mixBufCurCell[3] += (amp12(ampTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)))
+								   + amp12(ampTable, (srcBuf_ptr[5] | ((srcBuf_ptr[4] & 0xF0) << 4)))) >> 1;
 
 				srcBuf_ptr += 3;
 				mixBufCurCell += 4;
 			}
 		}
-		mixBufCurCell[0] += *((uint16 *)ampTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
-		mixBufCurCell[1] += *((uint16 *)ampTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
-		mixBufCurCell[2] += *((uint16 *)ampTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
-		mixBufCurCell[3] += *((uint16 *)ampTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+		mixBufCurCell[0] += amp12(ampTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
+		mixBufCurCell[1] += amp12(ampTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+		mixBufCurCell[2] += amp12(ampTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
+		mixBufCurCell[3] += amp12(ampTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
 	} else if (2 * feedSize == inFrameCount) {
 		if (feedSize) {
 			srcBuf_ptr = srcBuf;
 
 			for (int i = 0; i < feedSize; i++) {
-				mixBufCurCell[0] += *((uint16 *)ampTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
-				mixBufCurCell[1] += *((uint16 *)ampTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+				mixBufCurCell[0] += amp12(ampTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
+				mixBufCurCell[1] += amp12(ampTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
 
 				srcBuf_ptr += 6;
 				mixBufCurCell += 2;
@@ -1260,37 +1202,37 @@ void IMuseDigiInternalMixer::mixBits12Stereo(uint8 *srcBuf, int32 inFrameCount, 
 		srcBuf_ptr = srcBuf;
 		if (inFrameCount - 1 != 0) {
 			for (int i = 0; i < inFrameCount - 1; i++) {
-				mixBufCurCell[0] += *((uint16 *)ampTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
-				mixBufCurCell[1] += *((uint16 *)ampTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
-				mixBufCurCell[2] += *((uint16 *)ampTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
-				mixBufCurCell[3] += *((uint16 *)ampTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+				mixBufCurCell[0] += amp12(ampTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
+				mixBufCurCell[1] += amp12(ampTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+				mixBufCurCell[2] += amp12(ampTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
+				mixBufCurCell[3] += amp12(ampTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
 
-				mixBufCurCell[4] += (*((int16 *)ampTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8))) + *((int16 *)ampTable + (srcBuf_ptr[3] | ((srcBuf_ptr[4] & 0xF)  << 8)))) >> 1;
-				mixBufCurCell[5] += (*((int16 *)ampTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4))) + *((int16 *)ampTable + (srcBuf_ptr[5] | ((srcBuf_ptr[4] & 0xF0) << 4)))) >> 1;
-				mixBufCurCell[6] += (*((int16 *)ampTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8))) + *((int16 *)ampTable + (srcBuf_ptr[3] | ((srcBuf_ptr[4] & 0xF)  << 8)))) >> 1;
-				mixBufCurCell[7] += (*((int16 *)ampTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4))) + *((int16 *)ampTable + (srcBuf_ptr[5] | ((srcBuf_ptr[4] & 0xF0) << 4)))) >> 1;
+				mixBufCurCell[4] += (amp12(ampTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8))) + amp12(ampTable, (srcBuf_ptr[3] | ((srcBuf_ptr[4] & 0xF)  << 8)))) >> 1;
+				mixBufCurCell[5] += (amp12(ampTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4))) + amp12(ampTable, (srcBuf_ptr[5] | ((srcBuf_ptr[4] & 0xF0) << 4)))) >> 1;
+				mixBufCurCell[6] += (amp12(ampTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8))) + amp12(ampTable, (srcBuf_ptr[3] | ((srcBuf_ptr[4] & 0xF)  << 8)))) >> 1;
+				mixBufCurCell[7] += (amp12(ampTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4))) + amp12(ampTable, (srcBuf_ptr[5] | ((srcBuf_ptr[4] & 0xF0) << 4)))) >> 1;
 
 				srcBuf_ptr += 3;
 				mixBufCurCell += 8;
 			}
 		}
-		mixBufCurCell[0] += *((uint16 *)ampTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
-		mixBufCurCell[1] += *((uint16 *)ampTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
-		mixBufCurCell[2] += *((uint16 *)ampTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
-		mixBufCurCell[3] += *((uint16 *)ampTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+		mixBufCurCell[0] += amp12(ampTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
+		mixBufCurCell[1] += amp12(ampTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+		mixBufCurCell[2] += amp12(ampTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
+		mixBufCurCell[3] += amp12(ampTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
 
-		mixBufCurCell[4] += *((uint16 *)ampTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
-		mixBufCurCell[5] += *((uint16 *)ampTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
-		mixBufCurCell[6] += *((uint16 *)ampTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
-		mixBufCurCell[7] += *((uint16 *)ampTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+		mixBufCurCell[4] += amp12(ampTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
+		mixBufCurCell[5] += amp12(ampTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+		mixBufCurCell[6] += amp12(ampTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
+		mixBufCurCell[7] += amp12(ampTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
 	} else {
 		residualLength = -inFrameCount;
 		if (feedSize) {
 			srcBuf_ptr = srcBuf;
 
 			for (int i = 0; i < feedSize; i++) {
-				mixBufCurCell[0] += *((uint16 *)ampTable + (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
-				mixBufCurCell[1] += *((uint16 *)ampTable + (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
+				mixBufCurCell[0] += amp12(ampTable, (srcBuf_ptr[0] | ((srcBuf_ptr[1] & 0xF)  << 8)));
+				mixBufCurCell[1] += amp12(ampTable, (srcBuf_ptr[2] | ((srcBuf_ptr[1] & 0xF0) << 4)));
 
 				mixBufCurCell += 2;
 				for (residualLength += inFrameCount; residualLength >= 0; srcBuf_ptr += 3)
@@ -1300,7 +1242,7 @@ void IMuseDigiInternalMixer::mixBits12Stereo(uint8 *srcBuf, int32 inFrameCount, 
 	}
 }
 
-void IMuseDigiInternalMixer::mixBits16Stereo(uint8 *srcBuf, int32 inFrameCount, int feedSize, int32 mixBufStartIndex, int32 *ampTable) {
+void IMuseDigiInternalMixer::mixBits16Stereo(uint8 *srcBuf, int32 inFrameCount, int feedSize, int32 mixBufStartIndex, int32 ampTable) {
 	uint16 *mixBufCurCell;
 	uint16 *srcBuf_ptr;
 	int residualLength;

@@ -26,6 +26,13 @@
 
 namespace Scumm {
 
+// NEXTDOSVAULT: The Dig's rooms leave the free memory in pieces: a film takes what
+// it needs in one piece before it starts (Full Throttle has enough: nullptr)
+enum FilmMemory { kFilmMemoryDecoder, kFilmMemoryPicture };
+bool nextFilmMemoryTake();
+void nextFilmMemoryGiveBack();
+byte *nextFilmMemory(uint32 size, FilmMemory what);
+
 class SmushDeltaBlocksDecoder {
 private:
 

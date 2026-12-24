@@ -1,0 +1,6 @@
+Put the files of your The Dig CD (the original PC version, not the
+remastered one) in this folder: dig.la0, dig.la1, digmusic.bun and
+digvoice.bun, and the video folder with everything in it.
+On the CD they are in the DIG folder.
+The PC demo works too (dig.la0, dig.la1, audio and video).
+Saved games are kept in saves, in the folder above this one.

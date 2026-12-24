@@ -93,6 +93,8 @@ IMuseDigital::IMuseDigital(ScummEngine_v7 *scumm, int sampleRate, Audio::Mixer *
 	_numAudioNames = 0;
 
 	_emptyMarker[0] = '\0';
+	for (int i = 0; i < 4; i++)
+		_filmSounds[i].first = _filmSounds[i].count = _filmSounds[i].paused = 0;
 	_internalMixer = new IMuseDigiInternalMixer(mixer, _internalSampleRate, _isEarlyDiMUSE, _lowLatencyMode);
 	_groupsHandler = new IMuseDigiGroupsHandler(this, mutex);
 	_fadesHandler = new IMuseDigiFadesHandler(this, mutex);
@@ -105,8 +107,9 @@ IMuseDigital::IMuseDigital(ScummEngine_v7 *scumm, int sampleRate, Audio::Mixer *
 		_filesHandler->allocSoundBuffer(DIMUSE_BUFFER_SPEECH, 176000, 44000, 88000);
 		_filesHandler->allocSoundBuffer(DIMUSE_BUFFER_MUSIC, 528000, 44000, 352000);
 	} else if (_vm->_game.id == GID_DIG && !isFTSoundEngine()) {
-		_filesHandler->allocSoundBuffer(DIMUSE_BUFFER_SPEECH, 132000, 22000, 44000);
-		_filesHandler->allocSoundBuffer(DIMUSE_BUFFER_MUSIC, 660000, 11000, 132000);
+		// NEXTDOSVAULT: were 132000 and 660000 (4 and 10 seconds)
+		_filesHandler->allocSoundBuffer(DIMUSE_BUFFER_SPEECH, 99000, 22000, 44000);
+		_filesHandler->allocSoundBuffer(DIMUSE_BUFFER_MUSIC, 176000, 22000, 88000);
 	} else {
 		// NEXTDOSVAULT: were 110000 and 220000: five seconds are enough
 		_filesHandler->allocSoundBuffer(DIMUSE_BUFFER_SPEECH, 88000, 22000, 44000);
@@ -114,7 +117,7 @@ IMuseDigital::IMuseDigital(ScummEngine_v7 *scumm, int sampleRate, Audio::Mixer *
 	}
 
 	if (!isFTSoundEngine())                // (only The Dig's films use it)
-		_filesHandler->allocSoundBuffer(DIMUSE_BUFFER_SFX, 198000, 0, 0);
+		_filesHandler->allocSoundBuffer(DIMUSE_BUFFER_SFX, 66000, 0, 0); // NEXTDOSVAULT: was 198000
 
 	if (_mixer->getOutputBufSize() != 0) {
 		// Let's find the optimal value for the maximum number of streams which can stay in the queue at once;

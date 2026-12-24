@@ -38,19 +38,17 @@ public:
 		int32 size;
 	};
 
-	struct IndexNode {
-		char filename[24];
-		int32 index;
-	};
-
 private:
 
 	struct FileDirCache {
 		char fileName[20];
-		AudioTable *bundleTable;
+		// NEXTDOSVAULT: the directory stays in the file (The Dig's two would need
+		// 60 bytes for each of their thousands of sounds): only a hash of each
+		// name is kept, in the file's order
+		uint32 *hashes;
+		uint32 dirOffset;
 		int32 numFiles;
 		bool isCompressed;
-		IndexNode *indexTable;
 	} _bundleDirCache[4];
 
 	const ScummEngine *_vm;
@@ -59,8 +57,7 @@ public:
 	~BundleDirCache();
 
 	int matchFile(const char *filename);
-	AudioTable *getTable(int slot);
-	IndexNode *getIndexTable(int slot);
+	bool find(int slot, BaseScummFile *file, const char *name, AudioTable &entry);
 	int32 getNumFiles(int slot);
 	bool isSndDataExtComp(int slot);
 };
@@ -75,14 +72,13 @@ private:
 	};
 
 	BundleDirCache *_cache;
-	BundleDirCache::AudioTable *_bundleTable;
-	BundleDirCache::IndexNode *_indexTable = nullptr;
+	int _slot = -1;
+	BundleDirCache::AudioTable _sample;     // (the one that is open)
 	CompTable *_compTable;
 
 	int _numFiles = 0;
 	int _numCompItems = 0;
 	int _lastBlockDecompressedSize = 0;
-	int _curSampleId = 0;
 	int _curDecompressedFilePos = 0;
 	BaseScummFile *_file;
 	bool _compTableLoaded = 0;
@@ -92,7 +88,7 @@ private:
 	byte *_compInputBuff = nullptr;
 	int _outputSize = 0;
 	int _lastBlock = 0;
-	bool loadCompTable(int32 index);
+	bool loadCompTable();
 
 public:
 

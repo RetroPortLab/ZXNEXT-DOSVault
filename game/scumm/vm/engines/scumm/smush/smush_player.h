@@ -153,6 +153,7 @@ private:
 	uint32 _backBufSize;                       // the screen's second buffer, given up for the film's
 	uint8 *_feedBuf;                           // the part being fed (its start), and its place in the file
 	int32 _feedPos;
+	const Common::SharedPtr<ScummFile> &openAudioFile();
 	void feedAudioFrom(Common::SeekableReadStream &b, int32 subSize);
 	void addPiece(int trk, const uint8 *srcBuf, int32 size);
 	uint8 *trackData(int trk, int32 offset, int32 size);

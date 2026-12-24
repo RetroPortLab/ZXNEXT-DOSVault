@@ -1824,6 +1824,7 @@ void ScummEngine::setupScumm(const Common::Path &macResourceFile) {
 
 #ifdef ENABLE_SCUMM_7_8
 int32 nextHeapFree();                      // (NEXTDOSVAULT)
+bool nextArenaMake(uint32 size);
 void ScummEngine_v7::setupScumm(const Common::Path &macResourceFile) {
 	if (_game.id == GID_REBEL1) {
 		_res->allocResTypeData(rtBuffer, 0, 10, kDynamicResTypeMode);
@@ -1976,6 +1977,8 @@ void ScummEngine_v7::setupScumm(const Common::Path &macResourceFile) {
 	// a fight's buffers and pictures
 	const int32 forResources = nextHeapFree() - 420 * 1024;
 	_res->setHeapThreshold(forResources * 3 / 4, forResources);
+	if (_game.id == GID_DIG && !(_game.features & GF_DEMO) && nextArenaMake(nextHeapFree() - 340 * 1024))
+		_res->setKeepFree(64 * 1024);
 }
 #endif
 

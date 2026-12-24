@@ -29,15 +29,17 @@ namespace Scumm {
 #define DIMUSE_MAX_TRIGGERS    8
 #define DIMUSE_MAX_DEFERS      8
 #define DIMUSE_MAX_TRACKS      8
-#define DIMUSE_MAX_MAP_SIZE    64     // NEXTDOSVAULT: was 2048: Full Throttle's sounds have no map
+#define DIMUSE_MAX_MAP_SIZE    256    // NEXTDOSVAULT: was 2048, for the third Monkey Island
 #define DIMUSE_MAX_DISPATCHES  8
 #define DIMUSE_MAX_STREAMZONES 50
 #define DIMUSE_MAX_FADE_VOLUME 8323072
 #define DIMUSE_MAX_STREAMS     3
 
 #define DIMUSE_LARGE_FADES    1
-#define DIMUSE_SMALL_FADES    3       // NEXTDOSVAULT: was 4, and the large one 350000 bytes:
-#define DIMUSE_LARGE_FADE_DIM 44100   // Full Throttle's sound is 8-bit mono and fades in 2 s at most
+// NEXTDOSVAULT: were 4 small ones and a large one of 350000 bytes. Full Throttle's
+// sound is 8-bit mono and fades in 2 s at most; 1.33 s of The Dig's music are 88200 bytes
+#define DIMUSE_SMALL_FADES    3
+#define DIMUSE_LARGE_FADE_DIM (_isEarlyDiMUSE ? 44100 : 88200)
 #define DIMUSE_SMALL_FADE_DIM 44100
 
 #define DIMUSE_BASE_SAMPLERATE 22050

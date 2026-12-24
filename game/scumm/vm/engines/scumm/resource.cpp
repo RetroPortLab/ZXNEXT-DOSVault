@@ -43,6 +43,14 @@
 
 namespace Scumm {
 
+// NEXTDOSVAULT: The Dig's large resources have their own place (throttle/next_arena.cpp)
+int32 nextHeapFree();
+#ifdef NEXT_ONLY_V7
+void *nextArenaAlloc(uint32 size, bool top);
+void nextArenaFree(uint32 *free, uint32 *largest);
+void nextArenaPack(bool (*moved)(byte *from, byte *to));
+#endif
+
 enum {
 	RF_LOCK = 0x80,
 	RF_USAGE = 0x7F,
@@ -968,7 +976,11 @@ byte *ResourceManager::createResource(ResType type, ResId idx, uint32 size) {
 	expireResources(size);
 
 	// NEXTDOSVAULT: when there is no room, the oldest resources go
-	byte *ptr = (byte *)malloc(size + SAFETY_AREA);
+	byte *ptr = nullptr;
+	if (_keepFree && size >= kLargeResource)
+		ptr = allocLarge(size + SAFETY_AREA, type == rtBuffer && idx != 9); // (the two screens on top)
+	if (!ptr)
+		ptr = (byte *)malloc(size + SAFETY_AREA);
 	while (!ptr && expireOldest())
 		ptr = (byte *)malloc(size + SAFETY_AREA);
 	if (ptr)
@@ -1196,7 +1208,7 @@ void ResourceManager::Resource::setOnHeap() {
 }
 
 // NEXTDOSVAULT: frees the resource that was not used for the longest time
-bool ResourceManager::expireOldest() {
+bool ResourceManager::expireOldest(uint32 minSize) {
 	ResType bestType = rtInvalid;
 	ResId best = 0;
 	byte bestCounter = 1;
@@ -1205,7 +1217,7 @@ bool ResourceManager::expireOldest() {
 			continue;
 		for (ResId i = _types[type].size(); i-- > 0;) {
 			Resource &r = _types[type][i];
-			if (r._address && !r.isLocked() && !r.isOffHeap() && r.getResourceCounter() > bestCounter && !_vm->isResourceInUse(type, i)) {
+			if (r._address && r._size >= minSize && !r.isLocked() && !r.isOffHeap() && r.getResourceCounter() > bestCounter && !_vm->isResourceInUse(type, i)) {
 				bestCounter = r.getResourceCounter();
 				bestType = type;
 				best = i;
@@ -1216,6 +1228,38 @@ bool ResourceManager::expireOldest() {
 		return false;
 	nukeResource(bestType, best);
 	return true;
+}
+
+static bool resourceMoved(byte *from, byte *to) {
+	ResourceManager *const res = g_scumm->_res;
+	for (ResType type = rtFirst; type <= rtLast; type = ResType(type + 1)) {
+		for (ResId i = res->_types[type].size(); i-- > 0;) {
+			if (res->_types[type][i]._address == from) {
+				res->_types[type][i]._address = to;
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+void ResourceManager::packLarge(uint32 needed) {
+#ifdef NEXT_ONLY_V7
+	uint32 total, largest;
+	do {
+		nextArenaPack(resourceMoved);
+		nextArenaFree(&total, &largest);
+	} while (largest < needed && expireOldest(kLargeResource));
+#endif
+}
+
+byte *ResourceManager::allocLarge(uint32 size, bool top) {
+	void *p = nullptr;
+#ifdef NEXT_ONLY_V7
+	while (_keepFree && !(p = nextArenaAlloc(size, top)) && expireOldest(kLargeResource))
+		;
+#endif
+	return (byte *)p;
 }
 
 bool ResourceManager::makeRoom(uint32 size) {
@@ -1237,6 +1281,13 @@ void ResourceManager::expireResources(uint32 size) {
 		increaseResourceCounters();
 	}
 
+	if (_keepFree) {                       // NEXTDOSVAULT: (the large ones go when others need their place)
+		if (size < kLargeResource) {
+			while (nextHeapFree() < (int32)(size + _keepFree) && expireOldest())
+				;
+		}
+		return;
+	}
 	if (size + _allocatedSize < _maxHeapThreshold)
 		return;
 

@@ -187,6 +187,17 @@ private:
 	void streamerQueryStream(IMuseDigiStream *streamPtr, int32 &bufSize, int32 &criticalSize, int32 &freeSpace, int &paused);
 	int streamerFeedStream(IMuseDigiStream *streamPtr, uint8 *srcBuf, int32 sizeToFeed, int paused);
 	int streamerFetchData(IMuseDigiStream *streamPtr);
+
+	// NEXTDOSVAULT: The Dig's films bring their sound up to ten seconds ahead of
+	// its use: these are the places in the film's file of what is still to be
+	// read, for each sound buffer (1 to 3)
+	struct FilmSound {
+		enum { kPieces = 400 };
+		struct { uint32 at; int32 size; } pieces[kPieces];
+		int first, count, paused;
+		Common::SharedPtr<ScummFile> file;
+	} _filmSounds[4];
+	IMuseDigiStream *filmStream(int bufId);
 	void streamerSetLoopFlag(IMuseDigiStream *streamPtr, int offset);
 	void streamerRemoveLoopFlag(IMuseDigiStream *streamPtr);
 
@@ -350,6 +361,9 @@ public:
 	void disableEngine();
 	bool isEngineDisabled();
 	void stopSMUSHAudio();
+	void filmFeed(int bufId, bool isStart, const Common::SharedPtr<ScummFile> &file, uint32 at, int32 size, int paused);
+	void filmPump();
+	void filmEnd();
 	void receiveAudioFromSMUSH(uint8 *srcBuf, int32 inFrameCount, int32 feedSize, int32 mixBufStartIndex, int volume, int pan, bool is11025Hz);
 	void setSmushPlayer(SmushPlayer *splayer);
 	void floodMusicBuffer();

@@ -187,6 +187,8 @@ public:
 protected:
 	uint32 _allocatedSize;
 	uint32 _maxHeapThreshold, _minHeapThreshold;
+	uint32 _keepFree = 0;                  // NEXTDOSVAULT: what the small resources leave of the memory
+	enum { kLargeResource = 8192 };
 	byte _expireCounter;
 
 public:
@@ -195,6 +197,7 @@ public:
 
 	void setHeapThreshold(int min, int max);
 	uint32 getHeapSize() { return _allocatedSize; }
+	void setKeepFree(uint32 size) { _keepFree = size; }
 
 	void allocResTypeData(ResType type, uint32 tag, int num, ResTypeMode mode);
 	void freeResources();
@@ -224,7 +227,10 @@ public:
 	 * It is invoked in the engine's main loop ScummEngine::scummLoop().
 	 */
 	void increaseExpireCounter();
-	bool expireOldest();                   // NEXTDOSVAULT
+	bool hasLargePlace() const { return _keepFree != 0; }
+	byte *allocLarge(uint32 size, bool top);   // (only if hasLargePlace(); nullptr = no room)
+	void packLarge(uint32 needed);             // (moves them: no address may be in use)
+	bool expireOldest(uint32 minSize = 0);                   // NEXTDOSVAULT
 	bool makeRoom(uint32 size);            // until so much can be allocated in one piece
 
 

@@ -330,10 +330,12 @@ void SmushPlayer::init(int32 speed) {
 	// is large, and its second buffer does nothing during a film: release() gives
 	// it back, and everything is drawn anew then
 	_backBufSize = 0;
-	if (!_vm->_res->makeRoom(400 * 1024) && _vm->_virtscr[kMainVirtScreen].backBuf) {
+	if (!(_vm->_res->hasLargePlace() ? nextFilmMemoryTake() : _vm->_res->makeRoom(400 * 1024)) && _vm->_virtscr[kMainVirtScreen].backBuf) {
 		_backBufSize = _vm->getResourceSize(rtBuffer, kMainVirtScreen + 5);
 		_vm->_virtscr[kMainVirtScreen].backBuf = nullptr;
 		_vm->_res->nukeResource(rtBuffer, kMainVirtScreen + 5);
+		if (_vm->_res->hasLargePlace())
+			nextFilmMemoryTake();
 	}
 	VirtScreen *vs = &_vm->_virtscr[kMainVirtScreen];
 
@@ -426,6 +428,9 @@ void SmushPlayer::release() {
 	delete _deltaGlyphsCodec;
 	_deltaGlyphsCodec = 0;
 
+	if (_imuseDigital)
+		_imuseDigital->filmEnd();
+	nextFilmMemoryGiveBack();
 	if (_backBufSize) {                    // NEXTDOSVAULT: see init()
 		_vm->_virtscr[kMainVirtScreen].backBuf = _vm->_res->createResource(rtBuffer, kMainVirtScreen + 5, _backBufSize);
 		_backBufSize = 0;
@@ -555,8 +560,11 @@ void SmushPlayer::handleIACT(int32 subSize, Common::SeekableReadStream &b) {
 	} else if ((_vm->_game.id == GID_DIG) && !(_vm->_game.features & GF_DEMO)) {
 		int bufId, volume, paused, curSoundId;
 
-		byte *dataBuffer = (byte *)malloc(bsize);
-		b.read(dataBuffer, bsize);
+		// NEXTDOSVAULT: the sound is read from the file when it is to be heard
+		// (IMuseDigital::filmPump)
+		const uint32 dataPos = b.pos();
+		byte tag[4] = {};
+		b.read(tag, 4);
 
 		switch (userId) {
 		case TRK_USERID_SPEECH:
@@ -582,7 +590,6 @@ void SmushPlayer::handleIACT(int32 subSize, Common::SeekableReadStream &b) {
 				bufId = DIMUSE_BUFFER_SFX;
 				volume = 2 * userId - 600;
 			} else {
-				free(dataBuffer);
 				error("SmushPlayer::handleIACT(): ERROR: got invalid userID (%d)", userId);
 			}
 			break;
@@ -592,7 +599,6 @@ void SmushPlayer::handleIACT(int32 subSize, Common::SeekableReadStream &b) {
 
 		// Apparently this is expected to happen (e.g.: Brink's death video)
 		if (index && _iactTable[bufId] - index != -1) {
-			free(dataBuffer);
 			debugC(DEBUG_SMUSH, "SmushPlayer::handleIACT(): WARNING: got out of order block");
 			return;
 		}
@@ -601,15 +607,12 @@ void SmushPlayer::handleIACT(int32 subSize, Common::SeekableReadStream &b) {
 
 		if (index) {
 			if (_imuseDigital->diMUSEGetParam(bufId + DIMUSE_SMUSH_SOUNDID, DIMUSE_P_SND_TRACK_NUM)) {
-				_imuseDigital->diMUSEFeedStream(bufId + DIMUSE_SMUSH_SOUNDID, dataBuffer, subSize - 18, paused);
-				free(dataBuffer);
+				_imuseDigital->filmFeed(bufId, false, _audioFile, dataPos, bsize, paused);
 				return;
 			}
-			free(dataBuffer);
 			error("SmushPlayer::handleIACT(): ERROR: got unexpected non-zero IACT block, bufID %d", bufId);
 		} else {
-			if (READ_BE_UINT32(dataBuffer) != MKTAG('i', 'M', 'U', 'S')) {
-				free(dataBuffer);
+			if (READ_BE_UINT32(tag) != MKTAG('i', 'M', 'U', 'S')) {
 				error("SmushPlayer::handleIACT(): ERROR: got non-IMUS IACT block");
 			}
 
@@ -623,7 +626,6 @@ void SmushPlayer::handleIACT(int32 subSize, Common::SeekableReadStream &b) {
 			if (!curSoundId) {
 				// There isn't any previous sound running: start a new stream
 				if (_imuseDigital->diMUSEStartStream(bufId + DIMUSE_SMUSH_SOUNDID, 126, bufId)) {
-					free(dataBuffer);
 					error("SmushPlayer::handleIACT(): ERROR: couldn't start stream");
 				}
 			} else {
@@ -641,8 +643,7 @@ void SmushPlayer::handleIACT(int32 subSize, Common::SeekableReadStream &b) {
 				_imuseDigital->diMUSESetParam(bufId + DIMUSE_SMUSH_SOUNDID, DIMUSE_P_GROUP, DIMUSE_GROUP_SFX);
 			}
 
-			_imuseDigital->diMUSEFeedStream(bufId + DIMUSE_SMUSH_SOUNDID, dataBuffer, subSize - 18, paused);
-			free(dataBuffer);
+			_imuseDigital->filmFeed(bufId, true, openAudioFile(), dataPos, bsize, paused);
 			return;
 		}
 	}
@@ -1031,7 +1032,8 @@ void SmushPlayer::handleFrameObject(int32 subSize, Common::SeekableReadStream &b
 	handleGameFrameObjectPre(codec, left, top, width, height, subSize - 14);
 
 	int32 chunk_size = subSize - 14;
-	byte *chunk_buffer = (byte *)malloc(chunk_size);
+	byte *const kept = nextFilmMemory(chunk_size, kFilmMemoryPicture);
+	byte *chunk_buffer = kept ? kept : (byte *)malloc(chunk_size);
 	assert(chunk_buffer);
 	b.read(chunk_buffer, chunk_size);
 
@@ -1039,7 +1041,8 @@ void SmushPlayer::handleFrameObject(int32 subSize, Common::SeekableReadStream &b
 
 	decodeFrameObject(codec, chunk_buffer, left, top, width, height, chunk_size);
 
-	free(chunk_buffer);
+	if (!kept)
+		free(chunk_buffer);
 }
 
 void SmushPlayer::handleFrame(int32 frameSize, Common::SeekableReadStream &b) {
@@ -1518,6 +1521,8 @@ void SmushPlayer::play(const char *filename, int32 speed, int32 offset, int32 st
 			}
 
 			_vm->scummLoop_handleSound();
+			if (_imuseDigital)
+				_imuseDigital->filmPump();
 
 			if (_warpNeeded) {
 				_vm->_system->warpMouse(_vm->_macScreen ? _warpX * 2 : _warpX, _vm->_macScreen ? (_warpY * 2 + 2 * _vm->_macScreenDrawOffset) : _warpY);
@@ -1886,12 +1891,7 @@ void SmushPlayer::fillAudioTrackInfo(uint8 *srcBuf, uint16 *flagsAccumulator, ui
 		_smushTracks[maxAccId].pieces.clear();
 		_smushTracks[maxAccId].availableSize = 0;
 		_smushTracks[maxAccId].cacheSize = 0;
-		if (!_audioFile || _audioFileName != _baseName) {
-			_audioFile = Common::SharedPtr<ScummFile>(_vm->instantiateScummFile());
-			_audioFileName = _baseName;
-			if (!_vm->openFile(*_audioFile, Common::Path(_baseName)))
-				error("SmushPlayer: Unable to open file %s", _baseName.c_str());
-		}
+		openAudioFile();
 		_smushTracks[maxAccId].file = _audioFile;
 		addPiece(maxAccId, srcBuf + subChunkOffset + 24, size - subChunkOffset - 24);
 		_smushTracks[maxAccId].availableSize = size - subChunkOffset - 24;
@@ -1918,6 +1918,16 @@ void SmushPlayer::fillAudioTrackInfo(uint8 *srcBuf, uint16 *flagsAccumulator, ui
 // A film's sound runs up to ten seconds ahead of its pictures.  ScummVM keeps
 // all of that in memory; here a track only notes where in the file its parts
 // are, and reads them from there, 4 KB at a time, when they are to be heard.
+const Common::SharedPtr<ScummFile> &SmushPlayer::openAudioFile() {
+	if (!_audioFile || _audioFileName != _baseName) {
+		_audioFile = Common::SharedPtr<ScummFile>(_vm->instantiateScummFile());
+		_audioFileName = _baseName;
+		if (!_vm->openFile(*_audioFile, Common::Path(_baseName)))
+			error("SmushPlayer: Unable to open file %s", _baseName.c_str());
+	}
+	return _audioFile;
+}
+
 void SmushPlayer::feedAudioFrom(Common::SeekableReadStream &b, int32 subSize) {
 	uint8 head[kTrackHeader + 20];
 	_feedPos = b.pos() - 8;

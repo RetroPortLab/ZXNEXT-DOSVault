@@ -444,6 +444,12 @@ void ScummEngine::initVirtScreen(VirtScreenNumber slot, int top, int width, int 
 		}
 	}
 
+	if (_res->hasLargePlace()) {           // NEXTDOSVAULT: (both old ones go first)
+		_res->nukeResource(rtBuffer, slot + 1);
+		_res->nukeResource(rtBuffer, slot + 5);
+		if (slot == kMainVirtScreen)
+			_res->packLarge(2 * size + 64);
+	}
 	_res->createResource(rtBuffer, slot + 1, size);
 	vs->setPixels(getResourceAddress(rtBuffer, slot + 1));
 	if (_game.platform == Common::kPlatformNES)

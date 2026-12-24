@@ -93,7 +93,8 @@ void IMuseDigital::dispatchSaveLoad(Common::Serializer &ser) {
 		ser.syncAsSint32LE(_dispatches[l].channelCount, VER(103));
 		ser.syncAsSint32LE(_dispatches[l].currentOffset, VER(103));
 		ser.syncAsSint32LE(_dispatches[l].audioRemaining, VER(103));
-		ser.syncArray(_dispatches[l].map, 2048, Common::Serializer::Sint32LE, VER(103));
+		ser.syncArray(_dispatches[l].map, DIMUSE_MAX_MAP_SIZE, Common::Serializer::Sint32LE, VER(103));
+		ser.skip((2048 - DIMUSE_MAX_MAP_SIZE) * 4, VER(103)); // NEXTDOSVAULT: (ScummVM's map is longer)
 
 		// This is only needed to signal if the sound originally had a stream associated with it
 		int hasStream = 0;
@@ -636,7 +637,7 @@ void IMuseDigital::dispatchProcessDispatches(IMuseDigiTrack *trackPtr, int feedS
 			dispatchPtr->streamZoneList->size -= effRemainingAudio;
 			dispatchPtr->streamErrFlag = 0;
 		} else {
-			soundAddrData = _filesHandler->getSoundAddrData(trackPtr->soundId);
+			soundAddrData = _filesHandler->getSoundAddrData(trackPtr->soundId, dispatchPtr->currentOffset, effRemainingAudio);
 			if (!soundAddrData) {
 				debug(5, "IMuseDigital::dispatchProcessDispatches(): ERROR: soundAddrData for sound %d is NULL", trackPtr->soundId);
 				// Try to gracefully play nothing instead of getting stuck on an infinite loop
@@ -645,7 +646,7 @@ void IMuseDigital::dispatchProcessDispatches(IMuseDigiTrack *trackPtr, int feedS
 				return;
 			}
 
-			srcBuf = &soundAddrData[dispatchPtr->currentOffset];
+			srcBuf = soundAddrData;
 		}
 
 		if (dispatchPtr->fadeBuf) {
@@ -1125,6 +1126,10 @@ int IMuseDigital::dispatchGetMap(IMuseDigiDispatch *dispatchPtr) {
 
 			if (READ_BE_UINT32(soundAddrData) == MKTAG('i', 'M', 'U', 'S') && READ_BE_UINT32(soundAddrData + 8) == MKTAG('M', 'A', 'P', ' ')) {
 				dispatchPtr->currentOffset = READ_BE_UINT32(soundAddrData + 12) + 24;
+				// NEXTDOSVAULT: (a long sound is read from the data file as it plays)
+				soundAddrData = _filesHandler->getSoundAddrData(dispatchPtr->trackPtr->soundId, 0, MIN<int32>(dispatchPtr->currentOffset, 0x400 + 24));
+				if (!soundAddrData)
+					return -1;
 				if (dispatchConvertMap((soundAddrData + 8), dstMap)) {
 					debug(5, "IMuseDigital::dispatchGetMap(): ERROR: dispatchConvertMap() failure");
 					return -1;
