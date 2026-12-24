@@ -123,13 +123,27 @@ void ui_draw_radar(int x, int y, int cam_x, int cam_y, int w, int h, int yaw, in
         int32_t u = mul32(A, left) + u0, v = mul32(B, left) + v0;
         const int py = y + r;
         uint8_t *row = (py >= 0 && py < g_ui_fb.height) ? g_ui_fb.pixels + py * pitch : nullptr;
-        for (int i = 0, n = right - left; i < n; i++) {        // the exe loops 2^32 times for n == 0
-            const uint16_t cell = (uint16_t)((((uint32_t)v >> 8) & 0xff) << 8 | (((uint32_t)u >> 8) & 0xff));
-            const uint8_t col = shade[(g_map_light[cell] << 8) | avg[g_map_type[cell]]];
-            const int px = x + left + i;
-            if (row && px >= 0 && px < g_ui_fb.width)
-                row[px] = rect ? col : blend[(row[px] << 8) | col];
-            u += A; v += B;
+        // NEXTDOSVAULT: the same pixels; the row is cut to the screen once, not a pixel at a time
+        int i0 = 0, i1 = right - left;                         // the exe loops 2^32 times for n == 0
+        if (row) {
+            if (x + left < 0) i0 = -(x + left);
+            if (x + left + i1 > g_ui_fb.width) i1 = g_ui_fb.width - (x + left);
+        } else i1 = 0;
+        if (i0 < i1) {
+            uint32_t uu = (uint32_t)u + (uint32_t)i0 * (uint32_t)A, vv = (uint32_t)v + (uint32_t)i0 * (uint32_t)B;
+            uint8_t *p = row + x + left + i0, *const end = row + x + left + i1;
+            const uint8_t *const light = g_map_light, *const type = g_map_type;
+            if (rect) {
+                for (; p < end; ++p, uu += (uint32_t)A, vv += (uint32_t)B) {
+                    const uint32_t cell = (vv & 0xff00u) | ((uu >> 8) & 0xffu);
+                    *p = shade[(light[cell] << 8) | avg[type[cell]]];
+                }
+            } else {
+                for (; p < end; ++p, uu += (uint32_t)A, vv += (uint32_t)B) {
+                    const uint32_t cell = (vv & 0xff00u) | ((uu >> 8) & 0xffu);
+                    *p = blend[((uint32_t)*p << 8) | shade[(light[cell] << 8) | avg[type[cell]]]];
+                }
+            }
         }
         u0 -= s; v0 += c;
     }

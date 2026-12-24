@@ -163,19 +163,13 @@ void render_build_roll_table(int roll) {
 extern "C" {
 #include "ngame.h"
 }
-// (a * b) / d for a positive d, truncated toward zero as the 64-bit divide it replaces
-static inline int32_t next_muldiv(int32_t a, int32_t b, int32_t d) {
+// (a * b) / kFogDiv, truncated toward zero as the 64-bit divide it replaces: kFogDiv is
+// 136 x 65536, so the product is shifted and divided by 136 (a multiply for the compiler)
+static_assert(kFogDiv == 136 * 65536);
+static inline int32_t next_muldiv(int32_t a, int32_t b, int32_t) {
     const int64_t p = (int64_t)a * b;
-    if (p == (int32_t)p) return (int32_t)p / d;
-    const uint64_t up = p < 0 ? 0 - (uint64_t)p : (uint64_t)p;
-    uint32_t hi = (uint32_t)(up >> 32), lo = (uint32_t)up;
-    if (hi >= (uint32_t)d) return (int32_t)(p / d);
-    uint32_t q = 0;                                   // (rare: far vertices in the fog only)
-    for (int i = 0; i < 32; i++) {
-        const uint32_t top = hi >> 31;
-        hi = (hi << 1) | (lo >> 31); lo <<= 1; q <<= 1;
-        if (top || hi >= (uint32_t)d) { hi -= (uint32_t)d; q |= 1; }
-    }
+    const uint64_t h = (p < 0 ? 0 - (uint64_t)p : (uint64_t)p) >> 16;
+    const uint32_t q = (h >> 32) ? (uint32_t)(h / 136u) : (uint32_t)h / 136u;
     return p < 0 ? (int32_t)(0u - q) : (int32_t)q;
 }
 void next_span_sync();
@@ -397,21 +391,24 @@ void render_landscape(const Camera &cam) {
 
     // Vertex grid: rotate (lateral, forward) by the in-quadrant angle into camera space.
     // x_cam = lat*cos - fwd*sin, z_cam = lat*sin + fwd*cos (each product shifted separately).
-    for (int c = 0; c < MC_GRID_COLS; ++c) {
-        const int32_t lat = lat0 + c * 0x100;
-        const int32_t xl = (cos_q * lat) >> 16, zl = (sin_q * lat) >> 16;
-        const uint8_t fl = lat < 0 ? 0 : 4;                 // bit2: far side of the view axis
-        for (int r = 0; r < MC_GRID_ROWS; ++r) {
-            VertexRec &v = V[r * MC_GRID_COLS + c];
-            v.x_cam = xl; v.z_cam = zl; v.flags = fl; v.flags2 = 0;
-        }
-    }
-    for (int r = 0; r < MC_GRID_ROWS; ++r) {
-        const int32_t fwd = fwd0 + r * 0x100;
-        const int32_t xf = (sin_q * fwd) >> 16, zf = (cos_q * fwd) >> 16;
+    // NEXTDOSVAULT: the same values, written in one pass in the order the records lie in
+    // memory (the two passes of the original, the first of them down the columns, cost
+    // far more in cache misses than in sums)
+    {
+        int32_t col_x[MC_GRID_COLS], col_z[MC_GRID_COLS];
+        uint8_t col_f[MC_GRID_COLS];
         for (int c = 0; c < MC_GRID_COLS; ++c) {
-            VertexRec &v = V[r * MC_GRID_COLS + c];
-            v.x_cam -= xf; v.z_cam += zf;
+            const int32_t lat = lat0 + c * 0x100;
+            col_x[c] = (cos_q * lat) >> 16; col_z[c] = (sin_q * lat) >> 16;
+            col_f[c] = lat < 0 ? 0 : 4;                     // bit2: far side of the view axis
+        }
+        VertexRec *v = V;
+        for (int r = 0; r < MC_GRID_ROWS; ++r) {
+            const int32_t fwd = fwd0 + r * 0x100;
+            const int32_t xf = (sin_q * fwd) >> 16, zf = (cos_q * fwd) >> 16;
+            for (int c = 0; c < MC_GRID_COLS; ++c, ++v) {
+                v->x_cam = col_x[c] - xf; v->z_cam = col_z[c] + zf; v->flags = col_f[c]; v->flags2 = 0;
+            }
         }
     }
 

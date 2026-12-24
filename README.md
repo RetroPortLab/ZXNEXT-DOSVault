@@ -1,8 +1,8 @@
-# ZXNEXT-DOSVAULT v0.73
+# ZXNEXT-DOSVAULT v0.74
 
 A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny, Duke Nukem 3D, Theme Park, Quake, Fade to Black, Tomb Raider and Magic Carpet.
 
-New in 0.73: a faster drawing unit. Tomb Raider, Fade to Black and Magic Carpet draw their pictures sooner.
+New in 0.74: Magic Carpet is a little faster again (the land's corner sums and the radar take less time). New in 0.73: a faster drawing unit. Tomb Raider, Fade to Black and Magic Carpet draw their pictures sooner.
 
 New in 0.72: Magic Carpet (Bullfrog, 1994). It is a first version: it plays, with music and sound, at 16 to 20 pictures a second (the core's drawing unit draws the sky and, from 0.72, the land and most objects), and the long films (the introduction and the ones between levels) are left out because they are too big for the Next's memory. It does not need the Pi Zero.
 
