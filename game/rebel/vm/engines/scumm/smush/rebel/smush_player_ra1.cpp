@@ -1162,10 +1162,12 @@ void SmushPlayerRebel1::handleGameUpdateScreen(const byte *src, int srcPitch, in
 
 	SmushPlayer::handleGameUpdateScreen(_ra1PresentationBuffer,
 		kRA1PresentationScreenWidth, kRA1PresentationScreenWidth, kRA1PresentationScreenHeight);
-	ra1RememberDisplayedFrame(_ra1FadeFrame, _ra1FadeFrameSize,
-		_ra1FadeFrameWidth, _ra1FadeFrameHeight, _ra1FadeFrameValid,
-		_ra1PresentationBuffer, kRA1PresentationScreenWidth,
-		kRA1PresentationScreenWidth, kRA1PresentationScreenHeight);
+	// NEXTDOSVAULT: the two change places, instead of a copy
+	SWAP(_ra1FadeFrame, _ra1PresentationBuffer);
+	SWAP(_ra1FadeFrameSize, _ra1PresentationBufferSize);
+	_ra1FadeFrameWidth = kRA1PresentationScreenWidth;
+	_ra1FadeFrameHeight = kRA1PresentationScreenHeight;
+	_ra1FadeFrameValid = true;
 	_ra1UseFadeFrame = false;
 }
 
@@ -1321,9 +1323,20 @@ void SmushPlayerRebel1::ra1HandleText(int32 subSize, Common::SeekableReadStream 
 	if (subSize < 8 || !_dst || _width <= 0 || _height <= 0)
 		return;
 
+	// NEXTDOSVAULT: only the Japanese disc has two-byte text and a font for it
 	if (_vm->_game.platform == Common::kPlatformSegaCD) {
-		ra1HandleTextSegaCD(subSize, b);
-		return;
+		const int32 at = b.pos();
+		bool wide = false;
+		b.skip(8);
+		for (int32 i = 8; i < subSize && !wide; i++)
+			wide = b.readByte() >= 0x80;
+		b.seek(at, SEEK_SET);
+		if (wide) {                        // (the other discs keep the text, not its font)
+			ra1LoadSegaCDFont();
+			if (_segaCDFontSize > 0x10000)
+				ra1HandleTextSegaCD(subSize, b);
+			return;
+		}
 	}
 
 	InsaneRebel1 *rebel1 = static_cast<InsaneRebel1 *>(_insane);

@@ -42,7 +42,8 @@ public:
 	RawStream(int rate, bool stereo, DisposeAfterUse::Flag disposeStream, Common::SeekableReadStream *stream)
 		: _rate(rate), _isStereo(stereo), _playtime(0, rate), _stream(stream, disposeStream), _endOfData(false), _buffer(nullptr) {
 		// Setup our buffer for readBuffer
-		_buffer = new byte[kSampleBufferLength * bytesPerSample];
+		// NEXTDOSVAULT: no larger than the sound (Rebel Assault queues hundreds of short ones)
+		_buffer = new byte[MAX<int>(4, MIN<int64>(kSampleBufferLength * bytesPerSample, stream->size()))];
 		assert(_buffer);
 
 		// Calculate the total playtime of the stream

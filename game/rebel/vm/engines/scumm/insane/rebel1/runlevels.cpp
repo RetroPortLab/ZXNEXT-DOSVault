@@ -30,6 +30,8 @@
 #include "scumm/smush/rebel/smush_player_ra1.h"
 #include "scumm/insane/rebel1/rebel.h"
 
+extern "C" const char *ng_arg(const char *name, const char *def);   // NEXTDOSVAULT
+
 namespace Scumm {
 
 static const uint32 kRA1GameplayMouseSettleMs = 1000;
@@ -1469,7 +1471,10 @@ void InsaneRebel1::runGame() {
 		}
 	}
 
-	if (!loadedStartupSave) {
+	// NEXTDOSVAULT: chapter=<number> starts at that chapter (tests)
+	if (const char *chapter = ng_arg("chapter", 0))
+		runLevelsFrom(atoi(chapter), true);
+	else if (!loadedStartupSave) {
 		playIntroSequence();
 		if (_vm->shouldQuit())
 			return;

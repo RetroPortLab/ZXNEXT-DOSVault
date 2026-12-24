@@ -60,7 +60,7 @@ bool nextDetect(const Common::String &folder, const Common::String &file, Detect
 	const GameFilenamePattern *pattern = nullptr;
 	for (int pass = 0; pass < 2 && !pattern; ++pass) {
 		for (const GameFilenamePattern *p = gameFilenamesTable; p->gameid && !pattern; ++p) {
-			if ((p->genMethod != kGenUnchanged || strncmp(p->gameid, "rebel", 5) || p->platform != Common::kPlatformDOS) && p->genMethod != kGenDiskNum && p->genMethod != kGenRoomNum && p->genMethod != kGenDiskNumSteam && p->genMethod != kGenRoomNumSteam)
+			if ((p->genMethod != kGenUnchanged || strncmp(p->gameid, "rebel", 5) || (p->platform != Common::kPlatformDOS && p->platform != Common::kPlatformSegaCD)) && p->genMethod != kGenDiskNum && p->genMethod != kGenRoomNum && p->genMethod != kGenDiskNumSteam && p->genMethod != kGenRoomNumSteam)
 				continue;
 			if (!Common::String::format(p->pattern, 0).equalsIgnoreCase(file) || (!game.empty() && !game.equalsIgnoreCase(p->gameid)))
 				continue;
@@ -106,6 +106,8 @@ bool nextDetect(const Common::String &folder, const Common::String &file, Detect
 	res.extra = m ? m->extra : "";
 	if (m && m->platform != Common::kPlatformUnknown)
 		res.game.platform = m->platform;
+	else if (pattern->platform == Common::kPlatformSegaCD)      // (Rebel Assault; its table says DOS)
+		res.game.platform = pattern->platform;
 	else if (res.game.platform == Common::kPlatformUnknown)
 		res.game.platform = pattern->platform != Common::kPlatformUnknown ? pattern->platform : Common::kPlatformDOS;
 	nextLog("%s, %s %s (SCUMM %d)%s", res.game.gameid, res.game.variant ? res.game.variant : "", res.extra ? res.extra : "", res.game.version, m ? "" : ", a version ScummVM doesn't know");

@@ -62,9 +62,27 @@ static struct {
 	uint32 key;
 	bool shown;
 	int x, y;
+	byte pal[3 * 16];                  // (Rebel Assault's menus: a pointer with its own colours)
+	bool ownPal;
 } _cursor;
 
 static void cursorDraw(byte *to) {
+	byte nearest[16];
+	if (_cursor.ownPal)                   // (there is one palette: the nearest colours in it)
+		for (int c = 0; c < 16; ++c) {
+			int best = 0x7FFFFFFF;
+			for (int i = 0; i < 256; ++i) {
+				int far = 0;
+				for (int k = 0; k < 3; ++k) {
+					const int d = _palette[i * 3 + k] - _cursor.pal[c * 3 + k];
+					far += d * d;
+				}
+				if (far < best) {
+					best = far;
+					nearest[c] = i;
+				}
+			}
+		}
 	const int x0 = _cursor.x - _cursor.hotX, y0 = _cursor.y - _cursor.hotY;
 	for (int y = 0; y < _cursor.h; ++y) {
 		if (y0 + y < 0 || y0 + y >= H)
@@ -73,7 +91,7 @@ static void cursorDraw(byte *to) {
 		byte *d = to + (y0 + y) * W + x0;
 		for (int x = 0; x < _cursor.w; ++x)
 			if (s[x] != _cursor.key && x0 + x >= 0 && x0 + x < W)
-				d[x] = s[x];
+				d[x] = _cursor.ownPal ? nearest[s[x] & 15] : s[x];
 	}
 }
 
@@ -479,8 +497,22 @@ public:
 	Common::SeekableReadStream *createConfigReadStream() override { return nextOpen(_ini); }
 	Common::WriteStream *createConfigWriteStream() override { return nextCreate(_ini); }
 
+#ifdef NEXT_REBEL
+	bool hasFeature(Feature f) override { return f == kFeatureCursorPalette; }
+	void setFeatureState(Feature f, bool on) override {
+		if (f == kFeatureCursorPalette)
+			_cursor.ownPal = on;
+	}
+	void setCursorPalette(const byte *colors, uint start, uint num) override {
+		if (start + num > 16)
+			return;
+		memcpy(_cursor.pal + start * 3, colors, num * 3);
+		_cursor.ownPal = true;
+	}
+#else
 	bool hasFeature(Feature) override { return false; }
 	void setFeatureState(Feature, bool) override {}
+#endif
 	bool getFeatureState(Feature) override { return false; }
 
 	void initSize(uint width, uint height, const Graphics::PixelFormat *) override {
@@ -605,6 +637,7 @@ void NextSystem::updateScreen() {
 	if (!_dirty && blank == _shownAt)
 		return;
 	_shownAt = blank;
+	byte *shown = _frame;
 
 	if (_paletteDirty) {
 		_paletteDirty = false;
@@ -621,15 +654,17 @@ void NextSystem::updateScreen() {
 			const int x = MAX(0, _shakeX), from = MAX(0, -_shakeX);
 			memcpy(_frame + to * W + x, _game + y * W + from, W - x - from);
 		}
-	} else {
+	} else if (_cursor.shown) {
 		memcpy(_frame, _game, sizeof(_frame));
+	} else {
+		shown = _game;
 	}
 	if (_cursor.shown)
 		cursorDraw(_frame);
 	_shownX = _cursor.x;
 	_shownY = _cursor.y;
 	_dirty = false;
-	ng_show(_frame, 0);
+	ng_show(shown, 0);
 }
 
 OSystem *nextSystemCreate() { return new NextSystem(); }

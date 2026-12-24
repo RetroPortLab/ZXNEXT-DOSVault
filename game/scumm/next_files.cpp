@@ -12,7 +12,14 @@
 class NextRead : public Common::SeekableReadStream {
 public:
 	NextRead(int h) : _h(h), _size(ng_size(h)), _pos(0), _at(0), _have(0), _eos(false), _err(false) {}
-	~NextRead() override { ng_close(_h); }
+	~NextRead() override {
+		if (_ahead) {
+			if (s_reading == this)
+				aheadWait();
+			free(_ahead);
+		}
+		ng_close(_h);
+	}
 
 	bool err() const override { return _err; }
 	void clearErr() override { _err = _eos = false; }
@@ -41,7 +48,83 @@ private:
 	byte _buffer[kBuffer] __attribute__((aligned(4)));
 
 	bool card(uint32 at, void *to, uint32 n);
+
+	// A file read from end to end (a film): the card gets on with the next piece
+	// while the game draws, and the last pieces are kept (the sound of a picture is
+	// heard after it).  One read at a time in the whole program.
+	// (Rebel Assault only: the other games' films leave no 48 KB for it)
+#ifdef NEXT_REBEL
+	enum { kMayAhead = 1 };
+#else
+	enum { kMayAhead = 0 };
+#endif
+	enum { kAhead = 8192, kRun = 4, kPieces = 6, kFront = 2 * kAhead };
+	struct Ahead {
+		byte piece[kPieces][kAhead] __attribute__((aligned(32)));
+		uint32 at[kPieces], have[kPieces];
+		uint32 end;                        // (where the next piece begins)
+		int reading;                       // the piece on its way, or -1
+		byte line[32];                     // (malloc aligns to 8: see aheadStart)
+	};
+	byte *_ahead = nullptr;
+	uint32 _runEnd = 0, _run = 0;
+	static NextRead *s_reading;
+
+	Ahead *ahead() const { return (Ahead *)(((uintptr)_ahead + 31) & ~31); }
+	void aheadWait();
+	void aheadNext();
+	void aheadStart(uint32 at);
 };
+NextRead *NextRead::s_reading;
+
+void NextRead::aheadWait() {
+	Ahead &a = *ahead();
+	int r;
+	while ((r = ng_read_poll()) == -2)
+		nextSoundPump();
+	ng_cache_flush();
+	if (r != (int)a.have[a.reading])
+		a.have[a.reading] = 0;               // (read again, the plain way)
+	a.reading = -1;
+	s_reading = nullptr;
+}
+
+void NextRead::aheadNext() {
+	Ahead &a = *ahead();
+	const uint32 at = a.end;
+	if (at >= _size)
+		return;
+	int i = 0;                             // (in the place of the oldest)
+	for (int k = 1; k < kPieces; ++k)
+		if (a.have[i] && (!a.have[k] || a.at[k] < a.at[i]))
+			i = k;
+	a.have[i] = 0;
+	if (s_reading)
+		s_reading->aheadWait();
+	a.at[i] = at;
+	a.have[i] = MIN<uint32>(kAhead, _size - at);
+	if (ng_read_start(_h, at, a.piece[i], a.have[i]) < 0) {
+		a.have[i] = 0;
+		return;
+	}
+	a.end = at + a.have[i];
+	a.reading = i;
+	s_reading = this;
+}
+
+void NextRead::aheadStart(uint32 at) {
+	if (!_ahead) {
+		_ahead = (byte *)malloc(sizeof(Ahead) + 32);
+		if (!_ahead)
+			return;
+		ahead()->reading = -1;
+	} else if (ahead()->reading >= 0) {
+		aheadWait();
+	}
+	memset(ahead()->have, 0, sizeof(ahead()->have));
+	ahead()->end = at & ~511;
+	aheadNext();
+}
 
 bool NextRead::card(uint32 at, void *to, uint32 n) {
 	if (g_nextInIrq) {
@@ -72,6 +155,28 @@ uint32 NextRead::read(void *to, uint32 n) {
 	}
 	uint32 left = n;
 	while (left) {
+		if (_ahead && !g_nextInIrq) {
+			Ahead &a = *ahead();
+			int i = 0;
+			while (i < kPieces && !(_pos >= a.at[i] && _pos < a.at[i] + a.have[i]))
+				++i;
+			if (i < kPieces) {
+				if (a.reading == i) {
+					aheadWait();
+					continue;
+				}
+				const uint32 end = a.at[i] + a.have[i];
+				if (a.reading < 0 && a.end < _pos + kFront)
+					aheadNext();
+				const uint32 k = MIN(left, end - _pos);
+				memcpy(d, a.piece[i] + (_pos - a.at[i]), k);
+				d += k;
+				_pos += k;
+				left -= k;
+				_run = 0;
+				continue;
+			}
+		}
 		if (_pos >= _at && _pos < _at + _have) {
 			const uint32 k = MIN(left, _at + _have - _pos);
 			memcpy(d, _buffer + (_pos - _at), k);
@@ -81,8 +186,12 @@ uint32 NextRead::read(void *to, uint32 n) {
 		} else if (left >= kBuffer) {
 			if (!card(_pos, d, left))
 				return n - left;
+			_run = _pos == _runEnd ? _run + 1 : 0;
 			_pos += left;
 			left = 0;
+			_runEnd = _pos;
+			if (kMayAhead && _run >= kRun)
+				aheadStart(_pos);
 		} else {
 			const uint32 at = _pos & ~511;     // (a sector of the card's)
 			const uint32 k = MIN<uint32>(kBuffer, _size - at);
@@ -91,6 +200,10 @@ uint32 NextRead::read(void *to, uint32 n) {
 				return n - left;
 			_at = at;
 			_have = k;
+			_run = at <= _runEnd && at + 512 >= _runEnd ? _run + 1 : 0;
+			_runEnd = at + k;
+			if (kMayAhead && _run >= kRun)
+				aheadStart(_runEnd);
 		}
 	}
 	return n;

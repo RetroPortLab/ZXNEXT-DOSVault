@@ -68,8 +68,7 @@ bool readInsaneSavegameHeader(Common::SeekableReadStream *in, Common::String *de
 	name[sizeof(name) - 1] = 0;
 	if (desc)
 		*desc = name;
-	if (!Graphics::skipThumbnail(*in))
-		return false;
+	Graphics::skipThumbnail(*in);          // NEXTDOSVAULT: our saves have no small picture
 	if (version >= 56) {
 		const int64 infoStart = in->pos();
 		if (in->readUint32BE() != MKTAG('I', 'N', 'F', 'O'))

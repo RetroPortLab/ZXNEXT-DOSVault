@@ -22,6 +22,7 @@
 #include "scumm/smush/rebel/codec_ra1.h"
 
 #include "common/endian.h"
+#pragma GCC optimize("O2")                 // NEXTDOSVAULT: the pictures of a mission
 #include "common/textconsole.h"
 #include "common/util.h"
 
@@ -42,6 +43,63 @@ void smushDecodeRA1SegaCDRLE(byte *dst, const byte *src, int left, int top, int 
 		const int dstY = top + row;
 		byte *rowDst = (dstY >= 0 && dstY < bufHeight) ? dst + dstY * pitch : nullptr;
 		int x = 0;
+
+		// NEXTDOSVAULT: a line that is all in the picture, without a test a pixel
+		if (rowDst && left >= 0 && left + width <= pitch) {
+			byte *d = rowDst + left, *const end = d + width;
+			while (d < end && lineData < lineEnd) {
+				const byte code = *lineData++;
+				int num = (code >> 1) + 1;
+				if (code & 1) {
+					if (lineData >= lineEnd)
+						break;
+					const byte packed = *lineData++;
+					const byte lo = packed & 0x0F, hi = packed >> 4;
+					num = MIN<int>(num * 2, end - d);
+					if (!transparent || (lo && hi)) {
+						if (lo == hi) {
+							memset(d, paletteBase + lo, num);
+						} else {
+							for (int k = 0; k < num; k++)
+								d[k] = paletteBase + ((k & 1) ? hi : lo);
+						}
+					} else if (packed) {
+						const byte v = paletteBase + (lo ? lo : hi);
+						for (int k = lo ? 0 : 1; k < num; k += 2)
+							d[k] = v;
+					}
+					d += num;
+					continue;
+				}
+				num = MIN<int>(num, lineEnd - lineData);
+				int pairs = MIN<int>(num, (end - d) >> 1);
+				num -= pairs;
+				if (transparent) {
+					for (; pairs; pairs--, d += 2) {
+						const byte packed = *lineData++;
+						if (!packed)
+							continue;
+						if (packed & 0x0F)
+							d[0] = paletteBase + (packed & 0x0F);
+						if (packed >> 4)
+							d[1] = paletteBase + (packed >> 4);
+					}
+				} else {
+					for (; pairs; pairs--, d += 2) {
+						const byte packed = *lineData++;
+						d[0] = paletteBase + (packed & 0x0F);
+						d[1] = paletteBase + (packed >> 4);
+					}
+				}
+				if (num && d < end) {             // (an odd width: half a byte left)
+					const byte lo = *lineData++ & 0x0F;
+					if (lo || !transparent)
+						*d = paletteBase + lo;
+					d++;
+				}
+			}
+			x = width;
+		}
 
 		while (x < width && lineData < lineEnd) {
 			const byte code = *lineData++;
@@ -268,7 +326,7 @@ void smushDecodeRA1Scatter(byte *dst, const byte *src, int left, int top, int bu
 }
 
 // Codecs 4/5/33/34 use 4x4 glyph tables.
-static uint8 s_ra1C4Tbl[2][256][16];
+static uint8 s_ra1C4Tbl[2][256][16] __attribute__((aligned(4)));
 static uint16 s_ra1C4Param = 0xFFFF;
 
 static void ra1Codec4GenTiles(uint16 param1) {
@@ -391,6 +449,10 @@ void smushDecodeRA1Block(byte *dst, const byte *src, int left, int top, int widt
 			return;
 		}
 	}
+	// NEXTDOSVAULT: whole words, when the picture allows it (most of the time of a
+	// mission went into this)
+	const bool words = !((uintptr)(dst + left) & 3) && !(pitch & 3);
+	const uint32 blendSet = (param & 0x80) ? 0x80808080 : 0;
 	for (int j = 0; j < width; j += 4) {
 		byte mask = 0, bits = 0;
 		int x = left + j;
@@ -418,6 +480,19 @@ void smushDecodeRA1Block(byte *dst, const byte *src, int left, int top, int widt
 			if (y >= my || (y + 4) < 0 || (x + 4) < 0 || x >= mx)
 				continue;
 			const byte *gs = &s_ra1C4Tbl[bit][idx][0];
+			if (words && x > 0 && y > 0 && (x + 4) < mx && (y + 4) < my) {
+				const uint32 *g = (const uint32 *)gs;
+				byte *d = dst + y * pitch + x;
+				const uint32 above = *(const uint32 *)(d - pitch), g0 = g[0];
+				// (four averages at once)
+				*(uint32 *)d = (((above & g0) + (((above ^ g0) >> 1) & 0x7F7F7F7F)) & 0x7F7F7F7F) | blendSet;
+				for (int k = 1; k < 4; k++) {
+					d += pitch;
+					const uint32 v = g[k];
+					*(uint32 *)d = (v & 0xFFFFFF00) | (((((v & 0xFF) + d[-1]) >> 1) & 0x7F) | (blendSet & 0xFF));
+				}
+				continue;
+			}
 			if (y >= 0 && x >= 0 && (y + 4) <= my && (x + 4) <= mx) {
 				for (int k = 0; k < 4; k++, gs += 4)
 					memcpy(dst + x + (y + k) * pitch, gs, 4);

@@ -50,8 +50,10 @@ extern "C" __attribute__((used)) void __assert_func(const char *file, int line, 
 }
 static void *allocate(size_t n) {
 	void *p = malloc(n ? n : 1);
-	if (!p)
+	if (!p) {
+		nextLog("no memory for %u bytes", (unsigned)n);
 		ng_exit("The game needs more memory than there is");
+	}
 	return p;
 }
 void *operator new(size_t n) { return allocate(n); }

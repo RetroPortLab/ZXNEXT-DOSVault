@@ -82,6 +82,7 @@ void RebelAudio::stopStream(int trackIdx) {
 		_trackActive[trackIdx] = false;
 	}
 
+	s_pending[trackIdx].size = 0;           // NEXTDOSVAULT
 	if (_streams[trackIdx]) {
 		_streams[trackIdx]->finish();
 		delete _streams[trackIdx];
@@ -214,6 +215,27 @@ void RebelAudio::queueFadeData(int trackIdx, const uint8 *data, int32 size, int 
 	_vm->_mixer->setChannelBalance(_fadeHandles[trackIdx], scaledPan);
 }
 
+// NEXTDOSVAULT: what a picture adds to a track's sound comes in pieces of 256
+// samples or less; it is queued as one, at the end of processFrame
+RebelAudio::Pending RebelAudio::s_pending[RebelAudio::kMaxTracks];
+
+void RebelAudio::flushPending(int trackIdx) {
+	Pending &pend = s_pending[trackIdx];
+	if (!pend.data)
+		return;
+	byte *d = pend.data;
+	const int32 size = pend.size;
+	pend.data = nullptr;
+	pend.size = 0;
+	if (!size || !_streams[trackIdx]) {
+		free(d);
+		return;
+	}
+	if (byte *less = (byte *)realloc(d, size))
+		d = less;
+	_streams[trackIdx]->queueBuffer(d, size, DisposeAfterUse::YES, Audio::FLAG_UNSIGNED);
+}
+
 void RebelAudio::queueData(int trackIdx, const uint8 *data, int32 size, int volume, int pan, int sampleRate, Audio::Mixer::SoundType soundType) {
 	if (!_vm || trackIdx < 0 || trackIdx >= kMaxTracks || size <= 0 || !data)
 		return;
@@ -240,22 +262,25 @@ void RebelAudio::queueData(int trackIdx, const uint8 *data, int32 size, int volu
 			queueSize = 1;
 	}
 
-	byte *audioCopy = (byte *)malloc(queueSize);
-	if (!audioCopy)
+	// NEXTDOSVAULT: the pieces of one picture are joined (see flushPending)
+	Pending &pend = s_pending[trackIdx];
+	if (pend.data && pend.size + queueSize > kPendingSize)
+		flushPending(trackIdx);
+	if (queueSize > kPendingSize)
+		queueSize = kPendingSize;
+	if (!pend.data && !(pend.data = (byte *)malloc(kPendingSize)))
 		return;
+	byte *audioCopy = pend.data + pend.size;
+	pend.size += queueSize;
 
 	if (sourceRate == _sampleRate) {
 		memcpy(audioCopy, data, queueSize);
 	} else {
-		for (int32 i = 0; i < queueSize; i++) {
-			int32 srcPos = ((int64)i * sourceRate) / _sampleRate;
-			if (srcPos >= size)
-				srcPos = size - 1;
-			audioCopy[i] = data[srcPos];
-		}
+		const uint32 step = ((uint32)sourceRate << 16) / _sampleRate;
+		uint32 at = 0;
+		for (int32 i = 0; i < queueSize; i++, at += step)
+			audioCopy[i] = data[MIN<int32>(at >> 16, size - 1)];
 	}
-
-	_streams[trackIdx]->queueBuffer(audioCopy, queueSize, DisposeAfterUse::YES, Audio::FLAG_UNSIGNED);
 
 	const int scaledVolume = (CLIP<int>(volume, 0, 127) * Audio::Mixer::kMaxChannelVolume) / 127;
 	const int scaledPan = (CLIP<int>(pan, -127, 127) * 127) / 128;
@@ -575,6 +600,9 @@ void RebelAudio::processFrame(SmushPlayer *player, int16 feedSize) {
 		track.audioRemaining = dispatch.audioRemaining;
 		dispatch.state = track.state;
 	}
+
+	for (int i = 0; i < kMaxTracks; i++)     // NEXTDOSVAULT
+		flushPending(i);
 
 	if (speechIsPlaying) {
 		if (player->_gainReductionMultiplier > player->_gainReductionLowerBound) {

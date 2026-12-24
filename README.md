@@ -1,8 +1,8 @@
-# ZXNEXT-DOSVAULT v0.80
+# ZXNEXT-DOSVAULT v0.81
 
 A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny, Duke Nukem 3D, Theme Park, Quake, Fade to Black, Tomb Raider, Magic Carpet, and the LucasArts adventures from Maniac Mansion to The Dig, and Rebel Assault 1 and 2.
 
-New in 0.80: Star Wars: Rebel Assault (1993) and Rebel Assault II (1995), a first version: the films, music and controls are in, but the missions have not been played through on a Next yet. They do not need the Pi Zero.
+New in 0.81: the Mega CD version of Star Wars: Rebel Assault (1993) works too. The missions run at full speed (15 pictures a second), long missions no longer run out of memory, the colours are right, and going on from the last chapter works. New in 0.80: Rebel Assault and Rebel Assault II (1995), without the Pi Zero. They have not been played on a Next yet.
 
 New in 0.79: The Dig (LucasArts, 1995), with its films, speech and music. It does not need the Pi Zero.
 
@@ -37,6 +37,7 @@ New in 0.67: the core is ready for core updates: it now carries its version numb
    | Full Throttle | `throttle` | `FT.LA0`, `FT.LA1`, `MONSTER.SOU`, and the `DATA` and `VIDEO` folders (all in the `RESOURCE` folder of the CD). The PC demo works too (`FT.000`, `FT.001`, `MONSTER.SOU`, `DATA` and `VIDEO`) |
    | The Dig | `dig` | `DIG.LA0`, `DIG.LA1`, `DIGMUSIC.BUN`, `DIGVOICE.BUN`, and the `VIDEO` folder (all in the `DIG` folder of the CD). The PC demo works too (`DIG.LA0`, `DIG.LA1`, `AUDIO` and `VIDEO`) |
    | Rebel Assault | `rebel1` | everything on the CD: `ASSAULT.EXE` with the folders beside it (`OPEN`, `SYS`, `LVL1` to `LVL15`, `CUT1` and so on) |
+   | Rebel Assault, Mega CD version | `rebel1` | everything on the CD: `SUB_AP.BIN` and `MAI_AP.BIN` with the folders beside them (`OPEN`, `SYS`, `LVL1` and so on) |
    | Rebel Assault II | `rebel2` | everything on both CDs, put together in the one folder: `REBEL2.EXE` with the folders beside it (`OPEN`, `SYSTM` and the levels' folders) |
 
    These are the original PC versions, not the remastered ones. Add-ons go with their game, or in folders inside its folder.

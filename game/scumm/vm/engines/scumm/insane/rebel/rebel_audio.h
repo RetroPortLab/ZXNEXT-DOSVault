@@ -51,6 +51,14 @@ public:
 
 private:
 	static const int kMaxTracks = 4;
+	// NEXTDOSVAULT: the sound of one picture, until it is queued
+	enum { kPendingSize = 2048 };
+	struct Pending {
+		byte *data;
+		int32 size;
+	};
+	static Pending s_pending[kMaxTracks];
+	void flushPending(int trackIdx);
 
 	bool processAudioCodes(SmushPlayer *player, int idx, int32 &tmpFeedSize, int &mixVolume);
 	int computeMixVolume(SmushPlayer *player, int idx) const;

@@ -1513,7 +1513,10 @@ void SmushPlayer::play(const char *filename, int32 speed, int32 offset, int32 st
 			}
 
 			if (elapsed >= ((_frame - _startFrame) * 1000) / _speed) {
-				if (elapsed >= ((_frame + 1) * 1000) / _speed)
+				// NEXTDOSVAULT: Rebel Assault's missions (showing costs little of a
+				// picture's time) wait until they are three behind
+				const int late = _vm->_game.id == GID_REBEL1 || _vm->_game.id == GID_REBEL2 ? 3 : 1;
+				if (elapsed >= ((_frame + late) * 1000) / _speed)
 					skipFrame = true;
 				else
 					skipFrame = false;
@@ -1567,7 +1570,8 @@ void SmushPlayer::play(const char *filename, int32 speed, int32 offset, int32 st
 				skipFrame = false;
 			}
 			if (skipFrame) {
-				if (++skipped > 10) {
+				// NEXTDOSVAULT: Rebel Assault's missions show one of three at the least
+				if (++skipped > (_vm->_game.id == GID_REBEL1 || _vm->_game.id == GID_REBEL2 ? 2 : 10)) {
 					skipFrame = false;
 					skipped = 0;
 				}
