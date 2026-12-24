@@ -1,3 +1,4 @@
+// NEXT: -Os
 // Local input of carpet.exe (0x15590..0x17a80): device state -> the local player's command packet.
 // Translated from the disassembly (addresses in the comments); see docs/analysis/port_input.md.
 #include "input.h"

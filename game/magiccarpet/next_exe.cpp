@@ -1,3 +1,4 @@
+// NEXT: -Os
 // NEXTDOSVAULT: Magic Carpet's tables.  The engine needs 61 constant tables and
 // the classes' handler lists that are part of the game's program, so they are
 // not in here: they are read from the player's own carpet.exe at the start.

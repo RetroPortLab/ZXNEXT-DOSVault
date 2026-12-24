@@ -1,3 +1,4 @@
+// NEXT: -Os
 // Run-time terrain painting (0x31f90..0x329c0, 0x3d5f0..0x3da00, 0x23f20) and the spiral area
 // search (0x10080..0x102b0). Translated from the disassembly of carpet.exe.
 #include "terrain_paint.h"

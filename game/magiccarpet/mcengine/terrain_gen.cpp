@@ -1,3 +1,4 @@
+// NEXT: -Os
 // Terrain generation of carpet.exe: terrain_build_303f0 and the passes it calls (0x303f0-0x31f71 and
 // the late-placed fractal code at 0x71e00-0x72147). Translated from the disassembly; the decompiled
 // C of the fractal functions is unusable (register arguments, 8/16-bit arithmetic).

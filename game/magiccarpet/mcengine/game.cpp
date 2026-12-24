@@ -1,3 +1,4 @@
+// NEXT: -Os
 // Game flow (round 5, task D): the parts of game_main_32a00 around the front end and the level loop,
 // game_tick_32f90 (the level loop itself, one tick per game_level_tick call), level_skip_number_329c0,
 // level_finish_3d4e0, player_compute_level_stats_3ef10, video_toggle_resolution_33600 (game-state half).

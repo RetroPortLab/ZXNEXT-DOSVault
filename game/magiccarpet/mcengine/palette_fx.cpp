@@ -1,3 +1,4 @@
+// NEXT: -Os
 // Display palette, fades and in-game palette effects (round 5, task C). See palette_fx.h; report
 // docs/analysis/port_fli.md.
 //

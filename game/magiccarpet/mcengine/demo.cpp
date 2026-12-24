@@ -1,3 +1,4 @@
+// NEXT: -Os
 // Movie playback (demo_record_playback_step_3c540 and helpers), translated from the disassembly.
 #define _CRT_SECURE_NO_WARNINGS
 #include "demo.h"

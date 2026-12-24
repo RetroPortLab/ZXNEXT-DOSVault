@@ -1,3 +1,4 @@
+// NEXT: -Os
 // Table B constructors (thing "create" handlers) of carpet.exe, 0x359c0..0x3a7e0.
 // Translated from the disassembly (python tools/analysis/img.py dis 0x359c0 0x3a840); the original
 // name and address of every function is in the comment on its definition.

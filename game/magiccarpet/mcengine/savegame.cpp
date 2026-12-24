@@ -1,3 +1,4 @@
+// NEXT: -Os
 // Save games: fe_savegame_read_names_58f60, fe_savegame_load_59030, fe_savegame_save_591d0.
 // See savegame.h for the record layout.
 #define _CRT_SECURE_NO_WARNINGS

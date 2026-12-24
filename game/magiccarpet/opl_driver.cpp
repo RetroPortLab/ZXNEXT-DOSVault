@@ -1,3 +1,4 @@
+// NEXT: -Os
 // The internal OPL2 MIDI driver of carpet.exe (HMI device 0xa002) and OplMidiOut. See opl_driver.h.
 // Each function below is a translation of the named original (all arguments on the stack, cdecl; the
 // event-pointer functions take far pointers to 3-byte scratch buffers, here plain bytes).

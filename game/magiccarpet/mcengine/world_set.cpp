@@ -1,3 +1,4 @@
+// NEXT: -Os
 // Data sets (base / Hidden Worlds): see world_set.h.
 #include "world_set.h"
 #include "../mcdata/mcfile.h"

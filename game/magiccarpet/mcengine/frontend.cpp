@@ -1,3 +1,4 @@
+// NEXT: -Os
 // Front end of carpet.exe: frontend_menu_loop_52070 and its screens, frame-stepped.
 //
 // Original functions (all in 0x51ed0..0x59500 unless noted): fe_init_state_51ed0, frontend_menu_loop_52070,

@@ -1,3 +1,4 @@
+// NEXT: -Os
 // Port-only debug commands (debug_cmd.h; round 10 task B, docs/analysis/port_console.md).
 #define _CRT_SECURE_NO_WARNINGS
 #include "debug_cmd.h"

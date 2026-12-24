@@ -1,3 +1,4 @@
+// NEXT: -Os
 // FLI player of carpet.exe (round 5, task C). See fli.h; report docs/analysis/port_fli.md.
 //
 // Translated: fli_play_508f0 (as the frame-stepped FliPlayer), fli_read_frame_50520 (the original's

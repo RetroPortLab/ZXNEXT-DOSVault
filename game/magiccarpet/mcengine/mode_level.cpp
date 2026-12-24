@@ -1,3 +1,4 @@
+// NEXT: -Os
 // The level of a mode run (mode_level.h). Round 10 task A.
 #define _CRT_SECURE_NO_WARNINGS
 #include "mode_level.h"

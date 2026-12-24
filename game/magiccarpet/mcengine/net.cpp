@@ -1,3 +1,4 @@
+// NEXT: -Os
 // Network layer (round 6, task B): net_check_cancel_4e4b0 .. net_exchange_block_4f620 over a NetTransport
 // (net.h). Every function keeps the original's NCB sequence, the order of the per-tick exchange, the
 // host choice and the drop handling; only int 5Ch is replaced by NetTransport::submit / poll.

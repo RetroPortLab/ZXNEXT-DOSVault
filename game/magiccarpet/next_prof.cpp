@@ -1,3 +1,4 @@
+// NEXT: -Os
 // NEXTDOSVAULT: the profiler (EXTEND + 0).  Where the processor is at each
 // sound and music interrupt, counted per 64 bytes of program; the key again
 // writes prof.bin to the saves folder (sim/hwprof.py reads it, with the elf).

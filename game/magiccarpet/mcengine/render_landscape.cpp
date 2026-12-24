@@ -163,6 +163,21 @@ void render_build_roll_table(int roll) {
 extern "C" {
 #include "ngame.h"
 }
+// (a * b) / d for a positive d, truncated toward zero as the 64-bit divide it replaces
+static inline int32_t next_muldiv(int32_t a, int32_t b, int32_t d) {
+    const int64_t p = (int64_t)a * b;
+    if (p == (int32_t)p) return (int32_t)p / d;
+    const uint64_t up = p < 0 ? 0 - (uint64_t)p : (uint64_t)p;
+    uint32_t hi = (uint32_t)(up >> 32), lo = (uint32_t)up;
+    if (hi >= (uint32_t)d) return (int32_t)(p / d);
+    uint32_t q = 0;                                   // (rare: far vertices in the fog only)
+    for (int i = 0; i < 32; i++) {
+        const uint32_t top = hi >> 31;
+        hi = (hi << 1) | (lo >> 31); lo <<= 1; q <<= 1;
+        if (top || hi >= (uint32_t)d) { hi -= (uint32_t)d; q |= 1; }
+    }
+    return p < 0 ? (int32_t)(0u - q) : (int32_t)q;
+}
 int g_next_span = 0;      // NEXTDOSVAULT: the span engine is there (next_main.cpp)
 void render_sky(int roll) {
     const unsigned a = (unsigned)roll & 0x7ff;
@@ -448,7 +463,7 @@ void render_landscape(const Camera &cam) {
                 else wave = 0;
                 int32_t shade = wave * 8 + (light << 8);
                 if (d2 > kFogNear2) {
-                    if (d2 < kFogFar2) shade = (int32_t)(((int64_t)(kFogFar2 - d2) * shade) / kFogDiv);
+                    if (d2 < kFogFar2) shade = next_muldiv(kFogFar2 - d2, shade, kFogDiv);   // NEXTDOSVAULT: no 64-bit library divide
                     else shade = 0;
                 }
                 rec->shade = shade;
