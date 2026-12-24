@@ -1,0 +1,6 @@
+Put the files of your System Shock (the PC version, Looking Glass 1994) in this folder:
+the data folder, and the sound folder if there is one, from the CD version or from the
+original game's files in the Enhanced Edition (inside its res folder), so that
+data\gamescr.res is here. The PC demo's files work too;
+the floppy version's do not.
+Saved games are kept here too, in saves.

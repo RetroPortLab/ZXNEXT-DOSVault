@@ -65,7 +65,7 @@ def build(name, sim):
         o = obj[c]
         # (the hot parts of a game: "// NEXT: -O3" and the like in the first lines)
         opt = [l.split('NEXT:')[1].split() for l in open(c, encoding='latin-1').read(400).splitlines() if 'NEXT:' in l]
-        cpp = c.endswith('.cpp')
+        cpp = c.endswith(('.cpp', '.cc'))
         return (o, *run('g++' if cpp else 'gcc', *arch, *sysinc, *CFLAGS, *(CPPFLAGS if cpp else []), *(['-DSIM'] if sim else []), *extra, *sum(opt, []), *inc, *(['-fno-builtin'] if c.endswith('string.c') else []), *(['-fno-lto'] if os.path.dirname(c) == lib or c.endswith('alloc.c') else []), '-c', c, '-o', o))
 
     with ThreadPoolExecutor(os.cpu_count()) as ex:

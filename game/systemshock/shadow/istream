@@ -1,0 +1,11 @@
+// NEXTDOSVAULT: as much of the C++ streams as the physics' sources mention (nothing is printed)
+#ifndef NEXT_ISTREAM
+#define NEXT_ISTREAM
+#include <stddef.h>
+namespace std {
+struct ostream { template <class T> ostream &operator<<(const T &) { return *this; } };
+struct istream { template <class T> istream &operator>>(T &) { return *this; } };
+static ostream cout __attribute__((unused));
+static const char endl = '\n';
+}
+#endif
