@@ -1433,6 +1433,20 @@ int ScummEngine::readSoundResource(ResId idx) {
 		} else {
 			_fileHandle->seek(-12, SEEK_CUR);
 			total_size = _fileHandle->readUint32BE();
+#ifdef NEXT_ONLY_V7
+			// NEXTDOSVAULT: Full Throttle's sounds are up to 5 MB: a long one stays in
+			// the data file. Only its start is kept, with its place and its size
+			// (IMuseDigiFilesHandler::getSoundAddrData reads the rest as it plays).
+			if (basetag == MKTAG('C','r','e','a') && total_size > NEXT_SOUND_MAX) {
+				const uint32 offs = _fileHandle->pos();
+				ptr = _res->createResource(rtSound, idx, NEXT_SOUND_STUB);
+				_fileHandle->read(ptr, 48);
+				WRITE_UINT32(ptr + 48, NEXT_SOUND_MAGIC);
+				WRITE_UINT32(ptr + 52, offs);
+				WRITE_UINT32(ptr + 56, total_size);
+				return 1;
+			}
+#endif
 			ptr = _res->createResource(rtSound, idx, total_size);
 			_fileHandle->read(ptr, total_size - 8);
 			//dumpResource("sound-", idx, ptr);

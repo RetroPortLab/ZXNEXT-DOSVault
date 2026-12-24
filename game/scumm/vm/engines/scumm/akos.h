@@ -93,6 +93,12 @@ protected:
 	const byte *_rgbs;  // Raw costume RGB colors (HE specific)
 	const uint8 *_xmap; // shadow color table (HE specific)
 
+	const byte *celData(const AkosOffset *off);
+#ifdef NEXT_ONLY_V7
+	int _costume = 0;
+	bool _celsInFile = false;                // (the costume's pictures are read as they are drawn)
+#endif
+
 
 public:
 	AkosRenderer(ScummEngine *scumm) : BaseCostumeRenderer(scumm, true) {

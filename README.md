@@ -1,8 +1,8 @@
-# ZXNEXT-DOSVAULT v0.77
+# ZXNEXT-DOSVAULT v0.78
 
 A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny, Duke Nukem 3D, Theme Park, Quake, Fade to Black, Tomb Raider, Magic Carpet, and the LucasArts adventures from Maniac Mansion to Full Throttle.
 
-New in 0.77: Full Throttle (LucasArts, 1995), with its films, speech and fights on the road. It does not need the Pi Zero.
+New in 0.78: Full Throttle (LucasArts, 1995), with its films, speech and fights on the road. It does not need the Pi Zero.
 
 New in 0.76: more LucasArts adventures: Maniac Mansion, Zak McKracken, Indiana Jones and the Last Crusade, Loom, Monkey Island 1 and 2, Day of the Tentacle and Sam & Max Hit the Road.
 
@@ -30,7 +30,7 @@ New in 0.67: the core is ready for core updates: it now carries its version numb
    | Monkey Island 2 | `monkey2` | `MONKEY2.000`, `MONKEY2.001` |
    | Day of the Tentacle | `tentacle` | `TENTACLE.000`, `TENTACLE.001`, and `MONSTER.SOU` for speech |
    | Sam & Max Hit the Road | `samnmax` | `SAMNMAX.000`, `SAMNMAX.001`, and `MONSTER.SOU` for speech |
-   | Full Throttle | `throttle` | `FT.LA0`, `FT.LA1`, `MONSTER.SOU`, and the `DATA` and `VIDEO` folders. The PC demo works too (`FT.000`, `FT.001`, `MONSTER.SOU`, `DATA` and `VIDEO`) |
+   | Full Throttle | `throttle` | `FT.LA0`, `FT.LA1`, `MONSTER.SOU`, and the `DATA` and `VIDEO` folders (all in the `RESOURCE` folder of the CD). The PC demo works too (`FT.000`, `FT.001`, `MONSTER.SOU`, `DATA` and `VIDEO`) |
 
    These are the original PC versions, not the remastered ones. Add-ons go with their game, or in folders inside its folder.
 3. Choose **NEXTDOSVAULT** from the Next's cores menu.

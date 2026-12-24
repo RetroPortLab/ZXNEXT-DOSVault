@@ -291,6 +291,11 @@ void AkosRenderer::setCostume(int costume, int shadow) {
 	_akct = _vm->findResourceData(MKTAG('A','K','C','T'), akos);
 	_rgbs = _vm->findResourceData(MKTAG('R','G','B','S'), akos);
 
+#ifdef NEXT_ONLY_V7
+	_costume = costume;
+	_celsInFile = (uint32)_vm->getResourceSize(rtCostume, costume) < READ_BE_UINT32(akos + 4) && READ_UINT32(_akcd) == NEXT_COSTUME_MAGIC;
+#endif
+
 	_xmap = nullptr;
 	if (shadow) {
 		const uint8 *xmapPtr = _vm->getResourceAddress(rtImage, shadow);
@@ -299,6 +304,70 @@ void AkosRenderer::setCostume(int costume, int shadow) {
 		assert(_xmap);
 	}
 }
+
+#ifdef NEXT_ONLY_V7
+// NEXTDOSVAULT: the pictures of the big costumes, read from the data file one by
+// one and kept in a ring: a new one takes the place of the oldest.
+static struct Cel {
+	int costume;
+	uint32 offs, start, len;
+} s_cels[128];
+static byte s_celRing[128 * 1024];
+static uint32 s_celAt;
+static uint s_celNext;
+
+const byte *AkosRenderer::celData(const AkosOffset *off) {
+	const uint32 offs = READ_LE_UINT32(&off->akcd);
+	if (!_celsInFile)
+		return _akcd + offs;
+
+	for (Cel &c : s_cels)
+		if (c.len && c.costume == _costume && c.offs == offs)
+			return s_celRing + c.start;
+
+	// a picture ends where the next one starts
+	const uint32 total = READ_UINT32(_akcd + 8);
+	const uint count = (READ_BE_UINT32((const byte *)_akof - 4) - 8) / sizeof(AkosOffset);
+	uint32 end = total;
+	for (const AkosOffset *o = off + 1; o < _akof + count; ++o) {
+		if (READ_LE_UINT32(&o->akcd) > offs) {
+			end = READ_LE_UINT32(&o->akcd);
+			break;
+		}
+	}
+	const uint32 len = end - offs;
+	if (offs >= end || end > total || len > sizeof(s_celRing))
+		error("Costume %d has a bad picture (%d to %d of %d)", _costume, offs, end, total);
+
+	if (s_celAt + len > sizeof(s_celRing))
+		s_celAt = 0;
+	for (Cel &c : s_cels)
+		if (c.start < s_celAt + len && s_celAt < c.start + c.len)
+			c.len = 0;
+
+	static ScummFile *file = nullptr;
+	if (!file) {
+		file = new ScummFile(_vm);
+		if (!file->open(_vm->generateFilename(_vm->_res->_types[rtCostume][_costume]._roomno)))
+			error("Can't open the pictures of costume %d", _costume);
+	}
+	file->seek(READ_UINT32(_akcd + 4) + offs, SEEK_SET);
+	if (file->read(s_celRing + s_celAt, len) != len)
+		error("Can't read a picture of costume %d", _costume);
+
+	Cel &c = s_cels[s_celNext++ % ARRAYSIZE(s_cels)];
+	c.costume = _costume;
+	c.offs = offs;
+	c.start = s_celAt;
+	c.len = len;
+	s_celAt += len;
+	return s_celRing + c.start;
+}
+#else
+const byte *AkosRenderer::celData(const AkosOffset *off) {
+	return _akcd + READ_LE_UINT32(&off->akcd);
+}
+#endif
 
 void AkosRenderer::setFacing(const Actor *a) {
 	_drawActorToRight = (newDirToOldDir(a->getFacing()) != 0 || READ_LE_UINT16(&_akhd->costumeFlags) & 1);
@@ -365,7 +434,7 @@ byte AkosRenderer::drawLimb(const Actor *a, int limb) {
 		assert((code & AKC_CelMask) * 6 < READ_BE_UINT32((const byte *)_akof - 4) - 8);
 		assert((code & 0x7000) == 0);
 
-		_srcPtr = _akcd + READ_LE_UINT32(&off->akcd);
+		_srcPtr = celData(off);
 		costumeInfo = (const CostumeInfo *) (_akci + READ_LE_UINT16(&off->akci));
 
 		_width = READ_LE_UINT16(&costumeInfo->width);
@@ -405,7 +474,7 @@ byte AkosRenderer::drawLimb(const Actor *a, int limb) {
 				code = READ_BE_UINT16(p + 4);
 			off = _akof + (code & 0xFFF);
 
-			_srcPtr = _akcd + READ_LE_UINT32(&off->akcd);
+			_srcPtr = celData(off);
 			costumeInfo = (const CostumeInfo *) (_akci + READ_LE_UINT16(&off->akci));
 
 			_width = READ_LE_UINT16(&costumeInfo->width);

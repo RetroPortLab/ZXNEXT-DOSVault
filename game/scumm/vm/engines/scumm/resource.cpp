@@ -764,6 +764,36 @@ int ScummEngine::loadResource(ResType type, ResId idx) {
 
 		size = _fileHandle->readUint32BE();
 		_fileHandle->seek(-8, SEEK_CUR);
+
+#ifdef NEXT_ONLY_V7
+		// NEXTDOSVAULT: Full Throttle's costumes are up to 560 KB, nearly all of it
+		// the pictures (AKCD, always the last block). Of a big one only the rest is
+		// kept, with the place of the pictures: AkosRenderer::celData reads each one
+		// as it is drawn.
+		if (type == rtCostume && tag == MKTAG('A','K','O','S') && size > NEXT_COSTUME_MAX) {
+			const uint32 start = _fileHandle->pos();
+			uint32 at = 8;
+			uint32 blockTag = 0, blockSize = 0;
+			while (at + 8 <= size) {
+				_fileHandle->seek(start + at, SEEK_SET);
+				blockTag = _fileHandle->readUint32BE();
+				blockSize = _fileHandle->readUint32BE();
+				if (blockTag == MKTAG('A','K','C','D') || blockSize < 8)
+					break;
+				at += blockSize;
+			}
+			_fileHandle->seek(start, SEEK_SET);
+			if (blockTag == MKTAG('A','K','C','D') && at + blockSize == size) {
+				at += 8;
+				byte *ptr = _res->createResource(type, idx, at + 12);
+				_fileHandle->read(ptr, at);
+				WRITE_UINT32(ptr + at, NEXT_COSTUME_MAGIC);
+				WRITE_UINT32(ptr + at + 4, start + at);
+				WRITE_UINT32(ptr + at + 8, blockSize - 8);
+				return 1;
+			}
+		}
+#endif
 	}
 	_fileHandle->read(_res->createResource(type, idx, size), size);
 
@@ -808,6 +838,10 @@ int ScummEngine::getResourceSize(ResType type, ResId idx) {
 	byte *ptr = getResourceAddress(type, idx);
 	assert(ptr);
 	(void)ptr;
+#ifdef NEXT_ONLY_V7
+	if (type == rtSound && _res->_types[type][idx]._size == NEXT_SOUND_STUB && READ_UINT32(ptr + 48) == NEXT_SOUND_MAGIC)
+		return READ_UINT32(ptr + 56);
+#endif
 	return _res->_types[type][idx]._size;
 }
 

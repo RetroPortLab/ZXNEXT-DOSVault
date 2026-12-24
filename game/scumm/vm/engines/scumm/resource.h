@@ -25,6 +25,14 @@
 #include "common/array.h"
 #include "scumm/scumm.h"	// for ResType
 
+#ifdef NEXT_ONLY_V7                         // NEXTDOSVAULT: a sound left in the data file (see readSoundResource)
+#define NEXT_SOUND_MAX   8192               // the longest kept in memory whole
+#define NEXT_SOUND_STUB  64
+#define NEXT_SOUND_MAGIC MKTAG('N','X','S','F')
+#define NEXT_COSTUME_MAX   32768            // and a costume whose pictures stay there (see loadResource)
+#define NEXT_COSTUME_MAGIC MKTAG('N','X','C','F')
+#endif
+
 namespace Scumm {
 
 // Extra space allocated for every resource. Originaly a safety area to make

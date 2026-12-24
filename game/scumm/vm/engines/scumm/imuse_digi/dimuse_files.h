@@ -47,12 +47,25 @@ private:
 	int _ftSpeechFileSize;
 	int _ftSpeechFileCurPos;
 
+	// NEXTDOSVAULT: the long sounds are read from the data file as they play
+	struct Part {
+		int soundId;
+		int32 start, len;
+		uint32 used;
+		uint8 data[8192];
+	};
+	enum { kParts = 4 };
+	Part *_parts;
+	uint32 _partsUsed;
+	ScummFile *_soundFile;
+	bool readSoundFile(int soundId, const uint8 *stub, int32 offset, uint8 *dst, int32 size);
+
 	void getFilenameFromSoundId(int soundId, char *fileName, size_t size);
 public:
 	IMuseDigiFilesHandler(IMuseDigital *engine, ScummEngine_v7 *vm);
 	~IMuseDigiFilesHandler();
 
-	uint8 *getSoundAddrData(int soundId);
+	uint8 *getSoundAddrData(int soundId, int32 offset = 0, int32 size = 48);
 	int getSoundAddrDataSize(int soundId, bool hasStream);
 	int getNextSound(int soundId);
 	int seek(int soundId, int32 offset, int mode, int bufId);

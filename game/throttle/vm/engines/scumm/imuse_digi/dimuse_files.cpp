@@ -37,6 +37,14 @@ IMuseDigiFilesHandler::IMuseDigiFilesHandler(IMuseDigital *engine, ScummEngine_v
 	_ftSpeechFileCurPos = 0;
 	_ftSpeechFile = nullptr;
 
+	_parts = new Part[kParts];
+	for (int i = 0; i < kParts; i++) {
+		_parts[i].soundId = 0;
+		_parts[i].used = 0;
+	}
+	_partsUsed = 0;
+	_soundFile = nullptr;
+
 	for (int i = 0; i < 4; i++) {
 		IMuseDigiSndBuffer *selectedSoundBuf = &_soundBuffers[i];
 		selectedSoundBuf->buffer = nullptr;
@@ -48,6 +56,8 @@ IMuseDigiFilesHandler::IMuseDigiFilesHandler(IMuseDigital *engine, ScummEngine_v
 
 IMuseDigiFilesHandler::~IMuseDigiFilesHandler() {
 	delete _ftSpeechFile;
+	delete _soundFile;
+	delete[] _parts;
 	delete _sound;
 }
 
@@ -94,21 +104,63 @@ void IMuseDigiFilesHandler::saveLoad(Common::Serializer &ser) {
 	}
 }
 
-uint8 *IMuseDigiFilesHandler::getSoundAddrData(int soundId) {
+static bool soundInFile(const uint8 *ptr, int size) {
+	return size > NEXT_SOUND_MAX && READ_UINT32(ptr + 48) == NEXT_SOUND_MAGIC;
+}
+
+bool IMuseDigiFilesHandler::readSoundFile(int soundId, const uint8 *stub, int32 offset, uint8 *dst, int32 size) {
+	if (!_soundFile) {
+		_soundFile = new ScummFile(_vm);
+		if (!_soundFile->open(_vm->generateFilename(_vm->_res->_types[rtSound][soundId]._roomno))) {
+			delete _soundFile;
+			_soundFile = nullptr;
+			return false;
+		}
+	}
+	_soundFile->seek(READ_UINT32(stub + 52) + offset, SEEK_SET);
+	const uint32 got = _soundFile->read(dst, size);
+	_soundFile->clearErr();
+	memset(dst + got, 0x80, size - got);    // (the last sound's end is the file's end)
+	return got > 0;
+}
+
+// NEXTDOSVAULT: size bytes of a sound from offset on. The address is good until
+// the next call, so the resource isn't locked.
+uint8 *IMuseDigiFilesHandler::getSoundAddrData(int soundId, int32 offset, int32 size) {
 	if (_engine->isEngineDisabled())
 		return nullptr;
 
 	// This function is always used for SFX (tracks which do not
 	// have a stream pointer), hence the use of the resource address
 	if (soundId != 0) {
-		_vm->_res->lock(rtSound, soundId);
 		byte *ptr = _vm->getResourceAddress(rtSound, soundId);
-		if (!ptr) {
-			_vm->_res->unlock(rtSound, soundId);
+		if (!ptr)
 			return nullptr;
-		}
-		return ptr;
+		const int32 total = _vm->getResourceSize(rtSound, soundId);
+		if (!soundInFile(ptr, total))
+			return ptr + offset;
+		if (offset + size <= 48)
+			return ptr + offset;
 
+		Part *oldest = &_parts[0];
+		size = MIN<int32>(size, total - offset);
+		for (int i = 0; i < kParts; i++) {
+			Part &p = _parts[i];
+			if (p.soundId == soundId && offset >= p.start && offset + size <= p.start + p.len) {
+				p.used = ++_partsUsed;
+				return p.data + (offset - p.start);
+			}
+			if (p.used < oldest->used)
+				oldest = &p;
+		}
+		oldest->soundId = 0;
+		oldest->used = ++_partsUsed;
+		oldest->start = offset;
+		oldest->len = MIN<int32>(sizeof(oldest->data), total - offset);
+		if (size > oldest->len || !readSoundFile(soundId, ptr, offset, oldest->data, oldest->len))
+			return nullptr;
+		oldest->soundId = soundId;
+		return oldest->data;
 	}
 	debug(5, "IMuseDigiFilesHandler::getSoundAddrData(): soundId is 0 or out of range");
 	return nullptr;
@@ -231,6 +283,8 @@ int IMuseDigiFilesHandler::read(int soundId, uint8 *buf, int32 size, int bufId) 
 						if (resultingSize != size)
 							debug(5, "IMuseDigiFilesHandler::read(): WARNING: tried to read %d bytes, got %d instead (soundId %d (%s))", size, resultingSize, soundId, fileName);
 
+						if (soundInFile(curSnd->resPtr, curSnd->resSize + 8))
+							return readSoundFile(soundId, curSnd->resPtr, curSnd->resCurOffset, buf, resultingSize) ? resultingSize : 0;
 						memcpy(buf, tmpBuf, resultingSize); // We don't free tmpBuf: it's the resource pointer
 						return resultingSize;
 					} else { // DIG & COMI

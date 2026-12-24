@@ -782,10 +782,10 @@ void IMuseDigital::dispatchProcessDispatches(IMuseDigiTrack *trackPtr, int feedS
 				return;
 			}
 		} else {
-			srcBuf = _filesHandler->getSoundAddrData(trackPtr->soundId);
+			srcBuf = _filesHandler->getSoundAddrData(trackPtr->soundId, dispatchPtr->currentOffset, inFrameCount);
 			if (!srcBuf)
 				return;
-			buffer = &srcBuf[dispatchPtr->currentOffset];
+			buffer = srcBuf;
 		}
 
 		if (dispatchPtr->fadeBuf) {
@@ -1673,12 +1673,12 @@ int IMuseDigital::dispatchSeekToNextChunk(IMuseDigiDispatch *dispatchPtr) {
 				return -3;
 			}
 		} else {
-			soundAddrData = _filesHandler->getSoundAddrData(dispatchPtr->trackPtr->soundId);
 			uint32 soundAddrSize = _filesHandler->getSoundAddrDataSize(dispatchPtr->trackPtr->soundId, dispatchPtr->streamPtr != 0);
 			uint32 fetchSize = (soundAddrSize - dispatchPtr->currentOffset) >= 0x30 ? 0x30 : (soundAddrSize - dispatchPtr->currentOffset);
+			soundAddrData = _filesHandler->getSoundAddrData(dispatchPtr->trackPtr->soundId, dispatchPtr->currentOffset, fetchSize);
 
 			if (soundAddrData && soundAddrSize > 0) {
-				memcpy(_currentVOCHeader, &soundAddrData[dispatchPtr->currentOffset], fetchSize);
+				memcpy(_currentVOCHeader, soundAddrData, fetchSize);
 			} else {
 				return -1;
 			}
