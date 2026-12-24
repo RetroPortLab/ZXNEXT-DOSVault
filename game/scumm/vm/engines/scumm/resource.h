@@ -216,6 +216,9 @@ public:
 	 * It is invoked in the engine's main loop ScummEngine::scummLoop().
 	 */
 	void increaseExpireCounter();
+	bool expireOldest();                   // NEXTDOSVAULT
+	bool makeRoom(uint32 size);            // until so much can be allocated in one piece
+
 
 	/**
 	 * Update the specified resource's counter.

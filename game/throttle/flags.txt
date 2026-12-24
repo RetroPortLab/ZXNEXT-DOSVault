@@ -1,0 +1,1 @@
+-Iscumm/shadow -Iscumm/vm -Iscumm/vm/engines -Iduke/shim -DARENA=262144 -DHAVE_CONFIG_H -DNONSTANDARD_PORT -Os -fno-strict-aliasing -w -DENABLE_SCUMM_7_8 -DNEXT_ONLY_V7

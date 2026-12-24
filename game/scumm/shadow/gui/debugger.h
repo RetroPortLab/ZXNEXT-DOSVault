@@ -13,6 +13,7 @@ public:
 	virtual void postEnter() {}
 	virtual void onFrame() {}
 	bool attach() { return false; }
+	void debugPrintf(const char *, ...) {}
 };
 }
 #endif

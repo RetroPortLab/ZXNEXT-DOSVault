@@ -11,6 +11,9 @@
 // GPL-3.0 or later
 #include "next_scumm.h"
 #include "common/events.h"
+#ifdef NEXT_ONLY_V7
+#include "scumm/scumm.h"
+#endif
 #include "common/queue.h"
 #include "common/rect.h"
 #include "common/textconsole.h"
@@ -219,6 +222,13 @@ void NextEvents::key(int code, bool down, bool repeat) {
 	}
 
 	Event e;
+#ifdef NEXT_ONLY_V7                             // (Full Throttle's Shift+V: wins a fight on the road)
+	if (code == 0x2F && (!down || _mods & KBD_SHIFT) && !repeat) {
+		e.type = down ? EVENT_CUSTOM_ENGINE_ACTION_START : EVENT_CUSTOM_ENGINE_ACTION_END;
+		e.customType = Scumm::kScummActionInsaneCheat;
+		_queue.push(e);
+	}
+#endif
 	e.type = down ? EVENT_KEYDOWN : EVENT_KEYUP;
 	e.kbd = k;
 	e.kbdRepeat = repeat;

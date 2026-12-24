@@ -90,6 +90,7 @@ public:
 	virtual const char *get(int id) = 0;
 };
 class SmushDeltaBlocksDecoder;
+class ScummFile;
 class SmushDeltaGlyphsDecoder;
 class IMuseDigital;
 class Insane;
@@ -138,7 +139,23 @@ private:
 		int32 availableSize;
 		int32 audioRemaining;
 		int32 sdatSize;
+
+		// NEXTDOSVAULT: the sound stays in the film's file: where its parts are
+		struct Piece { int32 start, pos; };    // its first sample, that one's place in the file
+		Common::Array<Piece> pieces;
+		Common::SharedPtr<ScummFile> file;
+		int32 cacheAt, cacheSize;              // what the cache holds
+		uint8 *cache;
 	};
+	enum { kTrackHeader = 1024, kTrackCache = 4096 };
+	Common::SharedPtr<ScummFile> _audioFile;   // the film's, opened once more
+	Common::String _audioFileName, _baseName;
+	uint32 _backBufSize;                       // the screen's second buffer, given up for the film's
+	uint8 *_feedBuf;                           // the part being fed (its start), and its place in the file
+	int32 _feedPos;
+	void feedAudioFrom(Common::SeekableReadStream &b, int32 subSize);
+	void addPiece(int trk, const uint8 *srcBuf, int32 size);
+	uint8 *trackData(int trk, int32 offset, int32 size);
 
 	ScummEngine_v7 *_vm;
 	IMuseDigital *_imuseDigital;

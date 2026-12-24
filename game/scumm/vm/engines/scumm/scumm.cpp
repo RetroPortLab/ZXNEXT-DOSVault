@@ -1460,7 +1460,7 @@ Common::Error ScummEngine::init() {
 		if (!_macScreen && _renderMode == Common::kRenderMacintoshBW)
 			_renderMode = Common::kRenderDefault;
 
-		memset(_completeScreenBuffer, 0, 320 * 200);
+		memset(_completeScreenBuffer, 0, sizeof(_completeScreenBuffer));
 
 		if (_macGui) {
 			if (!_macGui->initialize()) {
@@ -1823,6 +1823,7 @@ void ScummEngine::setupScumm(const Common::Path &macResourceFile) {
 }
 
 #ifdef ENABLE_SCUMM_7_8
+int32 nextHeapFree();                      // (NEXTDOSVAULT)
 void ScummEngine_v7::setupScumm(const Common::Path &macResourceFile) {
 	if (_game.id == GID_REBEL1) {
 		_res->allocResTypeData(rtBuffer, 0, 10, kDynamicResTypeMode);
@@ -1970,10 +1971,21 @@ void ScummEngine_v7::setupScumm(const Common::Path &macResourceFile) {
 	_splayer = new SmushPlayer(this, _imuseDigital, _insane);
 
 	initBanners();
+
+	// NEXTDOSVAULT: the resources may have what is left, but for a film's or
+	// a fight's buffers and pictures
+	const int32 forResources = nextHeapFree() - 420 * 1024;
+	_res->setHeapThreshold(forResources * 3 / 4, forResources);
 }
 #endif
 
 void ScummEngine::setupCharsetRenderer(const Common::Path &macFontFile) {
+#ifdef NEXT_ONLY_V7                             // (NEXTDOSVAULT)
+	CharsetRendererV7 *c = new CharsetRendererV7(this);
+	_charset = c;
+	createTextRenderer(c);
+	return;
+#endif
 	if (_game.version <= 2) {
 		if (_game.platform == Common::kPlatformNES)
 			_charset = new CharsetRendererNES(this);
@@ -2014,6 +2026,11 @@ void ScummEngine::setupCharsetRenderer(const Common::Path &macFontFile) {
 }
 
 void ScummEngine::setupCostumeRenderer() {
+#ifdef NEXT_ONLY_V7                             // (NEXTDOSVAULT)
+	_costumeRenderer = new AkosRenderer(this);
+	_costumeLoader = new AkosCostumeLoader(this);
+	return;
+#endif
 	if (_game.features & GF_NEW_COSTUMES) {
 		_costumeRenderer = new AkosRenderer(this);
 		_costumeLoader = new AkosCostumeLoader(this);
@@ -2378,6 +2395,10 @@ void ScummEngine_v100he::resetScumm() {
 #endif
 
 void ScummEngine::setupMusic(int midi) {
+#ifdef NEXT_ONLY_V7                             // (NEXTDOSVAULT: game/throttle: none of the older players)
+	_sound->_musicType = MDT_NONE;
+	return;
+#endif
 	MidiDriver::DeviceHandle dev = MidiDriver::detectDevice(midi);
 	_native_mt32 = ((MidiDriver::getMusicType(dev) == MT_MT32) || ConfMan.getBool("native_mt32"));
 

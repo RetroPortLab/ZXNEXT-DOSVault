@@ -377,7 +377,9 @@ void nextSoundPump() {
 		_ringIn = in + n;
 	}
 	_timers->pump();
+#ifndef NEXT_ONLY_V7
 	nextGmPump();
+#endif
 	inside = false;
 }
 
@@ -460,7 +462,9 @@ void nextGmTick();
 static __attribute__((noinline)) void timerWork() {
 	if (_opl)
 		_opl->tick();
+#ifndef NEXT_ONLY_V7                            // (Full Throttle's music is digital)
 	nextGmTick();
+#endif
 }
 
 static void irq(uint32_t cause) {

@@ -1,0 +1,5 @@
+Put the files of your Full Throttle CD (the original PC version, not the
+remastered one) in this folder: ft.la0, ft.la1 and monster.sou, and the
+data and video folders with everything in them.
+The PC demo works too (ft.000, ft.001, monster.sou, data and video).
+Saved games are kept in saves, in the folder above this one.

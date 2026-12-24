@@ -171,11 +171,9 @@ public:
 	NextArchive(const Common::String &folder) : _folder(folder) {}
 
 	bool hasFile(const Common::Path &path) const override {
-		const int h = ng_open(full(path).c_str(), NG_RD);
-		if (h < 0)
-			return false;
-		ng_close(h);
-		return true;
+		Common::SeekableReadStream *s = createReadStreamForMember(path);
+		delete s;
+		return s != nullptr;
 	}
 	int listMembers(Common::ArchiveMemberList &) const override { return 0; }
 	int listMatchingMembers(Common::ArchiveMemberList &, const Common::Path &, bool) const override { return 0; }
@@ -184,11 +182,21 @@ public:
 			return Common::ArchiveMemberPtr();
 		return Common::ArchiveMemberPtr(new Common::GenericArchiveMember(path, *this));
 	}
-	Common::SeekableReadStream *createReadStreamForMember(const Common::Path &path) const override { return nextOpen(full(path)); }
+	Common::SeekableReadStream *createReadStreamForMember(const Common::Path &path) const override {
+		const Common::String name = path.toString('/');
+		Common::SeekableReadStream *s = nextOpen(_folder + name);
+#ifdef ENABLE_SCUMM_7_8                         // (the films are in folders of their own)
+		if (!s && !strchr(name.c_str(), '/')) {
+			s = nextOpen(_folder + "data/" + name);
+			if (!s)
+				s = nextOpen(_folder + "video/" + name);
+		}
+#endif
+		return s;
+	}
 
 private:
 	Common::String _folder;
-	Common::String full(const Common::Path &path) const { return _folder + path.toString('/'); }
 };
 
 Common::Archive *nextArchiveCreate(const Common::String &folder) { return new NextArchive(folder); }

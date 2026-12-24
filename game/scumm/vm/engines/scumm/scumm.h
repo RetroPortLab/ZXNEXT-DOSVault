@@ -1416,7 +1416,7 @@ protected:
 	// HACK Double the array size to handle 16-bit images.
 	// this should be dynamically allocated based on game depth instead.
 	byte _grabbedCursor[16384];
-	byte _macGrabbedCursor[16384 * 4]; // Double resolution cursor
+	byte _macGrabbedCursor[4]; // Double resolution cursor (NEXTDOSVAULT: no Macintosh games: was 16384 * 4)
 	byte _currentCursor = 0;
 
 	byte _newEffect = 0, _switchRoomEffect2 = 0, _switchRoomEffect = 0;
@@ -1712,7 +1712,7 @@ public:
 	Graphics::Surface *_macScreen = nullptr;
 	MacGui *_macGui = nullptr;
 	bool _useMacGraphicsSmoothing = true;
-	byte _completeScreenBuffer[320 * 200];
+	byte _completeScreenBuffer[4];     // (NEXTDOSVAULT: nothing reads it: was 320 * 200)
 
 protected:
 	byte _charsetColor = 0;

@@ -31,6 +31,9 @@
 #include "scumm/scumm_v4.h"
 #include "scumm/scumm_v5.h"
 #include "scumm/scumm_v6.h"
+#ifdef NEXT_ONLY_V7
+#include "scumm/scumm_v7.h"
+#endif
 #include "scumm/detection.h"
 #include <malloc.h>
 
@@ -128,6 +131,7 @@ void debugC(int, const char *, ...) {}         // (the debug channels of engines
 static Scumm::ScummEngine *create(OSystem *syst, const Scumm::DetectorResult &res) {
 	using namespace Scumm;
 	switch (res.game.version) {
+#ifndef NEXT_ONLY_V7
 	case 1:
 	case 2:
 		return new ScummEngine_v2(syst, res);
@@ -142,12 +146,21 @@ static Scumm::ScummEngine *create(OSystem *syst, const Scumm::DetectorResult &re
 	case 6:
 		if (!res.game.heversion)
 			return new ScummEngine_v6(syst, res);
+		break;
+#else                                           // (game/throttle)
+	case 7:
+		return new ScummEngine_v7(syst, res);
+#endif
 	}
 	return nullptr;
 }
 
 extern "C" char __heap_end[];
 extern "C" void *_sbrk(ptrdiff_t n);
+
+namespace Scumm {
+int32 nextHeapFree() { return __heap_end - (char *)_sbrk(0) + mallinfo().fordblks; }
+}
 
 int main(int argc, char **argv) {
 	constructors();

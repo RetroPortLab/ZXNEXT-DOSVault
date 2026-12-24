@@ -933,7 +933,12 @@ byte *ResourceManager::createResource(ResType type, ResId idx, uint32 size) {
 
 	expireResources(size);
 
-	byte *ptr = new byte[size + SAFETY_AREA]();
+	// NEXTDOSVAULT: when there is no room, the oldest resources go
+	byte *ptr = (byte *)malloc(size + SAFETY_AREA);
+	while (!ptr && expireOldest())
+		ptr = (byte *)malloc(size + SAFETY_AREA);
+	if (ptr)
+		memset(ptr, 0, size + SAFETY_AREA);
 	if (ptr == nullptr) {
 		_vm->_insideCreateResource--;
 		error("createResource(%s,%d): Out of memory while allocating %d", nameOfResType(type), idx, size);
@@ -1154,6 +1159,37 @@ void ResourceManager::Resource::setOffHeap() {
 
 void ResourceManager::Resource::setOnHeap() {
 	_status &= ~RF_OFFHEAP;
+}
+
+// NEXTDOSVAULT: frees the resource that was not used for the longest time
+bool ResourceManager::expireOldest() {
+	ResType bestType = rtInvalid;
+	ResId best = 0;
+	byte bestCounter = 1;
+	for (ResType type = rtFirst; type <= rtLast; type = ResType(type + 1)) {
+		if (_types[type]._mode == kDynamicResTypeMode)
+			continue;
+		for (ResId i = _types[type].size(); i-- > 0;) {
+			Resource &r = _types[type][i];
+			if (r._address && !r.isLocked() && !r.isOffHeap() && r.getResourceCounter() > bestCounter && !_vm->isResourceInUse(type, i)) {
+				bestCounter = r.getResourceCounter();
+				bestType = type;
+				best = i;
+			}
+		}
+	}
+	if (!bestType)
+		return false;
+	nukeResource(bestType, best);
+	return true;
+}
+
+bool ResourceManager::makeRoom(uint32 size) {
+	void *p;
+	while (!(p = malloc(size)) && expireOldest())
+		;
+	free(p);
+	return p != nullptr;
 }
 
 void ResourceManager::expireResources(uint32 size) {
