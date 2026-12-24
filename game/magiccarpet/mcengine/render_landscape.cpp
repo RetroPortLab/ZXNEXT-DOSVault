@@ -1,3 +1,4 @@
+// NEXT: -O2
 // Landscape renderer of carpet.exe: render_landscape_29050 (vertex grid, projection, fog, terrain
 // quads, mirrored second surface), render_build_roll_table_28580, render_sky_2f080,
 // render_set_view_window_2f3c0 and the mono path of render_view_2f6e0.
@@ -159,6 +160,10 @@ void render_build_roll_table(int roll) {
 // ---------------------------------------------------------------------------------------------
 
 // render_sky_2f080
+extern "C" {
+#include "ngame.h"
+}
+int g_next_span = 0;      // NEXTDOSVAULT: the span engine is there (next_main.cpp)
 void render_sky(int roll) {
     const unsigned a = (unsigned)roll & 0x7ff;
     const int width = g_rt_width;
@@ -189,13 +194,51 @@ void render_sky(int roll) {
     int32_t v = -(py * d_cos + px * d_sin);                                              // local_20
 
     uint8_t *row = g_rt_dest;
+    const int n = (width >> 2) << 2;                      // the original writes width/4 dwords
+    // NEXTDOSVAULT: the core's span engine draws the sky (the same pixels: a row is a run
+    // of texels 256 wide that wraps, stepped by d_cos and d_sin from a whole texel), about
+    // four times as fast as the processor.  Its pixels go straight to the memory, so the
+    // processor's cache is cleared before anything else is drawn.
+    if (g_next_span && n >= 1 && n <= 511) {
+        NG_SP_TEX = (uint32_t)(uintptr_t)g_sky;
+        NG_SP_WIDTH = 256;
+        NG_SP(8) = 0;                                     // no colour map
+        NG_SP(9) = 0x00ff00ff;                            // both wrap at 256
+        NG_SP(10) = 0;                                    // along the row
+        NG_SP_SSTEP = (uint32_t)d_cos;
+        NG_SP_TSTEP = (uint32_t)d_sin;
+        for (int y = 0; y < g_rt_height; ++y) {
+            NG_SP_DEST = (uint32_t)(uintptr_t)row;
+            NG_SP_S = (uint32_t)(u >> 16) << 16;
+            NG_SP_T = (uint32_t)(v >> 16) << 16;
+            NG_SP_COUNT = (uint32_t)n;
+            row += g_rt_pitch;
+            u -= d_sin;
+            v += d_cos;
+        }
+        NG_SP(9) = 0xffffffffu;
+        ng_span_finish();
+        return;
+    }
+    // NEXTDOSVAULT: the same pixels, faster: with no roll a row is a run of one sky row
+    // (copied); with roll the texel position is kept as one 16-bit number.
+    bool level = d_sin == 0;
+    for (int i = 0; level && i < n; i++) level = deltas[2 * i + 1] == 0;
+    static uint16_t step[MC_ROLL_MAX];
+    if (!level) for (int i = 0; i < n; i++) step[i] = (uint16_t)(((uint8_t)deltas[2 * i + 1] << 8) | (uint8_t)deltas[2 * i]);
     for (int y = 0; y < g_rt_height; ++y) {
         uint8_t cu = (uint8_t)(u >> 16), cv = (uint8_t)(v >> 16);
-        const int n = (width >> 2) << 2;                  // the original writes width/4 dwords
-        for (int x = 0; x < n; ++x) {
-            row[x] = g_sky[((unsigned)cv << 8) | cu];
-            cu = (uint8_t)(cu + deltas[2 * x]);            // the delta of column x is applied
-            cv = (uint8_t)(cv + deltas[2 * x + 1]);        // after sampling pixel x (as the exe)
+        if (level) {
+            const uint8_t *src = g_sky + ((unsigned)cv << 8);
+            for (int x = 0; x < n; ++x) { row[x] = src[cu]; cu = (uint8_t)(cu + deltas[2 * x]); }
+        } else {
+            unsigned p = ((unsigned)cv << 8) | cu;
+            const uint8_t *sky = g_sky;
+            for (int x = 0; x < n; ++x) {
+                row[x] = sky[p];
+                const unsigned s = step[x];
+                p = ((p + (s & 0xff00)) & 0xff00) | ((p + s) & 0xff);
+            }
         }
         row += g_rt_pitch;
         u -= d_sin;

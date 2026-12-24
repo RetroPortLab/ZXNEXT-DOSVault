@@ -1,3 +1,4 @@
+// NEXT: -O2
 // raster.cpp - the software triangle rasteriser of carpet.exe.
 //
 // Translated from the disassembly of poly_fill_triangle_722e3 (0x722E3-0x78DD5: vertex sorter,
@@ -84,9 +85,35 @@ inline int32_t wsub(int32_t a, int32_t b) { return (int32_t)((uint32_t)a - (uint
 inline int32_t wmul(int32_t a, int32_t b) { return (int32_t)((uint32_t)a * (uint32_t)b); }
 inline int32_t shl16(int32_t a)           { return (int32_t)((uint32_t)a << 16); }
 // cdq ; idiv r/m32
-inline int32_t idiv32(int32_t a, int32_t d) { return (int32_t)((int64_t)a / d); }
+// NEXTDOSVAULT: these two went through the library's 64-bit divide (9% of all the time);
+// same results (truncation toward zero), with the processor's own 32-bit divide.
+inline int32_t idiv32(int32_t a, int32_t d) { return d == -1 ? (int32_t)(0u - (uint32_t)a) : a / d; }
+// 64 by 32 bits, quotient known to fit 32 bits (Hacker's Delight, divlu)
+static uint32_t divlu(uint32_t u1, uint32_t u0, uint32_t v) {
+    const uint32_t b = 65536;
+    const int sh = __builtin_clz(v);
+    v <<= sh;
+    const uint32_t vn1 = v >> 16, vn0 = v & 0xffff;
+    const uint32_t un32 = sh ? (u1 << sh) | (u0 >> (32 - sh)) : u1, un10 = u0 << sh;
+    const uint32_t un1 = un10 >> 16, un0 = un10 & 0xffff;
+    uint32_t q1 = un32 / vn1, rhat = un32 - q1 * vn1;
+    while (q1 >= b || q1 * vn0 > b * rhat + un1) { q1--; rhat += vn1; if (rhat >= b) break; }
+    const uint32_t un21 = un32 * b + un1 - q1 * v;
+    uint32_t q0 = un21 / vn1;
+    rhat = un21 - q0 * vn1;
+    while (q0 >= b || q0 * vn0 > b * rhat + un0) { q0--; rhat += vn1; if (rhat >= b) break; }
+    return q1 * b + q0;
+}
 // imul r/m32 ; idiv r/m32 (the 64-bit product edx:eax is divided)
-inline int32_t muldiv(int32_t a, int32_t b, int32_t d) { return (int32_t)(((int64_t)a * (int64_t)b) / d); }
+inline int32_t muldiv(int32_t a, int32_t b, int32_t d) {
+    const int64_t p = (int64_t)a * (int64_t)b;
+    if (p == (int32_t)p) return idiv32((int32_t)p, d);
+    const uint64_t up = p < 0 ? 0 - (uint64_t)p : (uint64_t)p;
+    const uint32_t ud = d < 0 ? 0u - (uint32_t)d : (uint32_t)d;
+    if ((uint32_t)(up >> 32) >= ud) return (int32_t)(p / d);      // (the quotient would not fit: as before)
+    const uint32_t q = divlu((uint32_t)(up >> 32), (uint32_t)up, ud);
+    return (p < 0) != (d < 0) ? (int32_t)(0u - q) : (int32_t)q;
+}
 
 // What the edge setup leaves for the span filler.
 struct EdgeOut {

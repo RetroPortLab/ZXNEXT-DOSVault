@@ -1,8 +1,8 @@
-# ZXNEXT-DOSVAULT v0.69
+# ZXNEXT-DOSVAULT v0.70
 
 A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny, Duke Nukem 3D, Theme Park, Quake, Fade to Black, Tomb Raider and Magic Carpet.
 
-New in 0.69: Magic Carpet (Bullfrog, 1994). It is a first version: it plays, with music and sound, at about 10 pictures a second, and the long films (the introduction and the ones between levels) are left out because they are too big for the Next's memory. It does not need the Pi Zero.
+New in 0.70: Magic Carpet (Bullfrog, 1994). It is a first version: it plays, with music and sound, at about 15 pictures a second (0.70 is half as fast again as 0.69: the core's drawing unit now draws the sky), and the long films (the introduction and the ones between levels) are left out because they are too big for the Next's memory. It does not need the Pi Zero.
 
 New in 0.67: the core is ready for core updates: it now carries its version number where the Next's firmware can read it. With a future Next firmware update the Next can tell when the core on your SD card is newer than the installed one and offer to update it.
 
