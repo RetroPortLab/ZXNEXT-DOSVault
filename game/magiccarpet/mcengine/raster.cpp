@@ -62,6 +62,19 @@
 // 7. Row count limit: at most g_rt_height records are produced, g_span_table holds MC_MAX_SPAN_ROWS.
 // =====================================================================================================
 #include "raster.h"
+extern "C" {
+#include "ngame.h"
+}
+// NEXTDOSVAULT: the core's span engine draws the textured, lit rows (fill modes 5 and 7:
+// the land and most objects), the same pixels as the loops below, while the processor
+// goes on to the next rows.  Its pixels go straight to the memory, so before the
+// processor itself reads or writes the picture it waits for the engine and clears its
+// own cache: next_span_sync(), called by every other way of drawing here.
+extern int g_next_span;
+static bool s_span_dirty;
+void next_span_sync() {
+    if (s_span_dirty) { ng_span_finish(); NG_SP(8) = 0; NG_SP(9) = 0xffffffffu; s_span_dirty = false; }
+}
 #include "mc_globals.h"
 #include <cstddef>
 #include <cstdint>
@@ -333,6 +346,15 @@ void fill_spans(const EdgeOut &eo)
     const uint32_t  du = (uint32_t)eo.du_dx, dv = (uint32_t)eo.dv_dx, ds = (uint32_t)eo.ds_dx;
     (void)shade; (void)blend; (void)tex; (void)colour;
     uint8_t *row = g_rt_dest + (ptrdiff_t)eo.first_row * g_rt_pitch;   // [esp] + pitch
+    constexpr bool engine = MODE == 5 || MODE == 7;
+    const bool eng = engine && g_next_span;
+    if (eng) {
+        if (!s_span_dirty) { NG_SP_WIDTH = 256; NG_SP(9) = 0x00ff00ff; NG_SP(10) = 0; s_span_dirty = true; }
+        NG_SP_TEX = (uint32_t)(uintptr_t)tex;
+        NG_SP_SSTEP = du;
+        NG_SP_TSTEP = dv;
+        if constexpr (MODE == 7) NG_SP(8) = (uint32_t)(uintptr_t)(shade + ((colour & 0xff) << 8));
+    } else next_span_sync();
     for (int r = 0; r < eo.rows; ++r, row += g_rt_pitch) {
         const SpanRec &rec = g_span_table[r];
         const int      xl = rec.x_left;                        // mov ax/bx, [esi+2] (signed)
@@ -351,6 +373,28 @@ void fill_spans(const EdgeOut &eo)
             n = (int16_t)(n - xl);                             // sub cx, ax ; jle
             if (n <= 0) continue;
             p = row + xl;
+        }
+        if constexpr (engine) if (eng) {
+            // runs of one light step each: a pixel's step is (s >> 16) & 0xff, so a run
+            // ends where s's low 16 bits carry or borrow
+            NG_SP_DEST = (uint32_t)(uintptr_t)p;
+            if constexpr (MODE == 7) {
+                NG_SP_S = u; NG_SP_T = v; NG_SP_COUNT = (uint32_t)n;
+            } else {
+                const int32_t sds = (int32_t)ds;
+                for (;;) {
+                    const uint32_t f = s & 0xffffu;
+                    int len = n;
+                    if (sds > 0) { const uint32_t k = (0x10000u - f + (uint32_t)sds - 1) / (uint32_t)sds; if (k < (uint32_t)len) len = (int)k; }
+                    else if (sds < 0) { const uint32_t k = f / (uint32_t)-sds + 1; if (k < (uint32_t)len) len = (int)k; }
+                    NG_SP(8) = (uint32_t)(uintptr_t)(shade + ((s >> 8) & 0xff00u));
+                    NG_SP_S = u; NG_SP_T = v; NG_SP_COUNT = (uint32_t)len;
+                    n -= len;
+                    if (n <= 0) break;
+                    u += (uint32_t)len * du; v += (uint32_t)len * dv; s += (uint32_t)len * ds;
+                }
+            }
+            continue;
         }
         if constexpr (MODE == 0) {                             // span_m00_flat_73f17: rep stosb
             std::memset(p, (int)colour, (size_t)n);
@@ -536,6 +580,7 @@ void poly_fill_triangle(const PolyVertex *v0, const PolyVertex *v1, const PolyVe
 // from x < 0 that ends exactly at x = 0 draws nothing (or cx,cx / jle).
 void render_draw_line(int ax0, int ay0, int ax1, int ay1)
 {
+    next_span_sync();
     int16_t x0 = (int16_t)ax0, y0 = (int16_t)ay0, x1 = (int16_t)ax1, y1 = (int16_t)ay1;
     const int16_t W = (int16_t)g_rt_width, H = (int16_t)g_rt_height;
     const int pitch = g_rt_pitch;

@@ -451,6 +451,7 @@ int main(int argc, char **argv) {
 			if (left || palette_fade_active()) continue;
 			const uint32_t t = NG_US;
 			render_frame_draw(frame(), g_state->local_player);
+			{ void next_span_sync(); next_span_sync(); }      // (the last rows of the span engine: raster.cpp)
 			if (run == kLevel) mouse_cursor_draw(frame());
 			drawUs = NG_US - t;
 		}

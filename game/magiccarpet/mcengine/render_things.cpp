@@ -209,7 +209,9 @@ static void sprite_blit_upright(unsigned anchor, const RowCtx &ctx) {
 // ---------------------------------------------------------------------------------------------
 
 // render_sprite_scaled_2ad60
+void next_span_sync();
 void render_sprite_scaled(unsigned anchor) {
+    next_span_sync();                                // NEXTDOSVAULT (raster.cpp)
     SpriteBlit &b = g_sprite_blit;
     if (g_sprite_blit_probe) g_sprite_blit_probe(anchor);
     RowCtx ctx;

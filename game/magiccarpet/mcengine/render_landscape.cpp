@@ -178,6 +178,7 @@ static inline int32_t next_muldiv(int32_t a, int32_t b, int32_t d) {
     }
     return p < 0 ? (int32_t)(0u - q) : (int32_t)q;
 }
+void next_span_sync();
 int g_next_span = 0;      // NEXTDOSVAULT: the span engine is there (next_main.cpp)
 void render_sky(int roll) {
     const unsigned a = (unsigned)roll & 0x7ff;
@@ -215,6 +216,7 @@ void render_sky(int roll) {
     // four times as fast as the processor.  Its pixels go straight to the memory, so the
     // processor's cache is cleared before anything else is drawn.
     if (g_next_span && n >= 1 && n <= 511) {
+        next_span_sync();
         NG_SP_TEX = (uint32_t)(uintptr_t)g_sky;
         NG_SP_WIDTH = 256;
         NG_SP(8) = 0;                                     // no colour map
