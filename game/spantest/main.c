@@ -167,6 +167,38 @@ int main(int argc, char **argv)
 	}
 	else { printf("no Doom modes\n"); fflush(stdout); }
 
+	// 2d: a light a pixel (0.73): lines through a table of 256-byte rows
+	if (NG_SP(0) & 0x8000) {
+		static uint8_t shade[16 * 256] __attribute__((aligned(32)));
+		for (int i = 0; i < 16 * 256; i++) shade[i] = rnd();
+		for (int i = 0; i < 64 * 64; i++) flat[i] = rnd();
+		volatile uint32_t warm = sum(pa, sizeof(pa)); (void)warm;
+		uint32_t keep = seed;
+		for (int pass = 0; pass < 2; pass++) {
+			seed = keep;
+			NG_SP_WIDTH = 64; NG_SP(9) = 63 | 63 << 16; NG_SP(10) = 0; NG_SP(8) = (uint32_t)shade; NG_SP_TEX = (uint32_t)flat;
+			for (int k = 0; k < 80; k++) {
+				int n = 1 + rnd() % 200, at = rnd() % (sizeof(pa) - n), one = rnd() % 4 == 0;
+				uint32_t x = rnd(), y = rnd(), xs = (int32_t)rnd() >> 10, ys = (int32_t)rnd() >> 10;
+				int32_t l = rnd() % (16 << 16), l1 = rnd() % (16 << 16), ls = (l1 - l) / n;
+				if (!pass) {
+					NG_SP_DEST = (uint32_t)pa + at; NG_SP_S = x; NG_SP_T = y; NG_SP_SSTEP = xs; NG_SP_TSTEP = ys;
+					NG_SP(36) = l; NG_SP(37) = ls; NG_SP_COUNT = n | (one ? 0 : 0x80000);
+				}
+				else for (int i = 0; i < n; i++) {
+					uint8_t p = flat[((y >> 16) & 63) * 64 + ((x >> 16) & 63)];
+					pb[at + i] = shade[(one ? 0 : l >> 16) * 256 + p]; x += xs; y += ys; l += ls;
+				}
+			}
+			ng_span_finish();
+		}
+		int b = 0; for (int i = 0; i < (int)sizeof(pa); i++) b += pa[i] != pb[i];
+		printf("a light a pixel: %d bytes differ\n", b); fflush(stdout);
+		bad += b;
+		NG_SP(8) = 0; NG_SP(9) = 0xFFFFFFFFu;
+	}
+	else { printf("no light a pixel\n"); fflush(stdout); }
+
 	// 3: time: 20 lines of 320
 	{
 		uint32_t t0 = NG_US;

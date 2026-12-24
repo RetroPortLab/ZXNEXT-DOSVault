@@ -33,10 +33,20 @@
 //   the depth test too (status bit 13 says so).
 //   Status bit 11: these are there.
 //
+//   (0.73, for Magic Carpet's land)
+//   0x90 SHADE  8.16: the first pixel's light    0x94 SHSTEP its step a pixel (24 bits each)
+//   COUNT bit 19: the colour map is a table of 256-byte rows, a light each, and every
+//   pixel goes through its own light's row:  p = cmap[light * 256 + p]
+//   (CMAP must not be 0).  Status bit 15: this is there.
+//
+// (0.73) All register writes go through a queue of 256, in order, so the CPU
+// need not wait for the triangle unit: a write waits only while that is full.
+// Status bit 14 then says that it is more than half full.
+//
 // COUNT bit 16 (0.29) is the depth mode: 16-bit pixels, each S's whole part
 // (*dest16++ = s >> 16; s += sstep), with no texture read: Quake's z-buffer.
-// Read (any): [31:16] "SP", [10] CMAP, MASK and STRIDE are there (0.36), [9] the depth mode is there (0.29), [8] busy (a run waits or is being drawn), (0.54) [13] COUNT bit 18 works without bit 17, [14] the triangle unit works, [4:0]
-// room in the queue.  A COUNT write with no room waits until there is.
+// Read (any): [31:16] "SP", [10] CMAP, MASK and STRIDE are there (0.36), [9] the depth mode is there (0.29), [8] busy (a run waits or is being drawn), (0.54) [13] COUNT bit 18 works without bit 17, [14] the triangle unit works ((0.73) the write queue is over half full), [4:0]
+// room for runs.
 //
 // The pixels go out a 32-bit word at a time (one to four bytes of it), the
 // texels come in a byte at a time, through sram_arb's fourth port, which
@@ -51,11 +61,11 @@ module span_engine
 	input             clk,
 	input             rst,
 
-	input             wr,
-	input       [5:0] ra,            // (0.51: 6 bits, the triangle unit's registers are 16-35)
-	input      [31:0] wd,
+	input             c_wr,
+	input       [5:0] c_ra,          // (0.51: 6 bits, the triangle unit's registers are 16-35)
+	input      [31:0] c_wd,
 	output     [31:0] status,
-	output            full,
+	output            c_full,
 	output            busy,
 
 	// sram_arb's engine port
@@ -69,7 +79,42 @@ module span_engine
 	input      [15:0] e_q
 );
 
-// ---- the registers, and the queue
+// ---- (0.73) the CPU's writes, queued: 32 bits and 4 of the register's number in
+// half a block RAM, the number's other 2 bits beside it
+(* ram_style = "block" *)       reg [35:0] wq_a [0:255];
+(* ram_style = "distributed" *) reg  [1:0] wq_b [0:255];
+reg  [8:0] wq_w = 0, wq_r = 0;
+reg [35:0] wq_qa = 0;
+reg  [1:0] wq_qb = 0;
+reg        wr_v = 0;                  // wq_qa and wq_qb hold a write
+wire [8:0] wq_n = wq_w - wq_r;
+wire       full;                      // the engine can't take the write shown
+wire       wr = wr_v && !full;
+wire [5:0] ra = {wq_qb, wq_qa[35:32]};
+wire [31:0] wd = wq_qa[31:0];
+wire       wq_get = (wq_n != 9'd0) && (!wr_v || wr);
+wire       wq_ne = (wq_n != 9'd0) || wr_v;
+assign c_full = wq_n[8];
+always @(posedge clk) begin
+	if (c_wr && !c_full) begin
+		wq_a[wq_w[7:0]] <= {c_ra[3:0], c_wd};
+		wq_w <= wq_w + 1'd1;
+	end
+	if (wq_get) begin
+		wq_qa <= wq_a[wq_r[7:0]];
+		wq_r  <= wq_r + 1'd1;
+	end
+	if (rst) begin wq_w <= 0; wq_r <= 0; end
+end
+always @(posedge clk) begin
+	if (c_wr && !c_full) wq_b[wq_w[7:0]] <= c_ra[5:4];
+	if (wq_get) wq_qb <= wq_b[wq_r[7:0]];
+	if (wq_get) wr_v <= 1;
+	else if (wr) wr_v <= 0;
+	if (rst) wr_v <= 0;
+end
+
+// ---- the registers, and the queue of runs
 reg [21:0] r_dest = 0, r_tex = 0;
 reg [11:0] r_width = 0;
 reg [31:0] r_s = 0, r_t = 0, r_ss = 0, r_ts = 0;
@@ -79,7 +124,9 @@ reg [11:0] r_tm = 12'hFFF, r_stride = 0;
 reg [21:0] r_zd = 0;                  // (0.47)
 reg [31:0] r_z = 0, r_zs = 0;
 
-localparam QW = 22 + 32 + 32 + 2 + 22 + 16 + 12 + 12 + 1 + 22 + 22 + 12 + 32 * 4 + 9;
+reg [23:0] r_sh = 0, r_shs = 0;       // (0.73)
+
+localparam QW = 1 + 24 + 24 + 22 + 32 + 32 + 2 + 22 + 16 + 12 + 12 + 1 + 22 + 22 + 12 + 32 * 4 + 9;
 (* ram_style = "distributed" *) reg [QW-1:0] q [0:15];
 reg  [4:0] q_wp = 0, q_rp = 0;
 wire [4:0] q_n = q_wp - q_rp;
@@ -108,11 +155,13 @@ always @(posedge clk) begin
 		6'd11: r_zd   <= wd[21:0];
 		6'd12: r_z    <= wd;
 		6'd13: r_zs   <= wd;
+		6'd36: r_sh   <= wd[23:0];
+		6'd37: r_shs  <= wd[23:0];
 		default: ;
 	endcase
 	if (push && wd[17]) r_zd <= r_zd + {12'd0, wd[8:0], 1'b0};
 	if (push) begin
-		q[q_wp[3:0]] <= {r_zd, r_z, r_zs, wd[18:17], r_cm, r_sm, r_tm, r_stride, wd[16], r_dest, r_tex, r_width, r_s, r_t, r_ss, r_ts, wd[8:0]};
+		q[q_wp[3:0]] <= {wd[19], r_sh, r_shs, r_zd, r_z, r_zs, wd[18:17], r_cm, r_sm, r_tm, r_stride, wd[16], r_dest, r_tex, r_width, r_s, r_t, r_ss, r_ts, wd[8:0]};
 		q_wp <= q_wp + 1'd1;
 	end
 	else if (gpush) begin
@@ -144,6 +193,8 @@ reg [11:0] c_width = 0;
 reg [31:0] c_s = 0, c_t = 0, c_ss = 0, c_ts = 0;
 reg  [8:0] c_n = 0;
 reg        c_z = 0;                   // the depth mode
+reg        c_lt = 0;                  // (0.73) a light a pixel: now, and its step
+reg [23:0] c_sh = 0, c_shs = 0;
 
 reg  [2:0] g_k = 0;                   // pixels in this word: 1 to 4
 reg  [1:0] g_lane = 0;                // the first one's byte in the word
@@ -157,8 +208,8 @@ wire [2:0] g_k_new = (c_n < {6'd0, room}) ? c_n[2:0] : room;
 wire [2:0] g_k_col = (c_n < 9'd4) ? c_n[2:0] : 3'd4;     // a column: up to 4 pixels, each its own word
 wire [7:0] out_byte = g_iss[1:0] == 2'd0 ? g_d[7:0] : g_iss[1:0] == 2'd1 ? g_d[15:8] : g_iss[1:0] == 2'd2 ? g_d[23:16] : g_d[31:24];
 
-assign busy   = (q_n != 0) || (st != S_IDLE) || gen_busy;
-assign status = {16'h5350, 1'b0, gen_busy, 1'b1, 1'b1, 1'b1, 1'b1, 1'b1, busy, 3'd0, 5'd16 - q_n};    // (0.54) [13]: texels 0 left out without the depth test too, [14] the triangle unit works    // [11]: the depth test (0.47)    // [9]: the depth mode is there (0.29), [10] CMAP/MASK/STRIDE (0.36)
+assign busy   = wq_ne || (q_n != 0) || (st != S_IDLE) || gen_busy;
+assign status = {16'h5350, 1'b1, wq_n[8] | wq_n[7], 1'b1, 1'b1, 1'b1, 1'b1, 1'b1, busy, 3'd0, 5'd16 - q_n};    // (0.54) [13]: texels 0 left out without the depth test too, [14] the write queue over half full, [15] a light a pixel (0.73)    // [11]: the depth test (0.47)    // [9]: the depth mode is there (0.29), [10] CMAP/MASK/STRIDE (0.36)
 
 // a step times the group's pixels (1 to 4), without a multiplier
 function [31:0] times_k(input [31:0] v);
@@ -179,7 +230,7 @@ localparam PH_Z = 2'd0, PH_T = 2'd1, PH_C = 2'd2;
 reg  [1:0] ph = PH_T;
 reg [31:0] pa_s = 0, pa_t = 0;        // stage A: lane pa_j's S and T (Z: its depth in pa_s)
 reg  [2:0] pa_j = 0;
-reg [15:0] pb_s = 0;                  // stage B: S's whole part, masked (Z: the depth)
+reg [15:0] pb_s = 0;                  // stage B: S's whole part, masked (Z: the depth; C: the light)
 reg [21:0] pb_row = 0;                // T's row x WIDTH
 reg  [2:0] pb_j = 0;
 reg        pb_v = 0;
@@ -196,7 +247,7 @@ wire [1:0] pbl = g_lane + pb_j[1:0];
 wire [7:0] cbyte = pbl == 2'd0 ? g_d[7:0] : pbl == 2'd1 ? g_d[15:8] : pbl == 2'd2 ? g_d[23:16] : g_d[31:24];
 wire [21:0] pc_addr = (ph == PH_Z) ? c_zd + {16'd0, pb_j, 1'b0}
                     : (ph == PH_T) ? c_tex + {6'd0, pb_s} + pb_row
-                    : c_cm + {14'd0, cbyte};
+                    : c_cm + {6'd0, pb_s[7:0], cbyte};
 wire       pc_same = (ph != PH_Z) && last_v && pc_addr[21:1] == last_ha;
 wire       slot = !e_stb || e_take;
 wire       pc_take = pb_v && (pc_same || slot);
@@ -262,7 +313,7 @@ always @(posedge clk) begin
 		if (pb_load) begin
 			pb_j   <= pa_j;
 			pb_v   <= 1;
-			pb_s   <= (ph == PH_T) ? pa_s[31:16] & c_sm : pa_s[31:16];
+			pb_s   <= (ph == PH_T) ? pa_s[31:16] & c_sm : (ph == PH_C) ? {8'd0, c_lt ? pa_s[23:16] : 8'd0} : pa_s[31:16];
 			pb_row <= (pa_t[27:16] & c_tm) * c_width;
 			pa_j   <= pa_j + 1'd1;
 			if (ph == PH_Z) begin
@@ -274,6 +325,7 @@ always @(posedge clk) begin
 				pa_t <= pa_t + c_ts;
 				g_be[g_lane + pa_j[1:0]] <= 1'b1;
 			end
+			else pa_s <= pa_s + {8'd0, c_shs};
 		end
 		else if (pc_take) pb_v <= 0;
 		if (pc_take) begin
@@ -305,7 +357,7 @@ always @(posedge clk) begin
 
 	case (st)
 		S_IDLE: if (q_n != 0) begin
-			{c_zd, c_zz, c_zs, c_k0, c_zt, c_cm, c_sm, c_tm, c_stride, c_z, c_dest, c_tex, c_width, c_s, c_t, c_ss, c_ts, c_n} <= q_out;
+			{c_lt, c_sh, c_shs, c_zd, c_zz, c_zs, c_k0, c_zt, c_cm, c_sm, c_tm, c_stride, c_z, c_dest, c_tex, c_width, c_s, c_t, c_ss, c_ts, c_n} <= q_out;
 			q_rp <= q_rp + 1'd1;
 			st   <= S_GROUP;
 		end
@@ -340,13 +392,15 @@ always @(posedge clk) begin
 				c_s <= pa_s;
 				c_t <= pa_t;
 			end
+			else c_sh <= pa_s[23:0];
 			st <= S_WAIT;
 		end
 		S_WAIT: begin
-			if (c_cm != 0 && !g_cmp && (!c_zt || (g_be & z_ok) != 4'd0)) begin
+			if (c_cm != 0 && !g_cmp && (c_lt || !c_zt || (g_be & z_ok) != 4'd0)) begin
 				// (0.36) each texel through the colour map
 				g_cmp <= 1;
 				rd_start(PH_C);
+				pa_s  <= {8'd0, c_sh};
 				st    <= S_ISSUE;
 			end
 			else if (c_stride != 0) begin
@@ -746,9 +800,9 @@ wire [21:0] g_dest = t_fb + {5'd0, t_row} + {13'd0, g_px};
 wire [21:0] g_zd   = t_zb + {4'd0, t_row, 1'b0} + {12'd0, g_px, 1'b0};
 wire [21:0] g_cm   = !t_tx ? r_cm : (!t_fg || tc_fr == 4'd0) ? 22'd0 : t_fogb + {7'd0, tc_fr, 11'd0};
 assign g_entry = t_tx
-	? {g_zd, {tc_z[23:0], 8'd0}, {t_zx[23:0], 8'd0}, t_k0, t_zt, g_cm, r_sm, r_tm, 12'd0, 1'b0,
+	? {49'd0, g_zd, {tc_z[23:0], 8'd0}, {t_zx[23:0], 8'd0}, t_k0, t_zt, g_cm, r_sm, r_tm, 12'd0, 1'b0,
 	   g_dest, r_tex, r_width, u0, v0, su, sv, {2'd0, tc_m}}
-	: {g_zd, {g_z[23:0], 8'd0}, {t_zx[23:0], 8'd0}, t_k0, t_zt, g_cm, r_sm, r_tm, 12'd0, 1'b0,
+	: {49'd0, g_zd, {g_z[23:0], 8'd0}, {t_zx[23:0], 8'd0}, t_k0, t_zt, g_cm, r_sm, r_tm, 12'd0, 1'b0,
 	   g_dest, r_tex, r_width, g_s, g_t, r_ss, r_ts, g_n};
 
 endmodule

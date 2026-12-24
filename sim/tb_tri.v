@@ -22,7 +22,7 @@ wire [31:0] e_d;
 reg         e_take = 0, e_rv = 0;
 reg  [15:0] e_q = 0;
 
-span_engine dut(.clk(clk), .rst(rst), .wr(wr), .ra(ra), .wd(wd), .status(status), .full(full), .busy(busy),
+span_engine dut(.clk(clk), .rst(rst), .c_wr(wr), .c_ra(ra), .c_wd(wd), .status(status), .c_full(full), .busy(busy),
 	.e_stb(e_stb), .e_we(e_we), .e_addr(e_addr), .e_be(e_be), .e_d(e_d), .e_take(e_take), .e_rv(e_rv), .e_q(e_q));
 
 // ---- the memory (64 KB) and the model's copy

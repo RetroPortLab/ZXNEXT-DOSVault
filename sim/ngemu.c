@@ -539,6 +539,7 @@ static void sp_count(uint32_t v)
 	uint32_t zd = sp_r[11] & 0x3FFFFF, z = sp_r[12];
 	uint64_t cost = SP_RUN;
 	uint32_t i = 0;
+	const int lt = v >> 19 & 1; uint32_t sh = sp_r[36];     // (0.73) a light a pixel
 	while (i < n) {
 		uint32_t room = st ? 4 : 4 - ((d + i) & 3), k = n - i < room ? n - i : room;
 		uint32_t lastT = ~0u, lastC = ~0u, t_n = 0, c_n = 0, wmask = 0;
@@ -547,7 +548,7 @@ static void sp_count(uint32_t v)
 			uint32_t ta = (tx + ((uint32_t)s >> 16 & sm) + ((uint32_t)t >> 16 & tm) * w) & (MEM - 1);
 			if ((ta >> 1) != lastT) { t_n++; lastT = ta >> 1; }
 			uint8_t tx8 = ram[ta], p8 = tx8;
-			if (cm) { uint32_t ca = (cm + tx8) & (MEM - 1); if ((ca >> 1) != lastC) { c_n++; lastC = ca >> 1; } p8 = ram[ca]; }
+			if (cm) { uint32_t ca = (cm + (lt ? (sh >> 16 & 255) << 8 : 0) + tx8) & (MEM - 1); if ((ca >> 1) != lastC) { c_n++; lastC = ca >> 1; } p8 = ram[ca]; }
 			int ok = 1;
 			if (zt) {
 				uint16_t zb; memcpy(&zb, ram + ((zd + 2 * i) & (MEM - 2)), 2);
@@ -557,7 +558,7 @@ static void sp_count(uint32_t v)
 			}
 			else if (k0) ok = tx8 != 0;     // (0.54) texels 0 left out without the depth test too
 			if (ok) { ram[(d + (st ? st * i : i)) & (MEM - 1)] = p8; wmask |= 1u << j; }
-			s += sp_r[5]; t += sp_r[6];
+			s += sp_r[5]; t += sp_r[6]; sh += sp_r[37];
 		}
 		uint32_t rd = zt ? (2 * (k + t_n) + 5 > 19 ? 2 * (k + t_n) + 5 : 19) : (2 * t_n + 5 > 9 ? 2 * t_n + 5 : 9);
 		if (cm) rd += 2 * c_n + 8;
@@ -649,6 +650,30 @@ static void sp_tri(uint32_t v)
 	clk = t0;
 }
 
+// (0.73) the engine's write queue: when each of the last 256 writes was (or will be)
+// taken by the engine; NG_NOWQ=1: a core before it
+static int wq_on = -1;
+static uint64_t wq_t[256], wq_end, wq_wait; static unsigned wq_n;
+static int wq_there(void) { if (wq_on < 0) wq_on = !getenv("NG_NOWQ"); return wq_on; }
+static unsigned wq_used(void) { unsigned u = 0; for (int i = 0; i < 256; i++) u += wq_t[i] > clk; return u; }
+static void sp_wr(uint32_t r, uint32_t v)
+{
+	if (wq_there()) {
+		uint64_t o = wq_t[wq_n & 255], c0;
+		if (o > clk) { wq_wait += o - clk; clk = o; }        // full
+		c0 = clk;
+		if (wq_end > clk) clk = wq_end;
+		if (sp_gen_end > clk) clk = sp_gen_end;
+		clk++;
+		if (r == 7) sp_count(v); else if (r == 30) sp_tri(v); else sp_r[r] = v;
+		wq_t[wq_n++ & 255] = wq_end = clk;
+		clk = c0;
+		return;
+	}
+	if (sp_gen_end > clk) { wq_wait += sp_gen_end - clk; clk = sp_gen_end; }
+	if (r == 7) sp_count(v); else if (r == 30) sp_tri(v); else sp_r[r] = v;
+}
+
 static uint64_t io_busy;
 static uint32_t io_rd(uint32_t a)
 {
@@ -658,6 +683,7 @@ static uint32_t io_rd(uint32_t a)
 	if ((a >> 28) == 0xF) {
 		unsigned q = 0; for (int i = 0; i < 16; i++) q += sp_done[i] > clk;
 		if (sp_end > clk) sp_polls++;
+		if (wq_there()) return 0x5350BE00u | (wq_used() >= 128) << 14 | (sp_end > clk || sp_gen_end > clk || wq_end > clk) << 8 | (16 - q);
 		return 0x53503E00u | (sp_gen_end > clk) << 14 | (sp_end > clk || sp_gen_end > clk) << 8 | (16 - q);     // (0.54: [13], [14] the triangle unit works)
 	}
 	if ((a >> 28) == 0xE) switch (a >> 2 & 15) {
@@ -692,7 +718,7 @@ static void io_wr(uint32_t a, uint32_t v, int n)
 	if ((a >> 28) == 0xA) { memcpy(fb + (a & 0xFFFF), &v, n); return; }
 	if ((a >> 28) == 0xB) { pal[a >> 2 & 255] = v & 0xFFFFFF; return; }
 	if ((a >> 28) == 0xD) { wt_wr(a, v); return; }
-	if ((a >> 28) == 0xF) { if (sp_gen_end > clk) clk = sp_gen_end; if ((a >> 2 & 63) == 7) sp_count(v); else if ((a >> 2 & 63) == 30) sp_tri(v); else sp_r[a >> 2 & 63] = v; return; }
+	if ((a >> 28) == 0xF) { sp_wr(a >> 2 & 63, v); return; }
 	if ((a >> 28) == 0xE) {
 		if ((a >> 2 & 15) == 7 && pg_sets) pg_cmd(v);
 		if ((a >> 2 & 15) == 1) { pg_sets = v >> 31 && pi_there ? v & 511 : 0; memset(pg_tag, 0, sizeof(pg_tag)); memset(pg_dirty, 0, sizeof(pg_dirty)); if (pg_sets > 256) pg_sets = 256; }
@@ -1024,6 +1050,7 @@ int main(int argc, char **argv)
 	if (pg_hist) for (int i = 0; i < 256; i++) if (pg_hist[i] || pg_inh[i]) printf("  window +%3u KB: %u in, %u written back\n", i * 256, pg_inh[i], pg_hist[i]);
 	if (pg_in) printf("pager: %u pages in, %u out, %.1f s held\n", pg_in, pg_out, pg_held / (MHZ * 1e6));
 	if (pg_rings) printf("pi 3D maths: %llu rings, %.1f s\n", (unsigned long long)pg_rings, pg_ringClk / (MHZ * 1e6));
+	if (sp_runs) printf("span engine: the CPU's writes waited %.2f s\n", wq_wait / (MHZ * 1e6));
 	if (sp_runs) printf("span engine: %llu runs, %llu pixels; the CPU waited %.2f s for room, %llu polls busy\n", (unsigned long long)sp_runs, (unsigned long long)sp_pix, sp_full / (MHZ * 1e6), (unsigned long long)sp_polls);
 	printf("%llu pictures, %llu reads, %llu KB read, %llu samples missing\n", (unsigned long long)frames_done, (unsigned long long)rd_reqs, (unsigned long long)(rd_bytes >> 10), (unsigned long long)underruns);
 	// pictures a second, for each two seconds

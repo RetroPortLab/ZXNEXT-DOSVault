@@ -321,7 +321,7 @@ int main(int argc, char **argv) {
 	mc_trap_start();
 	char exe[200];
 	snprintf(exe, sizeof(exe), "%s/carpet.exe", _dataPath);
-	{ extern int g_next_span; g_next_span = ng_span_there() && (NG_SP(0) & 0x400) && !ng_arg("nospan", 0); }   // (nospan=1: for tests)
+	{ extern int g_next_span; g_next_span = ng_span_there() && (NG_SP(0) & 0x400) && !ng_arg("nospan", 0) ? (NG_SP(0) & 0x8000) && !ng_arg("nolight", 0) ? 2 : 1 : 0; }   // (nospan=1: for tests)
 	const char *why = exe_tables_load(exe);
 	if (why) ng_exit(why);
 	for (void (**f)(void) = __init_array_start; f < __init_array_end; ++f) (*f)();

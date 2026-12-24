@@ -10,7 +10,7 @@ reg wr = 0; reg [5:0] ra = 0; reg [31:0] wd = 0;
 wire [31:0] status; wire full, busy;
 wire e_stb, e_we, e_take, e_rv; wire [21:0] e_addr; wire [3:0] e_be; wire [31:0] e_d; wire [15:0] e_q;
 wire [20:0] sa; wire [15:0] sdo, sden; reg [15:0] sdi; wire ce, oe, we, ub, lb;
-span_engine sp(.clk(clk), .rst(rst), .wr(wr), .ra(ra), .wd(wd), .status(status), .full(full), .busy(busy),
+span_engine sp(.clk(clk), .rst(rst), .c_wr(wr), .c_ra(ra), .c_wd(wd), .status(status), .c_full(full), .busy(busy),
   .e_stb(e_stb), .e_we(e_we), .e_addr(e_addr), .e_be(e_be), .e_d(e_d), .e_take(e_take), .e_rv(e_rv), .e_q(e_q));
 sram_arb arb(.clk(clk), .reset(1'b0), .i_stb(1'b0), .i_addr(20'd0), .d_stb(1'b0), .d_burst(1'b0), .d_we(1'b0), .d_addr(20'd0), .d_be(4'd0), .d_d(32'd0),
   .h_req_t(1'b0), .h_we(1'b0), .h_addr(20'd0), .h_be(4'd0), .h_d(32'd0),

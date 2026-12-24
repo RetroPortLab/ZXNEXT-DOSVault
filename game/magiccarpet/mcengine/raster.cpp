@@ -70,7 +70,7 @@ extern "C" {
 // goes on to the next rows.  Its pixels go straight to the memory, so before the
 // processor itself reads or writes the picture it waits for the engine and clears its
 // own cache: next_span_sync(), called by every other way of drawing here.
-extern int g_next_span;
+extern int g_next_span;             // (2: the engine can light each pixel, core 0.73)
 static bool s_span_dirty;
 void next_span_sync() {
     if (s_span_dirty) { ng_span_finish(); NG_SP(8) = 0; NG_SP(9) = 0xffffffffu; s_span_dirty = false; }
@@ -353,6 +353,7 @@ void fill_spans(const EdgeOut &eo)
         NG_SP_TEX = (uint32_t)(uintptr_t)tex;
         NG_SP_SSTEP = du;
         NG_SP_TSTEP = dv;
+        if constexpr (MODE == 5) if (g_next_span == 2) { NG_SP(8) = (uint32_t)(uintptr_t)shade; NG_SP(37) = ds; }
         if constexpr (MODE == 7) NG_SP(8) = (uint32_t)(uintptr_t)(shade + ((colour & 0xff) << 8));
     } else next_span_sync();
     for (int r = 0; r < eo.rows; ++r, row += g_rt_pitch) {
@@ -380,6 +381,8 @@ void fill_spans(const EdgeOut &eo)
             NG_SP_DEST = (uint32_t)(uintptr_t)p;
             if constexpr (MODE == 7) {
                 NG_SP_S = u; NG_SP_T = v; NG_SP_COUNT = (uint32_t)n;
+            } else if (g_next_span == 2) {                     // (core 0.73: the whole row in one run)
+                NG_SP_S = u; NG_SP_T = v; NG_SP(36) = s; NG_SP_COUNT = (uint32_t)n | 0x80000u;
             } else {
                 const int32_t sds = (int32_t)ds;
                 for (;;) {
