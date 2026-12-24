@@ -41,7 +41,80 @@
 
 namespace Scumm {
 
-constexpr int kRebel2LoadBufferSize = 400000;
+
+// NEXTDOSVAULT: the start of the next film, that a film brings along (up to
+// 408122 bytes: chapter 7). In pieces, as the free memory is in pieces by then
+static struct LoadedFilm {
+	enum { kPiece = 16 * 1024, kPieces = 28 };
+	byte *piece[kPieces];
+	uint32 size;
+
+	void clear() {
+		for (byte *&p : piece) {
+			free(p);
+			p = nullptr;
+		}
+		size = 0;
+	}
+	const byte *start() const { return piece[0]; }
+	bool add(Common::ReadStream &b, uint32 n) {
+		while (n) {
+			const uint32 k = size / kPiece, at = size % kPiece;
+			if (k >= kPieces || (!piece[k] && !(piece[k] = (byte *)malloc(kPiece))))
+				return false;
+			const uint32 part = MIN<uint32>(n, kPiece - at);
+			b.read(piece[k] + at, part);
+			size += part;
+			n -= part;
+		}
+		return true;
+	}
+} s_load;
+
+class LoadedFilmStream : public Common::SeekableReadStream {
+public:
+	LoadedFilmStream(uint32 from, uint32 size) : _from(from), _size(size) {}
+	bool eos() const override { return _eos; }
+	void clearErr() override { _eos = false; }
+	int64 pos() const override { return _pos; }
+	int64 size() const override { return _size; }
+	bool seek(int64 offs, int whence = SEEK_SET) override {
+		if (whence != SEEK_SET)
+			offs += whence == SEEK_CUR ? _pos : _size;
+		if (offs < 0 || offs > _size)
+			return false;
+		_pos = offs;
+		_eos = false;
+		return true;
+	}
+	uint32 read(void *to, uint32 n) override {
+		if (n > (uint32)(_size - _pos)) {
+			n = _size - _pos;
+			_eos = true;
+		}
+		for (uint32 done = 0; done < n;) {
+			const uint32 at = _from + _pos, k = at / LoadedFilm::kPiece, in = at % LoadedFilm::kPiece;
+			const uint32 part = MIN<uint32>(n - done, LoadedFilm::kPiece - in);
+			if (s_load.piece[k])
+				memcpy((byte *)to + done, s_load.piece[k] + in, part);
+			else
+				memset((byte *)to + done, 0, part);
+			done += part;
+			_pos += part;
+			// (played once, from start to end: what is behind is free again)
+			for (uint32 old = 0; old < k; ++old) {
+				free(s_load.piece[old]);
+				s_load.piece[old] = nullptr;
+			}
+		}
+		return n;
+	}
+
+private:
+	uint32 _from;
+	int64 _pos = 0, _size;
+	bool _eos = false;
+};
 constexpr int kRebel2GameplaySurfaceWidth = 0x1a8;
 constexpr int kRebel2GameplaySurfaceHeight = 0x104;
 constexpr int kRebel2MusicTrackSize = 800000;
@@ -163,6 +236,7 @@ void SmushPlayerRebel2::initGamePlayerFields() {
 	_fobjOffsetX = 0;
 	_fobjOffsetY = 0;
 	_storeFrame = false;
+	nextMissionMemoryTake();               // NEXTDOSVAULT
 	_loadBuffer = nullptr;
 	_loadBufferSize = 0;
 	_loadBufferOffset = 0;
@@ -207,7 +281,7 @@ void SmushPlayerRebel2::destroyGamePlayerFields() {
 	_storedFobjData = nullptr;
 	free(_lastFobjData);
 	_lastFobjData = nullptr;
-	free(_loadBuffer);
+	s_load.clear();
 	_loadBuffer = nullptr;
 	free(_ra2LowResVideoBuffer);
 	_ra2LowResVideoBuffer = nullptr;
@@ -764,19 +838,7 @@ void SmushPlayerRebel2::handleLoad(int32 subSize, Common::SeekableReadStream &b)
 		_lastLoadChunkIdx = -1;
 		_loadStreamId = streamId;
 
-		if (_loadBuffer == nullptr || _loadBufferSize < kRebel2LoadBufferSize) {
-			free(_loadBuffer);
-			_loadBufferSize = kRebel2LoadBufferSize;
-			_loadBuffer = (byte *)malloc(_loadBufferSize);
-			if (_loadBuffer == nullptr) {
-				warning("SmushPlayerRebel2::handleLoad: Failed to allocate %d bytes for LOAD buffer",
-					_loadBufferSize);
-				_loadBufferSize = 0;
-				return;
-			}
-			debugC(DEBUG_SMUSH, "SmushPlayerRebel2::handleLoad: Allocated %d bytes for LOAD buffer",
-				_loadBufferSize);
-		}
+		s_load.clear();                        // NEXTDOSVAULT: (was one piece of memory)
 	}
 
 	if (_lastLoadChunkIdx + 1 != chunkIndex) {
@@ -785,13 +847,10 @@ void SmushPlayerRebel2::handleLoad(int32 subSize, Common::SeekableReadStream &b)
 		return;
 	}
 
-	if (_loadBuffer == nullptr || _loadBufferOffset + subSize >= _loadBufferSize) {
-		warning("SmushPlayerRebel2::handleLoad: Buffer overflow - offset=%d size=%d limit=%d",
-			_loadBufferOffset, subSize, _loadBufferSize);
+	if (!s_load.add(b, dataSize)) {
+		warning("SmushPlayerRebel2::handleLoad: no room for the film's %d bytes", _loadBufferOffset + dataSize);
 		return;
 	}
-
-	b.read(_loadBuffer + _loadBufferOffset, dataSize);
 	_loadBufferOffset += dataSize;
 	_lastLoadChunkIdx = chunkIndex;
 
@@ -1002,7 +1061,11 @@ bool SmushPlayerRebel2::ra2SelectFrameBuffer(int codec, int width, int height) {
 			const bool oldTargetIsNative = oldDst == _specialBuffer || oldDst == _ra2LowResVideoBuffer ||
 				(oldWidth <= 320 && oldHeight <= 200);
 
-			byte *newSpecialBuffer = (byte *)malloc(bufSize);
+			// NEXTDOSVAULT: taken at the start
+			byte *newSpecialBuffer = _specialBuffer ? nullptr : nextMissionPicture(bufSize);
+			const int newSize = newSpecialBuffer ? (int)kNextMissionPicture : bufSize;
+			if (!newSpecialBuffer)
+				newSpecialBuffer = (byte *)malloc(bufSize);
 			if (newSpecialBuffer == nullptr) {
 				warning("SmushPlayerRebel2::ra2SelectFrameBuffer: Failed to allocate %d bytes for FOBJ %dx%d",
 					bufSize, width, height);
@@ -1020,9 +1083,9 @@ bool SmushPlayerRebel2::ra2SelectFrameBuffer(int codec, int width, int height) {
 				}
 			}
 
-			free(_specialBuffer);
+			nextFreePicture(_specialBuffer);
 			_specialBuffer = newSpecialBuffer;
-			_specialBufferSize = bufSize;
+			_specialBufferSize = newSize;
 			debugC(DEBUG_SMUSH, "SmushPlayerRebel2::ra2SelectFrameBuffer: Allocated new _specialBuffer %dx%d for FOBJ %dx%d (%d bytes)",
 				surfaceWidth, surfaceHeight, width, height, bufSize);
 		}
@@ -1077,8 +1140,10 @@ bool SmushPlayerRebel2::ra2DecodePlacedDeltaCodec(int codec, const uint8 *src, i
 		return true;
 	}
 
-	byte *deltaFrame = (byte *)malloc((size_t)decodeSize64);
-	if (deltaFrame == nullptr) {
+	// NEXTDOSVAULT: codec 37's picture is used where it is
+	const byte *deltaFrame = nullptr;
+	byte *deltaOwn = codec == SMUSH_CODEC_DELTA_BLOCKS ? nullptr : (byte *)malloc((size_t)decodeSize64);
+	if (codec != SMUSH_CODEC_DELTA_BLOCKS && deltaOwn == nullptr) {
 		warning("SmushPlayerRebel2::ra2DecodePlacedDeltaCodec: failed to allocate %d-byte scratch frame",
 			(int)decodeSize64);
 		return true;
@@ -1097,7 +1162,7 @@ bool SmushPlayerRebel2::ra2DecodePlacedDeltaCodec(int codec, const uint8 *src, i
 			_ra2DeltaBlocksWidth = decodeWidth;
 			_ra2DeltaBlocksHeight = decodeHeight;
 		}
-		_deltaBlocksCodec->decode(deltaFrame, src);
+		deltaFrame = _deltaBlocksCodec->decodeHere(src);
 	} else {
 		if (_deltaGlyphsCodec != nullptr &&
 				(_ra2DeltaGlyphsWidth != decodeWidth || _ra2DeltaGlyphsHeight != decodeHeight)) {
@@ -1111,7 +1176,8 @@ bool SmushPlayerRebel2::ra2DecodePlacedDeltaCodec(int codec, const uint8 *src, i
 			_ra2DeltaGlyphsWidth = decodeWidth;
 			_ra2DeltaGlyphsHeight = decodeHeight;
 		}
-		_deltaGlyphsCodec->decode(deltaFrame, src);
+		_deltaGlyphsCodec->decode(deltaOwn, src);
+		deltaFrame = deltaOwn;
 	}
 
 	int srcX = CLIP<int>(_ra2FrameSourceSkipX, 0, visibleWidth);
@@ -1165,7 +1231,7 @@ bool SmushPlayerRebel2::ra2DecodePlacedDeltaCodec(int codec, const uint8 *src, i
 		MAX<int>(0, copyWidth), MAX<int>(0, copyHeight), _ra2FrameSourceSkipX, _ra2FrameSourceSkipY,
 		transparentZero ? 1 : 0);
 
-	free(deltaFrame);
+	free(deltaOwn);
 	return true;
 }
 
@@ -1283,13 +1349,14 @@ void SmushPlayerRebel2::ra2StartLoadPlayback() {
 	// Continuation movies omit the opening frames stored in the preceding
 	// movie's LOAD chunks. Play these first, including their keyframe, and
 	// retain the decoder when returning to the continuation on disk.
-	if (!_loadBuffer || _loadBufferOffset < 22 ||
-			READ_BE_UINT32(_loadBuffer) != MKTAG('A', 'N', 'I', 'M') ||
-			READ_BE_UINT32(_loadBuffer + 8) != MKTAG('A', 'H', 'D', 'R'))
+	const byte *const start = s_load.start();  // (the first 16 KB)
+	if (!start || _loadBufferOffset < 22 ||
+			READ_BE_UINT32(start) != MKTAG('A', 'N', 'I', 'M') ||
+			READ_BE_UINT32(start + 8) != MKTAG('A', 'H', 'D', 'R'))
 		return;
 
-	const uint32 animSize = READ_BE_UINT32(_loadBuffer + 4);
-	const uint32 headerSize = READ_BE_UINT32(_loadBuffer + 12);
+	const uint32 animSize = READ_BE_UINT32(start + 4);
+	const uint32 headerSize = READ_BE_UINT32(start + 12);
 	if (animSize > (uint32)_loadBufferOffset - 8 || animSize < 8 ||
 			headerSize < 0x306 || headerSize > animSize - 8) {
 		warning("SmushPlayerRebel2::ra2StartLoadPlayback: incomplete LOAD animation");
@@ -1297,13 +1364,11 @@ void SmushPlayerRebel2::ra2StartLoadPlayback() {
 	}
 
 	const uint32 frameOffset = 16 + headerSize;
-	const uint16 frameCount = READ_LE_UINT16(_loadBuffer + 18);
+	const uint16 frameCount = READ_LE_UINT16(start + 18);
 	if (frameCount == 0 || frameOffset >= animSize + 8)
 		return;
 
-	Common::MemoryReadStream loaded(_loadBuffer, animSize + 8);
-	loaded.seek(frameOffset);
-	Common::SeekableReadStream *frames = loaded.readStream(animSize + 8 - frameOffset);
+	Common::SeekableReadStream *frames = new LoadedFilmStream(frameOffset, animSize + 8 - frameOffset);
 
 	// The disk AHDR has already been consumed. Keep its palette and resume
 	// at its first FRME after the cached animation, without releasing SMUSH.
@@ -1447,13 +1512,26 @@ void SmushPlayerRebel2::handleFrameObject(int32 subSize, Common::SeekableReadStr
 	const int32 chunkSize = subSize - 14;
 	handleGameFrameObjectPre(codec, left, top, width, height, chunkSize);
 
-	byte *chunkBuffer = (byte *)malloc(chunkSize);
-	assert(chunkBuffer);
-	b.read(chunkBuffer, chunkSize);
+	// NEXTDOSVAULT: read into the place of "the last object" (GOST draws it
+	// again), which was a second copy
+	if (chunkSize > _lastFobjDataSize) {
+		free(_lastFobjData);
+		_lastFobjDataSize = 0;
+		_lastFobjData = (byte *)malloc(chunkSize);
+		assert(_lastFobjData);
+	}
+	b.read(_lastFobjData, chunkSize);
+	_lastFobjDataSize = chunkSize;
+	_lastFobjCodec = codec;
+	_lastFobjLeft = left;
+	_lastFobjTop = top;
+	_lastFobjWidth = width;
+	_lastFobjHeight = height;
+	_hasFrameFobjForGost = chunkSize > 0;
 
-	handleGameFrameObjectPost(codec, chunkBuffer, chunkSize, left, top, width, height);
-	decodeFrameObject(codec, chunkBuffer, left, top, width, height, chunkSize, 0, parm2);
-	free(chunkBuffer);
+	if (_storeFrame)
+		ra2StoreFobjData(codec, _lastFobjData, chunkSize, left, top, width, height);
+	decodeFrameObject(codec, _lastFobjData, left, top, width, height, chunkSize, 0, parm2);
 }
 
 bool SmushPlayerRebel2::handleGameStoreFrame() {

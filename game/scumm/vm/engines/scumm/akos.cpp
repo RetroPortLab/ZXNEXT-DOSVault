@@ -312,7 +312,11 @@ static struct Cel {
 	int costume;
 	uint32 offs, start, len;
 } s_cels[128];
+#ifdef NEXT_REBEL                              // (no costumes there)
+static byte s_celRing[64];
+#else
 static byte s_celRing[128 * 1024];
+#endif
 static uint32 s_celAt;
 static uint s_celNext;
 

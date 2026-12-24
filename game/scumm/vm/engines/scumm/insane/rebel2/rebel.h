@@ -57,6 +57,9 @@ public:
 	~InsaneRebel2();
 
 	const Rebel2Release _release;
+	NutRenderer *nextFont(int i) const {     // NEXTDOSVAULT: the four fonts, by getFontFile's number
+		return i == 0 ? _smush_talkfontNut : i == 1 ? _smush_smalfontNut : i == 2 ? _smush_titlefontNut : i == 3 ? _smush_povfontNut : nullptr;
+	}
 
 	bool notifyEvent(const Common::Event &event) override;
 

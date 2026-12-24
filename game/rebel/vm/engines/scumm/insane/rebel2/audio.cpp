@@ -163,6 +163,11 @@ void InsaneRebel2::loadAuxSfx(int buffer, const byte *data, uint32 size) {
 		size = kRA2AuxBufSize;
 	}
 
+	_auxSfxSize[buffer] = 0;                 // NEXTDOSVAULT: was a fixed 30000 bytes
+	free(_auxSfxData[buffer]);
+	_auxSfxData[buffer] = (byte *)malloc(size ? size : 1);
+	if (!_auxSfxData[buffer])
+		return;
 	memcpy(_auxSfxData[buffer], data, size);
 	_auxSfxSize[buffer] = size;
 

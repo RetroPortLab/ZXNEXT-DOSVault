@@ -32,6 +32,10 @@ enum FilmMemory { kFilmMemoryDecoder, kFilmMemoryPicture };
 bool nextFilmMemoryTake();
 void nextFilmMemoryGiveBack();
 byte *nextFilmMemory(uint32 size, FilmMemory what);
+enum { kNextMissionPicture = 424 * 260 };
+void nextMissionMemoryTake();               // Rebel Assault II
+byte *nextMissionPicture(uint32 size);
+void nextFreePicture(byte *p);
 
 class SmushDeltaBlocksDecoder {
 private:
@@ -60,6 +64,7 @@ protected:
 	void proc4WithoutFDFE(byte *dst, const byte *src, int32, int, int, int, int16 *);
 public:
 	void decode(byte *dst, const byte *src);
+	const byte *decodeHere(const byte *src); // NEXTDOSVAULT: (the decoder's own picture)
 };
 
 } // End of namespace Scumm

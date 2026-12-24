@@ -57,6 +57,11 @@ Rebel2FontSet SmushMultiFont::getRebel2FontSet() {
 	fontSet.numFonts = release.getFontCount();
 	fontSet.defaultFont = CLIP<int>(_defaultFont, 0, fontSet.numFonts - 1);
 	for (int i = 0; i < fontSet.numFonts; i++) {
+		// NEXTDOSVAULT: the game has the same four: one copy of each
+		if (NutRenderer *same = static_cast<InsaneRebel2 *>(static_cast<ScummEngine_v7 *>(_vm)->getInsane())->nextFont(i)) {
+			fontSet.fonts[i] = same;
+			continue;
+		}
 		if (!_rebel2Fonts[i]) {
 			const char *filename = release.getFontFile(i, highRes);
 			_rebel2Fonts[i] = makeRebel2Font(_vm, filename);

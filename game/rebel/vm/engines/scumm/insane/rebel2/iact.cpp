@@ -133,6 +133,8 @@ void InsaneRebel2::procIACT(byte *renderBitmap, int32 codecparam, int32 setupsan
 						int32 toCopy = (int)MIN<int64>((int64)animReportedSize + 8, totalSize - animStreamPos);
 						debugC(DEBUG_INSANE, "IACT: Found embedded ANIM at offset %d, size %d", (int)i, (int)animReportedSize);
 						if (toCopy > 0) {
+							free(scanBuf);           // NEXTDOSVAULT
+							scanBuf = nullptr;
 							byte *animData = (byte *)malloc(toCopy);
 							if (animData) {
 								b.seek(animStreamPos);
@@ -1161,6 +1163,8 @@ void InsaneRebel2::scanOpcode6EmbeddedAnim(byte *renderBitmap, Common::SeekableR
 
 					int32 toCopy = (int)MIN<int64>((int64)animReportedSize + 8, chunkSize - i);
 					if (toCopy > 0) {
+						free(scanBuf);           // NEXTDOSVAULT
+						scanBuf = nullptr;
 						byte *animData = (byte *)malloc(toCopy);
 						if (animData) {
 							b.seek(animStreamPos);
@@ -1348,9 +1352,10 @@ void InsaneRebel2::loadOpcode8EmbeddedAnim(byte *renderBitmap, Common::SeekableR
 		return;
 	}
 
+	free(scanBuf);                          // NEXTDOSVAULT: (was held until the end)
+	scanBuf = nullptr;
 	byte *animData = (byte *)malloc(animDataSize);
 	if (!animData) {
-		free(scanBuf);
 		b.seek(startPos);
 		return;
 	}
@@ -1360,7 +1365,6 @@ void InsaneRebel2::loadOpcode8EmbeddedAnim(byte *renderBitmap, Common::SeekableR
 	handleOpcode8EmbeddedAnim(renderBitmap, animData, animDataSize, par3, par4);
 
 	free(animData);
-	free(scanBuf);
 	b.seek(startPos);
 }
 

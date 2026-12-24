@@ -511,7 +511,7 @@ InsaneRebel2::InsaneRebel2(ScummEngine_v7 *scumm) :
 		loadSfx();
 
 	for (i = 0; i < kRA2NumAuxSfx; i++) {
-		_auxSfxData[i] = (byte *)calloc(kRA2AuxBufSize, 1);
+		_auxSfxData[i] = nullptr;              // NEXTDOSVAULT: taken when one is loaded
 		_auxSfxSize[i] = 0;
 	}
 

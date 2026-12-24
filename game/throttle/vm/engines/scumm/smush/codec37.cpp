@@ -28,6 +28,8 @@
 #include "scumm/resource.h"
 #include "scumm/smush/codec37.h"
 
+#pragma GCC optimize("O2")                 // NEXTDOSVAULT
+
 namespace Scumm {
 
 // (two pictures of 320x200 with 62 lines around each; the longest compressed
@@ -39,6 +41,31 @@ bool nextFilmMemoryTake() {
 	if (!filmMemory)
 		filmMemory = g_scumm->_res->allocLarge(filmMemorySize[0] + filmMemorySize[1], true);
 	return filmMemory != nullptr;
+}
+
+#ifdef NEXT_REBEL
+// Rebel Assault II: the decoder and the picture of a mission (424x260) are taken
+// once, when the game starts, and used by film after film: a mission's own
+// pictures and films cut the free memory in pieces
+static const uint32 kMissionDecoder = 424 * 260 * 2 + 0x13600;
+static byte *missionMemory;
+
+void nextMissionMemoryTake() {
+	if (!missionMemory)
+		missionMemory = (byte *)malloc(kMissionDecoder + kNextMissionPicture);
+}
+
+byte *nextMissionPicture(uint32 size) {
+	return missionMemory && size <= kNextMissionPicture ? missionMemory + kMissionDecoder : nullptr;
+}
+#endif
+
+void nextFreePicture(byte *p) {
+#ifdef NEXT_REBEL
+	if (missionMemory && p == missionMemory + kMissionDecoder)
+		return;
+#endif
+	free(p);
 }
 
 void nextFilmMemoryGiveBack() {
@@ -57,6 +84,10 @@ SmushDeltaBlocksDecoder::SmushDeltaBlocksDecoder(int width, int height, bool reb
 	_frameSize = _width * _height;
 	_deltaSize = _frameSize * 2 + 0x13600; // NEXTDOSVAULT: was for three pictures
 	_deltaBuf = nextFilmMemory(_deltaSize, kFilmMemoryDecoder);
+#ifdef NEXT_REBEL
+	if (missionMemory && rebel2Variant && (uint32)_deltaSize <= kMissionDecoder)
+		_deltaBuf = missionMemory;
+#endif
 	if (_deltaBuf == nullptr)
 		_deltaBuf = (byte *)malloc(_deltaSize);
 	if (_deltaBuf)
@@ -82,6 +113,9 @@ SmushDeltaBlocksDecoder::~SmushDeltaBlocksDecoder() {
 		_tableLastIndex = -1;
 	}
 	if (_deltaBuf) {
+#ifdef NEXT_REBEL
+		if (_deltaBuf != missionMemory)
+#endif
 		if (_deltaBuf != filmMemory)
 			free(_deltaBuf);
 		_deltaSize = 0;
@@ -459,116 +493,164 @@ void SmushDeltaBlocksDecoder::proc1(byte *dst, const byte *src, int32 nextOffs, 
 	}
 }
 
-void SmushDeltaBlocksDecoder::proc3WithFDFE(byte *dst, const byte *src, int32 nextOffs, int bw, int bh, int pitch, int16 *offsetTable) {
-	do {
-		int32 i = bw;
-		do {
-			int32 code = *src++;
-			if (code == 0xFD) {
-				LITERAL_4X4(src, dst, pitch);
-			} else if (code == 0xFE) {
-				LITERAL_2X2(src, dst, pitch);
-			} else if (code == 0xFF) {
-				LITERAL_1X1(src, dst, pitch);
-			} else {
-				byte *dst2 = dst + _offsetTable[code] + nextOffs;
-				COPY_4X4(dst2, dst, pitch);
-			}
-		} while (--i);
-		dst += pitch * 3;
-	} while (--bh);
+// NEXTDOSVAULT: in words, not bytes. dst is on a word (the buffers are, and the
+// width is a multiple of 4), the place copied from need not be. Always the
+// words that hold the wanted bytes, no others
+static inline __attribute__((always_inline)) void copyBlock(byte *dst, const byte *from, int pitch) {
+	const uint sh = ((uintptr)from & 3) * 8;
+	const byte *f = from - (sh >> 3);
+	if (!sh) {
+		const uint32 a = *(const uint32 *)f, b = *(const uint32 *)(f + pitch);
+		*(uint32 *)dst = a;
+		*(uint32 *)(dst + pitch) = b;
+		f += pitch * 2;
+		dst += pitch * 2;
+		const uint32 c = *(const uint32 *)f, d = *(const uint32 *)(f + pitch);
+		*(uint32 *)dst = c;
+		*(uint32 *)(dst + pitch) = d;
+	} else {
+		const uint up = 32 - sh;
+		for (int n = 4; n; --n) {
+			const uint32 v = ((const uint32 *)f)[0] >> sh | ((const uint32 *)f)[1] << up;
+			f += pitch;
+			*(uint32 *)dst = v;
+			dst += pitch;
+		}
+	}
 }
 
-void SmushDeltaBlocksDecoder::proc3WithoutFDFE(byte *dst, const byte *src, int32 nextOffs, int bw, int bh, int pitch, int16 *offsetTable) {
-	do {
-		int32 i = bw;
-		do {
-			int32 code = *src++;
-			if (code == 0xFF) {
-				LITERAL_1X1(src, dst, pitch);
-			} else {
-				byte *dst2 = dst + _offsetTable[code] + nextOffs;
-				COPY_4X4(dst2, dst, pitch);
-			}
-		} while (--i);
-		dst += pitch * 3;
-	} while (--bh);
+// n blocks, all from the same place of the other picture (on a word too)
+static inline void copyRun(byte *dst, const byte *from, int n, int pitch) {
+	if (n == 1) {
+		copyBlock(dst, from, pitch);
+		return;
+	}
+	for (int y = 4; y; --y) {
+		uint32 *d = (uint32 *)dst;
+		const uint32 *f = (const uint32 *)from;
+		int k = n;
+		for (; k >= 4; k -= 4, d += 4, f += 4) {
+			const uint32 a = f[0], b = f[1], c = f[2], e = f[3];
+			d[0] = a;
+			d[1] = b;
+			d[2] = c;
+			d[3] = e;
+		}
+		for (; k; --k)
+			*d++ = *f++;
+		dst += pitch;
+		from += pitch;
+	}
 }
 
-void SmushDeltaBlocksDecoder::proc4WithFDFE(byte *dst, const byte *src, int32 nextOffs, int bw, int bh, int pitch, int16 *offsetTable) {
-	do {
-		int32 i = bw;
-		do {
-			int32 code = *src++;
-			if (code == 0xFD) {
-				LITERAL_4X4(src, dst, pitch);
-			} else if (code == 0xFE) {
-				// RA2's codec37 variant uses 2x2 blocks here, not 4x1 lines.
-				if (_rebel2Variant) {
-					LITERAL_2X2(src, dst, pitch);
-				} else {
-					LITERAL_4X1(src, dst, pitch);
-				}
-			} else if (code == 0xFF) {
-				LITERAL_1X1(src, dst, pitch);
-			} else if (code == 0x00) {
-				int32 length = *src++ + 1;
-				for (int32 l = 0; l < length; l++) {
-					byte *dst2 = dst + nextOffs;
-					COPY_4X4(dst2, dst, pitch);
-					i--;
-					if (i == 0) {
-						dst += pitch * 3;
-						bh--;
-						i = bw;
-					}
-				}
-				if (bh == 0) {
-					return;
-				}
-				i++;
-			} else {
-				byte *dst2 = dst + _offsetTable[code] + nextOffs;
-				COPY_4X4(dst2, dst, pitch);
-			}
-		} while (--i);
-		dst += pitch * 3;
-	} while (--bh);
+// 16 bytes of the packed picture, one after the other
+static inline __attribute__((always_inline)) void copyBlock16(byte *dst, const byte *src, int pitch) {
+	const uint sh = ((uintptr)src & 3) * 8;
+	const uint32 *f = (const uint32 *)(src - (sh >> 3));
+	uint32 v = *f++;
+	for (int n = 4; n; --n) {
+		if (sh) {
+			const uint32 w = *f++;
+			*(uint32 *)dst = v >> sh | w << (32 - sh);
+			v = w;
+		} else {
+			*(uint32 *)dst = v;
+			if (n > 1)
+				v = *f++;
+		}
+		dst += pitch;
+	}
 }
 
-void SmushDeltaBlocksDecoder::proc4WithoutFDFE(byte *dst, const byte *src, int32 nextOffs, int bw, int bh, int pitch, int16 *offsetTable) {
-	do {
-		int32 i = bw;
-		do {
-			int32 code = *src++;
-			if (code == 0xFF) {
-				LITERAL_1X1(src, dst, pitch);
-			} else if (code == 0x00) {
-				int32 length = *src++ + 1;
-				for (int32 l = 0; l < length; l++) {
-					byte *dst2 = dst + nextOffs;
-					COPY_4X4(dst2, dst, pitch);
-					i--;
-					if (i == 0) {
-						dst += pitch * 3;
-						bh--;
-						i = bw;
-					}
+static inline uint32 fourOf(uint32 v) { v |= v << 8; return v | v << 16; }
+
+// kFD: codes FD and FE are blocks of one and four colours; kRuns: 0 is a run of
+// blocks that stay; k4x1: FE is four lines of a colour each
+template<bool kFD, bool kRuns, bool k4x1>
+static void decodeBlocks(byte *dst, const byte *src, int32 nextOffs, int bw, int bh, int pitch, const int16 *offsetTable) {
+	const int next = pitch * 3;
+	int i = bw;
+	for (;;) {
+		const uint code = *src++;
+		if (kRuns && code == 0) {
+			int length = *src++ + 1;
+			while (length) {
+				const int n = MIN(length, i);
+				copyRun(dst, dst + nextOffs, n, pitch);
+				dst += n * 4;
+				length -= n;
+				if ((i -= n) == 0) {
+					dst += next;
+					if (--bh == 0)
+						return;
+					i = bw;
 				}
-				if (bh == 0) {
-					return;
-				}
-				i++;
-			} else {
-				byte *dst2 = dst + _offsetTable[code] + nextOffs;
-				COPY_4X4(dst2, dst, pitch);
 			}
-		} while (--i);
-		dst += pitch * 3;
-	} while (--bh);
+			continue;
+		}
+		if (code == 0xFF) {
+			copyBlock16(dst, src, pitch);
+			src += 16;
+		} else if (kFD && code == 0xFD) {
+			const uint32 v = fourOf(*src++);
+			*(uint32 *)dst = v;
+			*(uint32 *)(dst + pitch) = v;
+			*(uint32 *)(dst + pitch * 2) = v;
+			*(uint32 *)(dst + next) = v;
+		} else if (kFD && code == 0xFE) {
+			if (k4x1) {
+				*(uint32 *)dst = fourOf(src[0]);
+				*(uint32 *)(dst + pitch) = fourOf(src[1]);
+				*(uint32 *)(dst + pitch * 2) = fourOf(src[2]);
+				*(uint32 *)(dst + next) = fourOf(src[3]);
+			} else {
+				const uint32 a = (src[0] | (uint32)src[1] << 16) * 0x101;
+				const uint32 b = (src[2] | (uint32)src[3] << 16) * 0x101;
+				*(uint32 *)dst = a;
+				*(uint32 *)(dst + pitch) = a;
+				*(uint32 *)(dst + pitch * 2) = b;
+				*(uint32 *)(dst + next) = b;
+			}
+			src += 4;
+		} else {
+			copyBlock(dst, dst + offsetTable[code] + nextOffs, pitch);
+		}
+		dst += 4;
+		if (--i == 0) {
+			dst += next;
+			if (--bh == 0)
+				return;
+			i = bw;
+		}
+	}
+}
+
+void SmushDeltaBlocksDecoder::proc3WithFDFE(byte *dst, const byte *src, int32 nextOffs, int bw, int bh, int pitch, int16 *) {
+	decodeBlocks<true, false, false>(dst, src, nextOffs, bw, bh, pitch, _offsetTable);
+}
+
+void SmushDeltaBlocksDecoder::proc3WithoutFDFE(byte *dst, const byte *src, int32 nextOffs, int bw, int bh, int pitch, int16 *) {
+	decodeBlocks<false, false, false>(dst, src, nextOffs, bw, bh, pitch, _offsetTable);
+}
+
+void SmushDeltaBlocksDecoder::proc4WithFDFE(byte *dst, const byte *src, int32 nextOffs, int bw, int bh, int pitch, int16 *) {
+	// RA2's codec37 variant uses 2x2 blocks here, not 4x1 lines.
+	if (_rebel2Variant)
+		decodeBlocks<true, true, false>(dst, src, nextOffs, bw, bh, pitch, _offsetTable);
+	else
+		decodeBlocks<true, true, true>(dst, src, nextOffs, bw, bh, pitch, _offsetTable);
+}
+
+void SmushDeltaBlocksDecoder::proc4WithoutFDFE(byte *dst, const byte *src, int32 nextOffs, int bw, int bh, int pitch, int16 *) {
+	decodeBlocks<false, true, false>(dst, src, nextOffs, bw, bh, pitch, _offsetTable);
 }
 
 void SmushDeltaBlocksDecoder::decode(byte *dst, const byte *src) {
+	const byte *picture = decodeHere(src);
+	memcpy(dst, picture, _frameSize);
+}
+
+const byte *SmushDeltaBlocksDecoder::decodeHere(const byte *src) {
 	int32 bw = (_width + 3) / 4, bh = (_height + 3) / 4;
 	int32 pitch = bw * 4;
 
@@ -641,7 +723,7 @@ void SmushDeltaBlocksDecoder::decode(byte *dst, const byte *src) {
 	}
 	_prevSeqNb = seqNb;
 
-	memcpy(dst, _deltaBufs[_curTable], _frameSize);
+	return _deltaBufs[_curTable];
 }
 
 } // End of namespace Scumm

@@ -68,6 +68,18 @@ protected:
 public:
 	NutRenderer(ScummEngine *vm, const char *filename = nullptr);
 	virtual ~NutRenderer();
+#ifdef NEXT_REBEL
+	// NEXTDOSVAULT: the characters and pictures stay packed (a third to a sixth of
+	// the size); each is unpacked when it is first drawn. The ones drawn last stay
+	struct Packed { const byte *data; byte codec, kept; };
+	Packed *_packed = nullptr;
+	byte *_packedData = nullptr;
+	const byte *lazyCharData(int c);
+	void dropPicture(int c);
+	virtual void unpackChar(int c, byte *to);
+#else
+	const byte *lazyCharData(int c) { return _chars[c].src; }
+#endif
 	virtual bool isRebel2() const { return false; } // NEXTDOSVAULT: (no dynamic_cast)
 	void loadFontFromData(const byte *data, int32 dataSize);
 	int getNumChars() const { return _numChars; }

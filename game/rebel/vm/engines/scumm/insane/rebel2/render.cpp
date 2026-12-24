@@ -37,6 +37,36 @@
 
 namespace Scumm {
 
+// NEXTDOSVAULT: a line of a sprite. 0 is not drawn, with skip231 231 neither.
+// Four at a time where all four are 0 (or 231): most of a cockpit
+__attribute__((optimize("O2"))) static void nextSpriteRow(byte *d, const byte *s, int n, bool skip231) {
+	const uint none = skip231 ? 231 : 0;
+#define NEXT_PX(k) do { const uint v = s[k]; if (v && v != none) d[k] = v; } while (0)
+	while (n && ((uintptr)s & 3)) {
+		NEXT_PX(0);
+		++s, ++d, --n;
+	}
+	const uint32 none4 = none * 0x01010101u;
+	for (; n >= 4; n -= 4, s += 4, d += 4) {
+		const uint32 w = *(const uint32 *)s;
+		if (w == 0 || w == none4)
+			continue;
+		const uint32 x = w ^ none4;
+		if (!((uintptr)d & 3) && !((((w - 0x01010101u) & ~w) | ((x - 0x01010101u) & ~x)) & 0x80808080u)) {
+			*(uint32 *)d = w;
+			continue;
+		}
+		NEXT_PX(0);
+		NEXT_PX(1);
+		NEXT_PX(2);
+		NEXT_PX(3);
+	}
+	for (; n; --n, ++s, ++d)
+		NEXT_PX(0);
+#undef NEXT_PX
+}
+
+
 extern void smushDecodeRLE(byte *dst, const byte *src, int left, int top, int width, int height, int pitch);
 extern void smushDecodeUncompressed(byte *dst, const byte *src, int left, int top, int width, int height, int pitch);
 
@@ -1942,11 +1972,7 @@ void renderNutSpriteClipped(byte *dst, int pitch, int dstH,
 			continue;
 
 		int copyCount = dstEnd - dstStart;
-		for (int ix = 0; ix < copyCount; ++ix) {
-			byte px = s[srcStart + ix];
-			if (px != 0)
-				d[dstStart + ix] = px;
-		}
+		nextSpriteRow(d + dstStart, s + srcStart, copyCount, false);
 	}
 }
 
@@ -1988,6 +2014,12 @@ void renderNutSpriteScaledClipped(byte *dst, int pitch, int width, int height,
 	int drawBottom = MIN(y + scaledH, clipBottom);
 	if (drawLeft >= drawRight || drawTop >= drawBottom)
 		return;
+
+	if (scale == 1 && !mirror) {              // NEXTDOSVAULT
+		for (int dy = drawTop; dy < drawBottom; dy++)
+			nextSpriteRow(dst + dy * pitch + drawLeft, src + (dy - y) * srcW + drawLeft - x, drawRight - drawLeft, transparent231);
+		return;
+	}
 
 	if (!transparent231 && x >= clipLeft && y >= clipTop &&
 			x + scaledW <= clipRight && y + scaledH <= clipBottom) {
@@ -2058,6 +2090,10 @@ void InsaneRebel2::renderNutSpriteMirrored(byte *dst, int pitch, int width, int 
 	for (int iy = 0; iy < drawH; iy++) {
 		const byte *s = src + (srcOffsetY + iy) * w;
 		byte *d = dst + (drawY + iy) * pitch + drawX;
+		if (!mirror) {                        // NEXTDOSVAULT
+			nextSpriteRow(d, s + srcOffsetX, drawW, true);
+			continue;
+		}
 		for (int ix = 0; ix < drawW; ix++) {
 			int srcX;
 			if (mirror) {

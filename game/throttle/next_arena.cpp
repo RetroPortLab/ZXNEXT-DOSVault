@@ -137,8 +137,16 @@ static void arenaFree(void *mem) {
 
 using namespace Scumm;
 
+#ifdef NEXT_REBEL
+namespace Scumm { bool nextDropPictures(); }
+#endif
+
 extern "C" void *__wrap_malloc(size_t size) {
 	void *p = __real_malloc(size);
+#ifdef NEXT_REBEL
+	if (!p && Scumm::nextDropPictures())
+		p = __real_malloc(size);
+#endif
 	while (!p && arena) {
 		p = nextArenaAlloc(size, false);
 		if (!p && !g_scumm->_res->expireOldest())

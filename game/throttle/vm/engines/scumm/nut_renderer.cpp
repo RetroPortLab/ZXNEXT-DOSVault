@@ -51,7 +51,92 @@ NutRenderer::NutRenderer(ScummEngine *vm, const char *filename) :
 			loadFont(filename);
 }
 
+#ifdef NEXT_REBEL
+struct KeptPicture {
+	NutRenderer *owner;
+	int c;
+	uint32 size, used;
+};
+static KeptPicture s_kept[200];
+static uint32 s_keptBytes, s_keptClock;
+static const uint32 kPicturesKept = 150 * 1024;
+
+void NutRenderer::dropPicture(int c) {
+	if (!_chars[c].src)
+		return;
+	KeptPicture &k = s_kept[_packed[c].kept];
+	s_keptBytes -= k.size;
+	k.owner = nullptr;
+	free(_chars[c].src);
+	_chars[c].src = nullptr;
+}
+
+// (memory has run out, next_arena.cpp: all but the two drawn last)
+bool nextDropPictures() {
+	bool any = false;
+	for (KeptPicture &k : s_kept)
+		if (k.owner && k.used + 2 <= s_keptClock) {
+			k.owner->dropPicture(k.c);
+			any = true;
+		}
+	return any;
+}
+
+void NutRenderer::unpackChar(int c, byte *to) {
+	if (_packed[c].codec == 1)
+		codec1(to, _packed[c].data, _chars[c].width, _chars[c].height, _chars[c].width);
+	else
+		codec21(to, _packed[c].data, _chars[c].width, _chars[c].height, _chars[c].width);
+}
+
+const byte *NutRenderer::lazyCharData(int c) {
+	if (!_packed)
+		return _chars[c].src;
+	if (_chars[c].src) {
+		s_kept[_packed[c].kept].used = ++s_keptClock;
+		return _chars[c].src;
+	}
+	const uint32 pixels = _chars[c].width * _chars[c].height;
+	if (!pixels || !_packed[c].data)
+		return nullptr;
+
+	KeptPicture *slot;
+	byte *p = nullptr;
+	for (;;) {
+		KeptPicture *old = nullptr;
+		slot = nullptr;
+		for (KeptPicture &k : s_kept) {
+			if (!k.owner)
+				slot = &k;
+			else if (!old || k.used < old->used)
+				old = &k;
+		}
+		if (slot && (s_keptBytes + pixels <= kPicturesKept || !old) && (p = (byte *)malloc(pixels)))
+			break;
+		if (!old)
+			return nullptr;
+		old->owner->dropPicture(old->c);
+	}
+	slot->owner = this;
+	slot->c = c;
+	slot->size = pixels;
+	slot->used = ++s_keptClock;
+	s_keptBytes += pixels;
+	_packed[c].kept = slot - s_kept;
+	memset(p, _chars[c].transparency, pixels);
+	unpackChar(c, p);
+	return _chars[c].src = p;
+}
+#endif
+
 NutRenderer::~NutRenderer() {
+#ifdef NEXT_REBEL
+	if (_packed)
+		for (int c = 0; c < _numChars; ++c)
+			dropPicture(c);
+	delete[] _packed;
+	delete[] _packedData;
+#endif
 	delete[] _decodedData;
 	delete[] _2byteColorTable;
 }
@@ -155,8 +240,13 @@ void NutRenderer::loadFont(const char *filename) {
 
 	debug(1, "NutRenderer::loadFont('%s') - decodedLength = %d", filename, decodedLength);
 
+#ifdef NEXT_REBEL
+	_packed = new Packed[_numChars]();
+	_packedData = dataSrc;
+#else
 	_decodedData = new byte[decodedLength];
 	byte *decodedPtr = _decodedData;
+#endif
 
 	offset = 0;
 	for (l = 0; l < _numChars; l++) {
@@ -189,6 +279,13 @@ void NutRenderer::loadFont(const char *filename) {
 		_chars[l].yoffs = READ_LE_INT16(dataSrc + offset + 12);
 		_chars[l].width = READ_LE_UINT16(dataSrc + offset + 14);
 		_chars[l].height = READ_LE_UINT16(dataSrc + offset + 16);
+#ifdef NEXT_REBEL
+		if (codec != 1 && codec != 21 && codec != 44)
+			error("NutRenderer::loadFont: unknown codec: %d", codec);
+		_chars[l].transparency = codec == 44 ? kSmush44TransparentColor : kDefaultTransparentColor;
+		_packed[l].data = dataSrc + offset + 22;
+		_packed[l].codec = codec;
+#else
 		_chars[l].src = decodedPtr;
 
 		decodedPtr += (_chars[l].width * _chars[l].height);
@@ -216,9 +313,12 @@ void NutRenderer::loadFont(const char *filename) {
 		default:
 			error("NutRenderer::loadFont: unknown codec: %d", codec);
 		}
+#endif
 	}
 
+#ifndef NEXT_REBEL
 	delete[] dataSrc;
+#endif
 }
 
 void NutRenderer::loadFontFromData(const byte *data, int32 dataSize) {
@@ -366,13 +466,13 @@ const byte *NutRenderer::getCharData(byte c) {
 	if (c >= _numChars)
 		error("invalid character in NutRenderer::getCharData: %d (%d)", c, _numChars);
 
-	return _chars[c].src;
+	return lazyCharData(c);
 }
 
 void NutRenderer::drawFrame(byte *dst, int c, int x, int y, int pitch) {
 	const int width = MIN((int)_chars[c].width, _vm->_screenWidth - x);
 	const int height = MIN((int)_chars[c].height, _vm->_screenHeight - y);
-	const byte *src = _chars[c].src;
+	const byte *src = lazyCharData(c);
 	const int srcPitch = _chars[c].width;
 	byte bits = 0;
 
@@ -417,7 +517,7 @@ int NutRenderer::drawCharV7(byte *buffer, Common::Rect &clipRect, int x, int y, 
 	int height = MIN((int)_chars[chr].height, clipRect.bottom - y);
 	int minX = x < clipRect.left ? clipRect.left - x : 0;
 	int minY = y < clipRect.top ? clipRect.top - y : 0;
-	const byte *src = _chars[chr].src;
+	const byte *src = lazyCharData(chr);
 	byte *dst = buffer + pitch * y + x;
 
 	if (width <= 0 || height <= 0)

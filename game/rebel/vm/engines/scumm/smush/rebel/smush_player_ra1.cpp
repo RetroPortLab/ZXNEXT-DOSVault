@@ -23,6 +23,7 @@
 #include "common/endian.h"
 #include "common/memstream.h"
 
+#include "scumm/smush/codec37.h"
 #include "scumm/file.h"
 #include "scumm/scumm_v7.h"
 #include "scumm/smush/rebel/anim_ra1.h"
@@ -506,7 +507,7 @@ bool SmushPlayerRebel1::handleGameAnimHeader(byte *headerContent) {
 	_height = kRA1DecodeHeight;
 	const int bufSize = kRA1DecodeWidth * kRA1DecodeHeight;
 	if (_specialBuffer == nullptr || bufSize > _specialBufferSize) {
-		free(_specialBuffer);
+		nextFreePicture(_specialBuffer);
 		_specialBuffer = (byte *)calloc(bufSize, 1);
 		_specialBufferSize = bufSize;
 	}
@@ -535,7 +536,7 @@ bool SmushPlayerRebel1::handleGameFrameBufferSelect(int codec, int width, int he
 	// RA1 decodes into the fixed 384x242 buffer.
 	int bufSize = kRA1DecodeWidth * kRA1DecodeHeight;
 	if (_specialBuffer == nullptr || bufSize > _specialBufferSize) {
-		free(_specialBuffer);
+		nextFreePicture(_specialBuffer);
 		_specialBuffer = (byte *)calloc(bufSize, 1);
 		_specialBufferSize = bufSize;
 	}

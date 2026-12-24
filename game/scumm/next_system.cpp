@@ -40,6 +40,7 @@ static bool _dirty, _paletteDirty;
 bool g_nextQuit;
 
 byte *nextScreen() { return _game; }
+byte *nextScratch() { return _frame; }      // 320 x 200 bytes, free between two updateScreen
 void nextScreenDirty() { _dirty = true; }
 void nextSystemPalette(byte *rgb768) { memcpy(rgb768, _palette, 768); }
 

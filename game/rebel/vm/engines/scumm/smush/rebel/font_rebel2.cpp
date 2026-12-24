@@ -133,7 +133,8 @@ public:
 
 	bool isRebel2() const override { return true; }
 	~Rebel2NutRenderer() override {
-		delete[] _spriteData;
+		free(_codec45Lookup);
+		free(_spriteData);
 	}
 
 	bool drawCodec45Sprite(byte *buffer, int pitch, int width, int height,
@@ -149,17 +150,28 @@ private:
 	void clearSpriteData();
 	void clearCodec23Table();
 	void clearCodec45Tables();
+	void unpackChar(int c, byte *to) override;
 
 	byte *_spriteData;
 	int _spriteFrameCount;
 	Rebel2NutFrameInfo _spriteFrames[256];
 	byte _codec23Lookup[256];
 	byte _codec45Palette[0x300];
-	byte _codec45Lookup[0x8000];
+	byte *_codec45Lookup = nullptr;        // NEXTDOSVAULT: 32 KB, only with a picture that needs it
 };
 
+// NEXTDOSVAULT: see NutRenderer::lazyCharData
+void Rebel2NutRenderer::unpackChar(int c, byte *to) {
+	if (_spriteData)
+		decodeRebel2Frame(to, _spriteFrames[c], _codec45Palette, _codec45Lookup);
+	else if (_packed[c].codec == 44)
+		codec44(to, _packed[c].data, _chars[c].width, _chars[c].height, _chars[c].width);
+	else
+		NutRenderer::unpackChar(c, to);
+}
+
 void Rebel2NutRenderer::clearSpriteData() {
-	delete[] _spriteData;
+	free(_spriteData);
 	_spriteData = nullptr;
 	_spriteFrameCount = 0;
 	for (int i = 0; i < ARRAYSIZE(_spriteFrames); ++i)
@@ -173,7 +185,8 @@ void Rebel2NutRenderer::clearCodec23Table() {
 
 void Rebel2NutRenderer::clearCodec45Tables() {
 	memset(_codec45Palette, 0, sizeof(_codec45Palette));
-	memset(_codec45Lookup, 0, sizeof(_codec45Lookup));
+	free(_codec45Lookup);
+	_codec45Lookup = nullptr;
 }
 
 static int rebel2FloorDiv(int value, int divisor) {
@@ -382,8 +395,8 @@ void Rebel2NutRenderer::loadRebel2Font(const char *filename) {
 
 	debugC(DEBUG_SMUSH, "Rebel2NutRenderer::loadRebel2Font('%s') - decodedLength = %d", filename, decodedLength);
 
-	_decodedData = new byte[decodedLength];
-	byte *decodedPtr = _decodedData;
+	_packed = new Packed[_numChars]();     // NEXTDOSVAULT: (unpacked as they are drawn)
+	_packedData = dataSrc;
 
 	offset = 0;
 	for (l = 0; l < _numChars; l++) {
@@ -417,31 +430,13 @@ void Rebel2NutRenderer::loadRebel2Font(const char *filename) {
 		_chars[l].yoffs = READ_LE_INT16(dataSrc + offset + 12);
 		_chars[l].width = READ_LE_UINT16(dataSrc + offset + 14);
 		_chars[l].height = READ_LE_UINT16(dataSrc + offset + 16);
-		_chars[l].src = decodedPtr;
-
-		const uint32 pixels = (uint32)_chars[l].width * _chars[l].height;
-		decodedPtr += pixels;
-
-		memset(_chars[l].src, kDefaultTransparentColor, pixels);
 		_chars[l].transparency = kDefaultTransparentColor;
 
-		const uint8 *fobjptr = dataSrc + offset + 22;
-		switch (codec) {
-		case 1:
-			codec1(_chars[l].src, fobjptr, _chars[l].width, _chars[l].height, _chars[l].width);
-			break;
-		case 21:
-			codec21(_chars[l].src, fobjptr, _chars[l].width, _chars[l].height, _chars[l].width);
-			break;
-		case 44:
-			codec44(_chars[l].src, fobjptr, _chars[l].width, _chars[l].height, _chars[l].width);
-			break;
-		default:
+		if (codec != 1 && codec != 21 && codec != 44)
 			error("Rebel2NutRenderer::loadRebel2Font: unknown codec: %d", codec);
-		}
+		_packed[l].data = dataSrc + offset + 22;
+		_packed[l].codec = codec;
 	}
-
-	delete[] dataSrc;
 }
 
 void Rebel2NutRenderer::decodeRebel2Frame(byte *dst, const Rebel2NutFrameInfo &frame, byte *codec45Palette, byte *codec45Lookup) {
@@ -504,7 +499,9 @@ void Rebel2NutRenderer::loadRebel2SpriteFromData(const byte *data, int32 dataSiz
 		declaredChars = ARRAYSIZE(_chars);
 	}
 
-	_spriteData = new byte[dataSize];
+	_spriteData = (byte *)malloc(dataSize); // NEXTDOSVAULT: (without it the old picture stays)
+	if (!_spriteData)
+		return;
 	memcpy(_spriteData, data, dataSize);
 	data = _spriteData;
 
@@ -587,15 +584,17 @@ void Rebel2NutRenderer::loadRebel2SpriteFromData(const byte *data, int32 dataSiz
 		return;
 	}
 
-	for (int i = 0; i < _spriteFrameCount; ++i)
+	delete[] _packed;
+	_packed = new Packed[_numChars]();
+	for (int i = 0; i < _spriteFrameCount; ++i) {
 		_spriteFrames[i] = frames[i];
+		_packed[i].data = frames[i].data;
+		if (frames[i].codec == 45 && !_codec45Lookup)
+			_codec45Lookup = (byte *)calloc(0x8000, 1);
+	}
 
-	delete[] _decodedData;
-	_decodedData = decodedLength ? new byte[(uint32)decodedLength] : nullptr;
 	memset(_chars, 0, sizeof(_chars));
 	_fontHeight = 0;
-
-	byte *decodedPtr = _decodedData;
 
 	for (int i = 0; i < _numChars; i++) {
 		const Rebel2NutFrameInfo &frame = frames[i];
@@ -614,13 +613,7 @@ void Rebel2NutRenderer::loadRebel2SpriteFromData(const byte *data, int32 dataSiz
 		if (frame.width == 0 || frame.height == 0 || frame.data == nullptr)
 			continue;
 
-		const uint32 pixels = frame.width * frame.height;
-		_chars[i].src = decodedPtr;
-		decodedPtr += pixels;
 		_fontHeight = MAX<int>(_fontHeight, frame.height);
-
-		memset(_chars[i].src, kDefaultTransparentColor, pixels);
-		decodeRebel2Frame(_chars[i].src, frame, _codec45Palette, _codec45Lookup);
 	}
 
 	debugC(DEBUG_SMUSH, "Rebel2NutRenderer::loadRebel2SpriteFromData() - numChars=%d decodedLength=%u", _numChars, (uint32)decodedLength);

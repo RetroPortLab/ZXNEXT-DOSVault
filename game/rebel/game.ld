@@ -16,6 +16,6 @@ SECTIONS {
 	/* the heap grows from here to 128 KB below the top, the stack's room */
 	__heap_start = ALIGN(16);
 	__stack_top = ORIGIN(RAM) + LENGTH(RAM);
-	__heap_end = __stack_top - 128K;
+	__heap_end = __stack_top - 48K;
 	/DISCARD/ : { *(.comment) *(.riscv.attributes) *(.note*) *(.eh_frame*) }
 }

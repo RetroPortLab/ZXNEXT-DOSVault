@@ -402,6 +402,9 @@ void ScummEngine::initVirtScreen(VirtScreenNumber slot, int top, int width, int 
 	VirtScreen *vs = &_virtscr[slot];
 	int size;
 
+#ifdef NEXT_REBEL                              // NEXTDOSVAULT: (no rooms there: one is enough)
+	twobufs = false;
+#endif
 	assert(height >= 0);
 	assert((int)slot >= 0 && (int)slot < 4);
 

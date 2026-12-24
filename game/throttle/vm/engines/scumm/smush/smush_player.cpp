@@ -315,7 +315,7 @@ SmushPlayer::~SmushPlayer() {
 
 	free(_frameBuffer);
 	_frameBuffer = nullptr;
-	free(_specialBuffer);
+	nextFreePicture(_specialBuffer);
 	_specialBuffer = nullptr;
 	free(_storedFobjData);
 	_storedFobjData = nullptr;
@@ -401,7 +401,7 @@ void SmushPlayer::release() {
 	delete _base;
 	_base = nullptr;
 
-	free(_specialBuffer);
+	nextFreePicture(_specialBuffer);
 	_specialBuffer = nullptr;
 
 	const bool preserveGameVideoState = _preserveGameVideoStateOnRelease;
@@ -882,7 +882,7 @@ void SmushPlayer::decodeFrameObject(int codec, const uint8 *src, int left, int t
 	if ((height == 242) && (width == 384)) {
 		int bufSize = 242 * 384;
 		if (_specialBuffer == nullptr || bufSize > _specialBufferSize) {
-			free(_specialBuffer);
+			nextFreePicture(_specialBuffer);
 			// Cleared: an unhandled codec leaves the buffer untouched, and it is
 			// still copied out below when _storeFrame is set.
 			_specialBuffer = (byte *)calloc(bufSize, 1);

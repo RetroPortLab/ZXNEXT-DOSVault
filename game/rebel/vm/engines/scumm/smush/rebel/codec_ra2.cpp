@@ -25,6 +25,8 @@
 #include "common/textconsole.h"
 #include "common/util.h"
 
+byte *nextScratch();
+
 namespace Scumm {
 
 static void bompDecodeLineBounded(byte *dst, const byte *src, const byte *srcEnd, int len, int sourceSkipX, bool opaque) {
@@ -95,7 +97,7 @@ void copyRA2Handler7PerspectiveViewport(byte *dst, int dstPitch, int dstWidth, i
 	int srcBaseY = 0x2d + perspectiveY - ySkew;
 
 	const int tempPitch = viewportWidth;
-	byte *temp = new byte[viewportWidth * viewportHeight];
+	byte *temp = nextScratch();            // NEXTDOSVAULT: (320 x 200, was taken and freed a frame)
 	memset(temp, 0, viewportWidth * viewportHeight);
 
 	const int absTilt = ABS(tilt);
@@ -183,7 +185,6 @@ void copyRA2Handler7PerspectiveViewport(byte *dst, int dstPitch, int dstWidth, i
 	for (int y = 0; y < viewportHeight; ++y)
 		memcpy(dst + y * dstPitch, temp + y * tempPitch, viewportWidth);
 
-	delete[] temp;
 }
 
 // RLE decoder for opaque backgrounds, including color 0.

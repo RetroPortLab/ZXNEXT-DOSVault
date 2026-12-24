@@ -32,6 +32,8 @@
 
 #include "scumm/insane/rebel2/rebel.h"
 
+extern "C" const char *ng_arg(const char *name, int n);   // NEXTDOSVAULT
+
 namespace Scumm {
 
 const int kRebel2GameplayAimCenterX = 160;
@@ -90,6 +92,12 @@ void InsaneRebel2::runGame() {
 		for (const Rebel2DemoVideo *video = _release.nonInteractiveVideos;
 				video->filename && !_vm->shouldQuit(); ++video)
 			playCinematic(video->filename, video->flags);
+		return;
+	}
+
+	// NEXTDOSVAULT: chapter=<number> starts at that chapter (tests)
+	if (const char *chapter = ng_arg("chapter", 0)) {
+		runLevel(atoi(chapter));
 		return;
 	}
 
