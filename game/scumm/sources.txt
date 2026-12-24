@@ -1,0 +1,17 @@
+scumm/vm/audio/*.cpp
+scumm/vm/audio/decoders/*.cpp
+scumm/vm/common/*.cpp
+scumm/vm/common/compression/*.cpp
+scumm/vm/common/formats/*.cpp
+scumm/vm/engines/*.cpp
+scumm/vm/engines/scumm/*.cpp
+scumm/vm/engines/scumm/imuse/*.cpp
+scumm/vm/engines/scumm/imuse/drivers/*.cpp
+scumm/vm/engines/scumm/players/*.cpp
+scumm/vm/graphics/*.cpp
+scumm/vm/graphics/blit/*.cpp
+scumm/*.S
+scumm/vm/common/encodings/*.cpp
+scumm/vm/audio/softsynth/*.cpp
+port/i_gmmusic.c
+port/opl_next.c

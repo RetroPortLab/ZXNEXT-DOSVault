@@ -29,7 +29,7 @@ static int home_card;             // the card with the games: the default drive
 // ------------------------------------------------------------ settings
 #define ADDONS 2
 static char addon[ADDONS][PATH_LEN];      // the chosen add-on files (PWADs)
-static char last_bin[16], last_id[14];    // the game chosen last
+static char last_bin[16], last_id[24];    // the game chosen last
 static int  cur = -1;                     // ... its place in the list
 
 static uint8_t hdmi720 = 1;      // a new install starts at 720p
@@ -619,7 +619,8 @@ static void draw_menu(void)
 		if (menu_sel >= menu_top + 14) menu_top = menu_sel - 13;
 		for (int i = 0; i < 14 && menu_top + i < games_n; i++) {
 			int n = menu_top + i;
-			osd_item(1 + i, n == cur ? IC_CHECK : IC_MACHINE, game[n].title, game[n].id[0] == '*' ? "" : game[n].id, n == menu_sel, 0);
+			const char *f = strrchr(game[n].id, '/');       // (its name, without a folder's)
+			osd_item(1 + i, n == cur ? IC_CHECK : IC_MACHINE, game[n].title, game[n].id[0] == '*' ? "" : f ? f + 1 : game[n].id, n == menu_sel, 0);
 		}
 		osd_scrollbar(1, 14, menu_top, 14, games_n);
 		if (!games_n) osd_item(2, 0, "No games on the SD cards", 0, 0, 0);

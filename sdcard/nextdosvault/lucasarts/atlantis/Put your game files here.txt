@@ -1,0 +1,5 @@
+Put the files of your Indiana Jones and the Fate of Atlantis (the PC version,
+LucasArts 1992) in this folder: atlantis.000 and atlantis.001, and monster.sou
+for the speech if you have the CD, GOG or Steam version.
+The PC demo works too: playfate.000 and playfate.001.
+Saved games are kept in saves, in the folder above this one.

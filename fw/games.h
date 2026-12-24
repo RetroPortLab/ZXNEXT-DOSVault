@@ -13,7 +13,7 @@ typedef struct {
 	uint8_t pager : 1;         // uses the Pi memory pager (GH_PAGER)
 	uint8_t net;               // GH_NET: can be played over the internet, GH_CLASS, GH_DM
 	char    title[26];         // shown in the list
-	char    id[14];            // its data file's name ("doom2.wad"), or "*": none needed
+	char    id[24];            // its data file's name ("doom2.wad", "atlantis/atlantis.000"), or "*": none needed
 } game_t;
 extern game_t game[GAMES_MAX];
 extern int games_n;

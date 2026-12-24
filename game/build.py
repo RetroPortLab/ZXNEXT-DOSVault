@@ -53,8 +53,16 @@ def build(name, sim):
     for pat in words(os.path.join(src, 'sources.txt')):
         files += sorted(f for f in glob.glob(os.path.join(HERE, pat)) if os.path.basename(f) != 'doom_icon.c')
 
+    # (an object is named after its source; a second source of that name, after its folder too)
+    seen, obj = set(), {}
+    for c in files:
+        b = os.path.basename(c)
+        if b in seen: b = os.path.relpath(c, HERE).replace('\\', '/').replace('/', '_')
+        seen.add(b)
+        obj[c] = os.path.join(out, b + '.o')
+
     def compile_one(c):
-        o = os.path.join(out, os.path.basename(c) + '.o')
+        o = obj[c]
         # (the hot parts of a game: "// NEXT: -O3" and the like in the first lines)
         opt = [l.split('NEXT:')[1].split() for l in open(c, encoding='latin-1').read(400).splitlines() if 'NEXT:' in l]
         cpp = c.endswith('.cpp')
