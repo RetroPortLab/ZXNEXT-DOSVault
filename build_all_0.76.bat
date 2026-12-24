@@ -10,12 +10,12 @@ rem From a card set up before 0.37 it moves the old games folder, pilink.bin and
 rem SoundFont (.sf2) out of the machines folder, and puts both folders' names right.
 rem A SoundFont in sdcard\nextdosvault or sdcard\machines\nextdosvault (.sf2, the instruments for General MIDI
 rem music) goes to the SD card too, but not into the release.
-rem This file is named for the version (build_all_0.75.bat now) and is renamed
+rem This file is named for the version (build_all_0.76.bat now) and is renamed
 rem with every one.
 rem It also makes a release named after ..\VERSION (0.67: the one place it is
 rem written; corever checks the .bit's version first, NextCores\tools_misc\corever):
 rem release\ZXNEXT-DOSVAULT v0.67\ (the files as they go on the SD card) and
-rem release\ZXNEXT-DOSVAULT v0.75.zip.
+rem release\ZXNEXT-DOSVAULT v0.76.zip.
 rem Vivado's output goes to vivado\build\vivado.log too.
 rem If the build fails, vivado\build\utilization_synth_hier.rpt says how
 rem big each part came out (it is written before placing).
@@ -84,6 +84,11 @@ if exist "build\nextdosvault.bit" (
 	for /d %%G in ("..\sdcard\nextdosvault\*") do (
 		if not exist "..\release\!REL!\NEXTDOSVault\%%~nxG\" mkdir "..\release\!REL!\NEXTDOSVault\%%~nxG"
 		copy /y "%%G\*.txt" "..\release\!REL!\NEXTDOSVault\%%~nxG\" >nul
+		rem (0.76: and the folders inside it, a LucasArts adventure each)
+		for /d %%H in ("%%G\*") do (
+			mkdir "..\release\!REL!\NEXTDOSVault\%%~nxG\%%~nxH"
+			copy /y "%%H\*.txt" "..\release\!REL!\NEXTDOSVault\%%~nxG\%%~nxH\" >nul
+		)
 	)
 	rem (the licence of the engine Duke Nukem 3D runs on has to go with it)
 	copy /y "..\game\duke3d\BUILDLIC.txt" "..\release\!REL!\BUILDLIC.TXT" >nul
@@ -125,7 +130,10 @@ for %%L in (D E F G H I J K L M N O P Q R S T U V W X Y Z) do (
 			if not exist "%%L:\NEXTDOSVault\%%~nxS" ( move /y "%%S" "%%L:\NEXTDOSVault\" >nul && echo   %%~nxS moved to NEXTDOSVault ) else del "%%S"
 		)
 		for %%S in ("..\sdcard\nextdosvault\*.sf2" "..\sdcard\machines\nextdosvault\*.sf2") do if not exist "%%L:\NEXTDOSVault\%%~nxS" copy /y "%%S" "%%L:\NEXTDOSVault\" >nul && echo   NEXTDOSVault\%%~nxS
-		for /d %%G in ("..\sdcard\nextdosvault\*") do if not exist "%%L:\NEXTDOSVault\%%~nxG\" mkdir "%%L:\NEXTDOSVault\%%~nxG"
+		for /d %%G in ("..\sdcard\nextdosvault\*") do (
+			if not exist "%%L:\NEXTDOSVault\%%~nxG\" mkdir "%%L:\NEXTDOSVault\%%~nxG"
+			for /d %%H in ("%%G\*") do if not exist "%%L:\NEXTDOSVault\%%~nxG\%%~nxH\" mkdir "%%L:\NEXTDOSVault\%%~nxG\%%~nxH"
+		)
 		rem (Tyke's own Quake files, for testing on his card only: never in the release)
 		for %%P in (PAK0 PAK1) do if exist "D:\MSV2 bakcup sd\quake\%%P.PAK" if not exist "%%L:\NEXTDOSVault\quake\id1\%%P.PAK" (
 			if not exist "%%L:\NEXTDOSVault\quake\id1\" mkdir "%%L:\NEXTDOSVault\quake\id1"

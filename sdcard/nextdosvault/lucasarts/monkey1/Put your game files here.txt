@@ -1,0 +1,5 @@
+Put the files of your The Secret of Monkey Island
+(the PC version) in this folder: for the floppy version all the files ending in
+.lfl and .lec; for the CD version monkey.000 and monkey.001, and its music as
+track1.wav, track2.wav and so on (ordinary 16-bit WAV files made from the CD).
+Saved games are kept in saves, in the folder above this one.

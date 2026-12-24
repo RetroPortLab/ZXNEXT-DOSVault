@@ -1,0 +1,4 @@
+Put the files of your Sam & Max Hit the Road
+(the PC version) in this folder: samnmax.000 and samnmax.001, and
+monster.sou for the speech if you have the CD version.
+Saved games are kept in saves, in the folder above this one.

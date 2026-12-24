@@ -1,0 +1,4 @@
+Put the files of your Day of the Tentacle
+(the PC version) in this folder: tentacle.000 and tentacle.001, and
+monster.sou for the speech if you have the CD version.
+Saved games are kept in saves, in the folder above this one.

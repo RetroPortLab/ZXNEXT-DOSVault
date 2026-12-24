@@ -5,7 +5,7 @@
 #include <stdint.h>
 
 // ---- the games found (games.c)
-#define GAMES_MAX 24
+#define GAMES_MAX 32
 #define BINS_MAX  16
 typedef struct {
 	uint8_t bin;               // its program: bin_name[]

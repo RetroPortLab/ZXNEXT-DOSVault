@@ -1,0 +1,3 @@
+Put the files of your Monkey Island 2: LeChuck's Revenge
+(the PC version) in this folder: monkey2.000 and monkey2.001.
+Saved games are kept in saves, in the folder above this one.

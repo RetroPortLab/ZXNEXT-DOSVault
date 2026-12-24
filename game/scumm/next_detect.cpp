@@ -32,24 +32,44 @@ bool nextDetect(const Common::String &folder, const Common::String &file, Detect
 	if (!s)
 		return false;
 	res.md5 = Common::computeStreamMD5AsString(*s, 1024 * 1024);
+	byte head[2] = {};
+	s->seek(0);
+	s->read(head, 2);
 	delete s;
 	const MD5Table *m = byMD5(res.md5.c_str());
 
-	// the file name's pattern gives the game, the others' names, and, for a file
-	// nobody knows, its version
+	// which game?  Several name their index file alike (00.lfl): for a file nobody
+	// knows, the folder's name tells (monkey1's game is "monkey")
+	Common::String game;
+	if (m) {
+		game = m->gameid;
+	} else {
+		Common::String name(folder);
+		while (name.hasSuffix("/"))
+			name.deleteLastChar();
+		name = strrchr(name.c_str(), '/') ? strrchr(name.c_str(), '/') + 1 : "";
+		if (name.equalsIgnoreCase("monkey1"))
+			name = "monkey";
+		for (const GameFilenamePattern *p = gameFilenamesTable; p->gameid; ++p)
+			if (name.equalsIgnoreCase(p->gameid))
+				game = name;
+	}
+
+	// the file name's pattern gives the others' names and, for a file nobody knows,
+	// the game and its version.  First one for this version, else any of the game's
 	const GameFilenamePattern *pattern = nullptr;
-	for (const GameFilenamePattern *p = gameFilenamesTable; p->gameid; ++p) {
-		if (p->genMethod != kGenDiskNum && p->genMethod != kGenRoomNum && p->genMethod != kGenDiskNumSteam && p->genMethod != kGenRoomNumSteam)
-			continue;
-		const Common::String name = Common::String::format(p->pattern, 0);
-		if (!name.equalsIgnoreCase(file))
-			continue;
-		if (m && (scumm_stricmp(p->gameid, m->gameid) || (p->variant && scumm_stricmp(p->variant, m->variant))))
-			continue;
-		if (p->platform == Common::kPlatformFMTowns || (!m && p->variant && !strcmp(p->variant, "Steam")))
-			continue;
-		pattern = p;
-		break;
+	for (int pass = 0; pass < 2 && !pattern; ++pass) {
+		for (const GameFilenamePattern *p = gameFilenamesTable; p->gameid && !pattern; ++p) {
+			if (p->genMethod != kGenDiskNum && p->genMethod != kGenRoomNum && p->genMethod != kGenDiskNumSteam && p->genMethod != kGenRoomNumSteam)
+				continue;
+			if (!Common::String::format(p->pattern, 0).equalsIgnoreCase(file) || (!game.empty() && !game.equalsIgnoreCase(p->gameid)))
+				continue;
+			if (p->platform == Common::kPlatformFMTowns || (!m && p->variant && !strcmp(p->variant, "Steam")))
+				continue;
+			if (m && !pass && p->variant && scumm_stricmp(p->variant, m->variant))
+				continue;
+			pattern = p;
+		}
 	}
 	if (!pattern)
 		return false;
@@ -57,6 +77,11 @@ bool nextDetect(const Common::String &folder, const Common::String &file, Detect
 	res.fp.genMethod = pattern->genMethod;
 
 	const char *variant = m ? m->variant : pattern->variant ? pattern->variant : "";
+	// (the first bytes tell the old games' versions apart, as in ScummVM's testGame)
+	if (!m && !*variant && file.equalsIgnoreCase("00.lfl")) {
+		const bool old = head[0] == 0xFF && head[1] == 0xFE, first = game.equalsIgnoreCase("maniac") || game.equalsIgnoreCase("zak");
+		variant = head[0] == 0xCE && head[1] == 0xF5 ? "V1" : first ? "V2" : old ? "EGA" : "VGA";
+	}
 	// (the CD version of such a game has its speech in a file of its own)
 	if (!m && !*variant && !there(folder + "monster.sou") && !there(folder + "monster.sog"))
 		variant = "Floppy";

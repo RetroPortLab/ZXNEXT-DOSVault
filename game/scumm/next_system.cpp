@@ -21,6 +21,9 @@
 #include "graphics/surface.h"
 #include "graphics/pixelformat.h"
 #include "backends/audiocd/audiocd.h"
+#include "audio/audiostream.h"
+#include "audio/decoders/wave.h"
+#include "common/file.h"
 #include "backends/fs/fs-factory.h"
 #include "backends/fs/abstract-fs.h"
 #include <stdarg.h>
@@ -297,20 +300,74 @@ EventDispatcher::~EventDispatcher() {}
 }
 
 // ------------------------------------------------------------ no CD music
+// (Monkey Island's CD version: its music as track1.wav ... beside the game, as
+// ScummVM names them; Loom's is in a file of its own, cdda.sou, that the engine
+// plays by itself)
 class NextCd : public AudioCDManager {
 public:
-	bool open() override { return false; }
-	void close() override {}
-	bool play(int, int, int, int, bool, Audio::Mixer::SoundType) override { return false; }
+	NextCd() {
+		memset(&_status, 0, sizeof(_status));
+		_status.volume = Audio::Mixer::kMaxChannelVolume;
+	}
+	bool open() override { return true; }
+	void close() override { stop(); }
+	bool play(int track, int numLoops, int startFrame, int duration, bool, Audio::Mixer::SoundType type) override {
+		stop();
+		_status.track = track;
+		_status.numLoops = numLoops;
+		_status.start = startFrame;
+		_status.duration = duration;
+		if (!numLoops && !startFrame)
+			return false;
+		Common::File *f = file(track);
+		if (!f)
+			return false;
+		Audio::SeekableAudioStream *s = Audio::makeWAVStream(f, DisposeAfterUse::YES);
+		if (!s)
+			return false;
+		const Audio::Timestamp start(0, startFrame, 75), end = duration ? Audio::Timestamp(0, startFrame + duration, 75) : s->getLength();
+		g_system->getMixer()->playStream(type, &_handle, Audio::makeLoopingAudioStream(s, start, end, numLoops < 1 ? numLoops + 1 : numLoops),
+			-1, _status.volume, _status.balance);
+		return true;
+	}
 	bool playAbsolute(int, int, int, bool, Audio::Mixer::SoundType, const char *) override { return false; }
-	bool isPlaying() const override { return false; }
-	void setVolume(byte) override {}
-	void setBalance(int8) override {}
-	void stop() override {}
+	bool isPlaying() const override { return g_system->getMixer()->isSoundHandleActive(_handle); }
+	void setVolume(byte v) override {
+		_status.volume = v;
+		g_system->getMixer()->setChannelVolume(_handle, v);
+	}
+	void setBalance(int8 b) override {
+		_status.balance = b;
+		g_system->getMixer()->setChannelBalance(_handle, b);
+	}
+	void stop() override { g_system->getMixer()->stopHandle(_handle); }
 	void update() override {}
-	Status getStatus() const override { Status s; memset(&s, 0, sizeof(s)); return s; }
-	bool existExtractedCDAudioFiles(uint) override { return false; }
+	Status getStatus() const override {
+		Status s = _status;
+		s.playing = isPlaying();
+		return s;
+	}
+	bool existExtractedCDAudioFiles(uint track) override {
+		Common::File *f = file(track);
+		delete f;
+		return f != nullptr;
+	}
 	bool isDataAndCDAudioReadFromSameCD() override { return false; }
+
+private:
+	Status _status;
+	Audio::SoundHandle _handle;
+
+	static Common::File *file(int track) {
+		static const char *const names[] = { "track%d.wav", "track%02d.wav" };
+		for (const char *name : names) {
+			Common::File *f = new Common::File();
+			if (f->open(Common::Path(Common::String::format(name, track))))
+				return f;
+			delete f;
+		}
+		return nullptr;
+	}
 };
 
 // ------------------------------------------------------------ no folders to look through

@@ -1,0 +1,3 @@
+Put the files of your Maniac Mansion
+(the PC version) in this folder: all the files ending in .lfl.
+Saved games are kept in saves, in the folder above this one.

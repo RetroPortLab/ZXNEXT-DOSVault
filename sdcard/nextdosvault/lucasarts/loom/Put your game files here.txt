@@ -1,0 +1,4 @@
+Put the files of your Loom
+(the PC version) in this folder: all the files ending in .lfl; for the CD version
+also the ones ending in .lec, and cdda.sou for its music and speech.
+Saved games are kept in saves, in the folder above this one.
