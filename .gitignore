@@ -14,3 +14,7 @@ _to_delete/
 __pycache__/
 sim/*.exe
 pi/build/
+game/hwtest/
+game/pitest/
+game/bin/hwtest.bin
+game/bin/pitest.bin
