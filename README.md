@@ -2,30 +2,6 @@
 
 A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny, Duke Nukem 3D, Theme Park, Quake, Fade to Black, Tomb Raider, Magic Carpet, System Shock, the LucasArts adventures from Maniac Mansion to The Dig, and Rebel Assault 1 and 2.
 
-New in 0.85: Rebel Assault is offered in its PC version only. The Mega CD version is no longer in the list of games.
-
-New in 0.84: System Shock's films when you die and when you finish the game play properly (they stopped the game for want of memory). The full CD version has now been tried on all its levels, though not on a Next yet.
-
-New in 0.83: all 15 chapters of Rebel Assault II run now (they stopped for want of memory), at full speed, and so do all 15 missions of the PC version of Rebel Assault. Tried in a simulator with the full games, not on a Next yet.
-
-New in 0.82: System Shock (Looking Glass, 1994), a first version, with its music, sound effects and saved games. It does not need the Pi Zero.
-
-New in 0.81: Rebel Assault's missions run at full speed (15 pictures a second), long missions no longer run out of memory, the colours are right, and going on from the last chapter works. New in 0.80: Rebel Assault and Rebel Assault II (1995), without the Pi Zero. They have not been played on a Next yet.
-
-New in 0.79: The Dig (LucasArts, 1995), with its films, speech and music. It does not need the Pi Zero.
-
-New in 0.78: Full Throttle (LucasArts, 1995), with its films, speech and fights on the road. It does not need the Pi Zero.
-
-New in 0.76: more LucasArts adventures: Maniac Mansion, Zak McKracken, Indiana Jones and the Last Crusade, Loom, Monkey Island 1 and 2, Day of the Tentacle and Sam & Max Hit the Road.
-
-New in 0.75: Indiana Jones and the Fate of Atlantis (LucasArts, 1992), the first of the LucasArts adventures, with music, sound, speech from the CD version, and saved games. It does not need the Pi Zero.
-
-New in 0.74: Magic Carpet is a little faster again (the land's corner sums and the radar take less time). New in 0.73: a faster drawing unit. Tomb Raider, Fade to Black and Magic Carpet draw their pictures sooner.
-
-New in 0.72: Magic Carpet (Bullfrog, 1994). It is a first version: it plays, with music and sound, at 16 to 20 pictures a second (the core's drawing unit draws the sky and, from 0.72, the land and most objects), and the long films (the introduction and the ones between levels) are left out because they are too big for the Next's memory. It does not need the Pi Zero.
-
-New in 0.67: the core is ready for core updates: it now carries its version number where the Next's firmware can read it. With a future Next firmware update the Next can tell when the core on your SD card is newer than the installed one and offer to update it.
-
 ## Installing
 
 1. Copy the `machines` and `NEXTDOSVault` folders from this zip to the root of your Next's SD card.
