@@ -119,6 +119,52 @@ uchar cutscene_mouse_handler(uiEvent *ev, LGRegion *r, intptr_t user_data)
 
 
 
+// NEXTDOSVAULT: the film is opened when its loop starts, not in the middle of
+// the game's: there is room for its pictures only without the objects' ones,
+// and in the walls' textures (afile.c).  After a film comes the title menu,
+// and a new or a loaded game reads the objects again.
+static int cutscene_id;
+extern uchar textures_loaded;
+extern void load_textures(void);
+extern errtype obj_load_art(uchar flush_all);
+
+static bool cutscene_open(void)
+{
+  if (textures_loaded) obj_load_art(TRUE);
+
+  is_first_frame = TRUE;
+  done_playing_movie = FALSE;
+
+  amovie = malloc(sizeof(Afile));
+  memset(amovie, 0, sizeof(Afile));
+
+  if (AfilePrepareRes(cutscene_anims[cutscene_id], amovie) < 0)
+  {
+    WARN("%s: Cannot open Afile by id $%x", __FUNCTION__, cutscene_anims[cutscene_id]);
+    free(amovie);
+    amovie = NULL;
+    return false;
+  }
+
+  movie_bitmap.bits = amovie->bmCompose.bits; // (no need for a copy of each picture)
+  cutscene_audio_at = 0;
+  cutscene_audio_more = TRUE;
+
+  AfileReadReset(amovie);
+
+  if (sfx_on)
+  {
+    SDL_PauseAudioDevice(device, 1);
+    SDL_Delay(1);
+
+    cutscene_audiostream = SDL_NewAudioStream(AUDIO_U8, 1, fix_int(amovie->a.sampleRate), AUDIO_S16SYS, 2, 48000);
+  }
+
+  return true;
+}
+
+
+
 void cutscene_start(void)
 {
   DEBUG("Cutscene start");
@@ -135,6 +181,11 @@ void cutscene_start(void)
   uiHideMouse(NULL);
 
   CaptureMouse(FALSE);
+
+  if (!cutscene_open()) {
+    _new_mode = SETUP_LOOP;
+    chg_set_flg(GL_CHG_LOOP);
+  }
 }
 
 
@@ -154,9 +205,12 @@ void cutscene_exit(void)
 
   if (cutscene_filehandle > 0) {ResCloseFile(cutscene_filehandle); cutscene_filehandle = 0;}
 
-  if (movie_bitmap.bits != NULL) {free(movie_bitmap.bits); movie_bitmap.bits = NULL;}
+  movie_bitmap.bits = NULL; // (it is the film's own picture: AfileFree)
 
   if (amovie != NULL) {AfileFree(amovie); free(amovie); amovie = NULL;}
+
+  // the film was in their place
+  if (textures_loaded) load_textures();
 }
 
 
@@ -272,6 +326,8 @@ short play_cutscene(int id, bool show_credits)
 {
   MacTuneKillCurrentTheme();
 
+  if (id == ENDGAME_CUTSCENE) id = DEATH_CUTSCENE; // NEXTDOSVAULT: (time is up: it has no film of its own)
+
   cutscene_filehandle = ResOpenFile(cutscene_files[id]);
   if (cutscene_filehandle <= 0) {
       // If we failed to play the cutscene, go to setup / credits.
@@ -289,32 +345,7 @@ short play_cutscene(int id, bool show_credits)
   _new_mode = CUTSCENE_LOOP;
   chg_set_flg(GL_CHG_LOOP);
 
-  is_first_frame = TRUE;
-  done_playing_movie = FALSE;
-
-  amovie = malloc(sizeof(Afile));
-  memset(amovie, 0, sizeof(Afile));
-
-  if (AfilePrepareRes(cutscene_anims[id], amovie) < 0)
-  {
-    WARN("%s: Cannot open Afile by id $%x", __FUNCTION__, cutscene_anims[id]);
-    free(amovie);
-    amovie = NULL;
-    return ERR_FREAD;
-  }
-
-  cutscene_audio_at = 0;
-  cutscene_audio_more = TRUE;
-
-  AfileReadReset(amovie);
-
-  if (sfx_on)
-  {
-    SDL_PauseAudioDevice(device, 1);
-    SDL_Delay(1);
-
-    cutscene_audiostream = SDL_NewAudioStream(AUDIO_U8, 1, fix_int(amovie->a.sampleRate), AUDIO_S16SYS, 2, 48000);
-  }
+  cutscene_id = id;
 
   return 1;
 }

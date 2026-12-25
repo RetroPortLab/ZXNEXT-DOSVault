@@ -1,10 +1,12 @@
-# ZXNEXT-DOSVAULT v0.83
+# ZXNEXT-DOSVAULT v0.84
 
 A machine for the classic DOS games whose source code has been released, for the ZX Spectrum Next (KS3, board Issue 5). So far: Doom, Heretic, Hexen, Strife, Wolfenstein 3D, Spear of Destiny, Duke Nukem 3D, Theme Park, Quake, Fade to Black, Tomb Raider, Magic Carpet, System Shock, the LucasArts adventures from Maniac Mansion to The Dig, and Rebel Assault 1 and 2.
 
+New in 0.84: System Shock's films when you die and when you finish the game play properly (they stopped the game for want of memory). The full CD version has now been tried on all its levels, though not on a Next yet.
+
 New in 0.83: all 15 chapters of Rebel Assault II run now (they stopped for want of memory), at full speed, and so do all 15 missions of the PC version of Rebel Assault. The Mega CD version of Rebel Assault has a folder of its own, `rebelcd`: move it there if you had it in `rebel1`. Tried in a simulator with the full games, not on a Next yet.
 
-New in 0.82: System Shock (Looking Glass, 1994), a first version, with its music, sound effects and saved games. It has been tried with the game's demo only, and not on a Next yet. It does not need the Pi Zero.
+New in 0.82: System Shock (Looking Glass, 1994), a first version, with its music, sound effects and saved games. It does not need the Pi Zero.
 
 New in 0.81: the Mega CD version of Star Wars: Rebel Assault (1993) works too. The missions run at full speed (15 pictures a second), long missions no longer run out of memory, the colours are right, and going on from the last chapter works. New in 0.80: Rebel Assault and Rebel Assault II (1995), without the Pi Zero. They have not been played on a Next yet.
 

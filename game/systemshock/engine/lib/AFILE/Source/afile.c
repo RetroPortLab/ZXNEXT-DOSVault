@@ -79,6 +79,7 @@ static Amethods *methods[] = {
 //	Allocate enough room in case RSD goes overboard
 // It doesn't look as if this is an issue any more.
 #define BM_PLENTY_SIZE(szuncomp)  (szuncomp+16)
+#define NEXT_FILM_ROOM (54 * (64 * 64 + 32 * 32 + 16 * 16)) // NEXTDOSVAULT: tmap_static_mem (statics.c)
 // But just in case it is, keep a known value at the end of the buffer and check
 // it for overruns. This is just a random uuid, it has no other significance.
 static const uint8_t BM_CANARY[] = {
@@ -149,7 +150,10 @@ int32_t AfileOpen(Afile *paf, MFILE *mf, AfileType aftype) {
     // Set up work buffer, compose buffer, and prev buffer
     TRACE("%s: initing work buffer of size: %d", __FUNCTION__, BM_PLENTY_SIZE(paf->frameLen));
 
-    uint8_t *bits = malloc(BM_PLENTY_SIZE(paf->frameLen));
+    // NEXTDOSVAULT: in the walls' textures' memory, which no film needs them in
+    // (cutsloop.c loads them again), if it fits there
+    extern uint8_t tmap_static_mem[];
+    uint8_t *bits = BM_PLENTY_SIZE(paf->frameLen) <= NEXT_FILM_ROOM ? tmap_static_mem : malloc(BM_PLENTY_SIZE(paf->frameLen));
     memcpy(bits + paf->frameLen, BM_CANARY, 16);
     gr_init_bitmap(&paf->bmWork, bits, bmtype, 0, paf->v.width,
                    paf->v.height);
@@ -157,7 +161,7 @@ int32_t AfileOpen(Afile *paf, MFILE *mf, AfileType aftype) {
     TRACE("%s: initing compose buffer and prev buffer", __FUNCTION__);
 
     ComposeInit(&paf->bmCompose, bmtype, paf->v.width, paf->v.height);
-    ComposeInit(&paf->bmPrev, bmtype, paf->v.width, paf->v.height);
+    // NEXTDOSVAULT: bmPrev is only for AfileReadDiffFrame, which nothing uses
 
     // Return ok
     DEBUG("%s: successful open", __FUNCTION__);
@@ -219,7 +223,7 @@ int32_t AfileReadFullFrame(Afile *paf, grs_bitmap *pbm, fix *ptime) {
 
     // Copy current compose buffer to caller
     gr_init_bm(pbm, pbm->bits, paf->bmCompose.type, 0, paf->v.width, paf->v.height);
-    memcpy(pbm->bits, paf->bmCompose.bits, paf->frameLen);
+    if (pbm->bits != paf->bmCompose.bits) memcpy(pbm->bits, paf->bmCompose.bits, paf->frameLen);
 
     // Return length
     paf->currFrame++;
@@ -342,7 +346,7 @@ int AfileReadReset(Afile *paf) {
 
     paf->currFrame = 0;
     memset(paf->bmCompose.bits, 0, paf->bmCompose.row * paf->bmCompose.h);
-    memset(paf->bmPrev.bits, 0, paf->bmPrev.row * paf->bmPrev.h);
+    if (paf->bmPrev.bits) memset(paf->bmPrev.bits, 0, paf->bmPrev.row * paf->bmPrev.h);
     return ((*paf->pm->f_ReadReset)(paf));
 }
 
@@ -368,7 +372,8 @@ void AfileFree(Afile *paf) {
     // Free up buffers
     if (paf->bmCompose.bits)
         free(paf->bmCompose.bits);
-    if (paf->bmWork.bits)
+    extern uint8_t tmap_static_mem[];
+    if (paf->bmWork.bits && paf->bmWork.bits != tmap_static_mem)
         free(paf->bmWork.bits);
     if (paf->bmPrev.bits)
         free(paf->bmPrev.bits);
