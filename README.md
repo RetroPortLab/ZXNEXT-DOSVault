@@ -4,31 +4,121 @@ A machine for the classic DOS games whose source code has been released, for the
 
 ## Installing
 
-1. Copy the `machines` and `NEXTDOSVault` folders from this zip to the root of your Next's SD card.
-2. Each game has its own folder inside `NEXTDOSVault`. Put your Doom WAD files in the `doom` folder, with their usual names: `doom1.wad` (shareware), `doom.wad`, `doom2.wad`, `tnt.wad`, `plutonia.wad`, `freedoom1.wad`, `freedoom2.wad`. Heretic's (`heretic.wad`, or `heretic1.wad` for the shareware) goes in the `heretic` folder, and Hexen's (`hexen.wad`) in the `hexen` folder. Strife's two files (`strife1.wad`, and `voices.wad` for the speech) go in the `strife` folder. Wolfenstein 3D's files go in the `wolf3d` folder: all the ones ending in `.wl6` (or `.wl1` for the shareware), and Spear of Destiny's ending in `.sod`, `.sd1`, `.sd2` or `.sd3`. Duke Nukem 3D's file, `duke3d.grp`, goes in the `duke3d` folder. Theme Park's files go in the `themepark` folder: copy everything that is inside the game's `GAME` folder, so that `main.exe` and the `DATA` folder are in `themepark`. Quake's files go in the `quake` folder, inside a folder named `id1`: `id1/pak0.pak` (the shareware's or the full game's) and `id1/pak1.pak` (the full game's). Fade to Black's files go in the `fadeblack` folder: copy the `DATA` folder from the CD (or from the game's folder on a PC where it is installed) with `DELPHINE.INI` and `TRIGO.DAT` from beside it, and the `TEXT` and `VOICE` folders if they are beside it too, so that `fadeblack\DATA\PLAYER.INI` is there. The PC demo's files work too. Fade to Black needs the Pi Zero in the Next (its levels are bigger than the Next's memory): the core starts the Pi's program for it. Tomb Raider's files go in the `tombraider` folder: copy the `DATA` folder from the CD (or from the game's folder: the GOG and Steam versions too), so that `tombraider\DATA\GYM.PHD` is there. The music, if you have it as `track_02.ogg` and so on, goes in a folder named `audio` inside `tombraider`. Tomb Raider also needs the Pi Zero in the Next. Magic Carpet's files go in the `magiccarpet` folder: copy the game's folder from the CD or from a PC where it is installed, so that `magiccarpet\carpet.exe` is there with the `data` and `levels` folders beside it (and `intro` and `movie` if you have them). The core reads what it needs from your own `carpet.exe`, so the game will not start without it. System Shock's files go in the `systemshock` folder: copy the `data` folder, and the `sound` folder if there is one, from the CD version or from the original game's files in the Enhanced Edition (where they are inside its `res` folder), so that `systemshock\data\gamescr.res` is there. The floppy version's files are older and do not work. The PC demo's files work too. Dune II's files go in the `dune2` folder: all the ones ending in `.PAK`, from version 1.07 of the game, and `DUNE.CFG` too if you have it. Command & Conquer's files (the 1995 PC version, on two CDs) go in the `cnc` folder. From either CD, copy `CONQUER.MIX`, `DESERT.MIX`, `TEMPERAT.MIX`, `WINTER.MIX`, `SOUNDS.MIX` and `SCORES.MIX`, with `SPEECH.MIX` from the CD's `AUD1` folder and `LOCAL.MIX` and `TRANSIT.MIX` from its `INSTALL` folder, to `cnc` itself. Then copy `GENERAL.MIX` and `MOVIES.MIX` from the GDI CD to `cnc\gdi`, and the same two from the Nod CD to `cnc\nod`. The films in `MOVIES.MIX` are large, about 420 MB a CD: without them the game plays, but shows none. With one CD only, you can play its side. For the add-on, The Covert Operations, copy its `CONQUER.MIX` and `SCORES.MIX`, and `LOCAL.MIX`, `SC-000.MIX` and `SC-001.MIX` from its `INSTALL` folder, over the ones in `cnc`, and its `GENERAL.MIX` and `MOVIES.MIX` to `cnc\covertops`. Command & Conquer needs the Pi Zero in the Next. Red Alert's files (the 1996 PC version, on two CDs) go in the `redalert` folder: `REDALERT.MIX` from either CD's `INSTALL` folder to `redalert` itself, then `MAIN.MIX` from the Allied CD to `redalert\allied` and `MAIN.MIX` from the Soviet CD to `redalert\soviet`. They are about 450 and 500 MB, with the missions, music and films in them. For the add-ons, Counterstrike and The Aftermath, copy `EXPAND.MIX`, `EXPAND2.MIX` and `LORES1.MIX` from a PC where they are installed to `redalert`, and each one's `MAIN.MIX` from its CD to `redalert\counterstrike` and `redalert\aftermath`. Red Alert needs the Pi Zero in the Next. Descent's files go in the `descent` folder: `DESCENT.HOG` and `DESCENT.PIG` from the full PC version. Descent II's go in the `descent2` folder: `DESCENT2.HOG`, `DESCENT2.HAM`, `DESCENT2.S11`, `DESCENT2.S22`, and the six files ending in `.PIG`. For its films, copy the files ending in `.MVL` too. Both games need the Pi Zero in the Next. An add-on mission goes in the same folder as its game: its `.MSN` file (`.MN2` for Descent II) and its `.HOG` file; then choose it as an add-on in the menu. Pinball Fantasies' files (the PC version of 1994) go in the `fantasies` folder inside the `pinball` folder: `INTRO.PRG`, `INTRO.MOD`, `MOD2.MOD`, and `TABLE1` to `TABLE4`, both the `.PRG` and the `.MOD` of each. Copy your `TABLE1.HI` to `TABLE4.HI` too and your old best scores come along. Pinball Dreams' files go in the `dreams` folder beside it: copy the whole game folder of the first PC version (1993), so that `PD.EXE`, `SELECT.VGA` and `TABLE2M.IGN` are there. Your `HISCORES.PD1` comes along too. The later Deluxe version's files are different and do not work yet. The LucasArts adventures go in the `lucasarts` folder, a folder for each game. For Indiana Jones and the Fate of Atlantis (the PC version, in English or another language), copy `ATLANTIS.000` and `ATLANTIS.001`, and `MONSTER.SOU` for the speech if you have the CD, GOG or Steam version, to `lucasarts\atlantis`. The PC demo works too (`PLAYFATE.000` and `PLAYFATE.001`, in the same folder). The others work the same way, each in its own folder inside `lucasarts`: Sierra's adventures go in the `sierra` folder, each game in a folder of its own with whatever name you like (`sierra\Kings Quest 5`, `sierra\Space Quest 3` ...): copy the whole installed game folder, every file in it. The menu then has "Sierra adventures" for the later games (the ones with a `resource.map` file: King's Quest 4 to 6, Space Quest 1 VGA and 3 to 5, Leisure Suit Larry 1 VGA and 2 to 5, Police Quest 1 to 3, Quest for Glory 1 to 3 and the rest of that time) and "Sierra early adventures" for the first ones (with a `logdir` file: King's Quest 1 to 3, Space Quest 1 and 2, the first Larry and Police Quest and others), and each opens a list of the games it finds. Sierra's 640x480 games (King's Quest 7, Space Quest 6, the CD versions of Gabriel Knight and Larry 6) don't run. Beneath a Steel Sky (`sky.dnr`, `sky.dsk`), Simon the Sorcerer 1 and 2, Elvira 1 and 2, Waxworks, Lure of the Temptress (`disk1.vga` to `disk4.vga`) and DreamWeb go in the `adventures` folder the same way, a folder each, and are listed under "Adventures" in the menu. The Legend of Kyrandia 1, 2 (The Hand of Fate) and 3 (Malcolm's Revenge) go in the `adventures` folder too, a folder each with every file of the game (from the CD of The Hand of Fate, the files in its `HOF_CD` folder), and have their own menu entry, "Legend of Kyrandia". Leave the `sky.cpt`, `lure.dat` and `kyra.dat` files that come in that folder where they are.
-
-   | Game | Folder | Files |
-   | --- | --- | --- |
-   | Maniac Mansion | `maniac` | all the `.LFL` files |
-   | Zak McKracken | `zak` | all the `.LFL` files |
-   | Indiana Jones and the Last Crusade | `indy3` | all the `.LFL` files |
-   | Loom | `loom` | all the `.LFL` files; for the CD version the `.LEC` files and `CDDA.SOU` too |
-   | Monkey Island 1, floppy version | `monkey1` | all the `.LFL` and `.LEC` files |
-   | Monkey Island 1, CD version | `monkey1` | `MONKEY.000`, `MONKEY.001`, and the CD's music as `track1.wav`, `track2.wav` and so on |
-   | Monkey Island 2 | `monkey2` | `MONKEY2.000`, `MONKEY2.001` |
-   | Day of the Tentacle | `tentacle` | `TENTACLE.000`, `TENTACLE.001`, and `MONSTER.SOU` for speech |
-   | Sam & Max Hit the Road | `samnmax` | `SAMNMAX.000`, `SAMNMAX.001`, and `MONSTER.SOU` for speech |
-   | Full Throttle | `throttle` | `FT.LA0`, `FT.LA1`, `MONSTER.SOU`, and the `DATA` and `VIDEO` folders (all in the `RESOURCE` folder of the CD). The PC demo works too (`FT.000`, `FT.001`, `MONSTER.SOU`, `DATA` and `VIDEO`) |
-   | The Dig | `dig` | `DIG.LA0`, `DIG.LA1`, `DIGMUSIC.BUN`, `DIGVOICE.BUN`, and the `VIDEO` folder (all in the `DIG` folder of the CD). The PC demo works too (`DIG.LA0`, `DIG.LA1`, `AUDIO` and `VIDEO`) |
-   | Rebel Assault | `rebel1` | everything on the CD: `ASSAULT.EXE` with the folders beside it (`OPEN`, `SYS`, `LVL1` to `LVL15`, `CUT1` and so on) |
-   | Rebel Assault II | `rebel2` | everything on both CDs, put together in the one folder: `REBEL2.EXE` with the folders beside it (`OPEN`, `SYSTM` and the levels' folders) |
-
-   These are the original PC versions, not the remastered ones. Add-ons go with their game, or in folders inside its folder.
+1. Download the zip from the [latest release](https://github.com/RetroPortLab/ZXNEXT-DOSVault/releases/latest), unzip it, and copy its `machines` and `NEXTDOSVault` folders to the root of your Next's SD card.
+2. Copy the files of the games you own into their folders inside `NEXTDOSVault`. The lists below say what goes where.
 3. Choose **NEXTDOSVAULT** from the Next's cores menu.
 
-If you use two SD cards, the `machines` folder goes on the card your Next starts from, and the `NEXTDOSVault` folder can be on either card. Saved games and settings are kept in it.
+No game files come with this core. You need the original PC versions, not the remastered ones. To try it for free, get Freedoom from [freedoom.github.io](https://freedoom.github.io).
 
-SD cards can be FAT32 or exFAT. No game files come with this core. Freedoom is a free set of levels from [freedoom.github.io](https://freedoom.github.io).
+- **SD card:** FAT32 or exFAT.
+- **Two SD cards:** `machines` goes on the card your Next starts from. `NEXTDOSVault` can be on either one. Your settings and saved games are kept in it.
+- **Pi Zero:** the games marked **(Pi)** need the Pi Zero in the Next.
+- **Add-ons:** they go in the same folder as their game, or in folders inside it.
+
+### Doom and other shooters
+
+| Game | Folder | Files |
+| --- | --- | --- |
+| Doom, Doom II, Final Doom, Freedoom | `doom` | `doom1.wad` (shareware), `doom.wad`, `doom2.wad`, `tnt.wad`, `plutonia.wad`, `freedoom1.wad`, `freedoom2.wad`: any you have |
+| Heretic | `heretic` | `heretic.wad`, or `heretic1.wad` (shareware) |
+| Hexen | `hexen` | `hexen.wad`, and `hexdd.wad` for Deathkings of the Dark Citadel |
+| Strife | `strife` | `strife1.wad`, and `voices.wad` for speech |
+| Wolfenstein 3D | `wolf3d` | all the `.wl6` files, or `.wl1` (shareware) |
+| Spear of Destiny | `wolf3d` | all the `.sod`, `.sd1`, `.sd2` or `.sd3` files |
+| Duke Nukem 3D | `duke3d` | `duke3d.grp` |
+| Quake | `quake\id1` | `pak0.pak`, and `pak1.pak` for the full game. Make the `id1` folder yourself |
+| Descent **(Pi)** | `descent` | `DESCENT.HOG` and `DESCENT.PIG`, from the full version |
+| Descent II **(Pi)** | `descent2` | `DESCENT2.HOG`, `DESCENT2.HAM`, `DESCENT2.S11`, `DESCENT2.S22`, the six `.PIG` files, and the `.MVL` files for the films |
+
+An add-on mission for Descent is a `.MSN` and a `.HOG` file, and for Descent II a `.MN2` and a `.HOG` file. Choose it as an add-on in the menu.
+
+### Action, strategy and pinball
+
+| Game | Folder | Files |
+| --- | --- | --- |
+| Theme Park | `themepark` | everything inside the game's `GAME` folder, so that `themepark\main.exe` is there |
+| Fade to Black **(Pi)** | `fadeblack` | the `DATA` folder, `DELPHINE.INI` and `TRIGO.DAT`, and the `TEXT` and `VOICE` folders if you have them. The PC demo works too |
+| Tomb Raider **(Pi)** | `tombraider` | the `DATA` folder, from the CD, GOG or Steam version. For the music, put `track_02.ogg` and so on in a folder named `audio` |
+| Magic Carpet | `magiccarpet` | the whole game folder, so that `magiccarpet\carpet.exe` is there |
+| System Shock | `systemshock` | the `data` folder, and the `sound` folder if there is one, from the CD version, the PC demo, or the `res` folder of the Enhanced Edition's original game. The floppy version doesn't work |
+| Dune II | `dune2` | all the `.PAK` files from version 1.07, and `DUNE.CFG` if you have it |
+| Pinball Dreams | `pinball\dreams` | the whole game folder of the 1993 PC version. The Deluxe version doesn't work |
+| Pinball Fantasies | `pinball\fantasies` | `INTRO.PRG`, `INTRO.MOD`, `MOD2.MOD`, and `TABLE1` to `TABLE4`, both the `.PRG` and the `.MOD` of each |
+
+To keep your old pinball scores, copy `HISCORES.PD1` (Dreams) and `TABLE1.HI` to `TABLE4.HI` (Fantasies) too.
+
+### Command & Conquer (Pi)
+
+From the 1995 PC version, on two CDs. With one CD you can play its side.
+
+| Copy to | Files |
+| --- | --- |
+| `cnc` | from either CD: `CONQUER.MIX`, `DESERT.MIX`, `TEMPERAT.MIX`, `WINTER.MIX`, `SOUNDS.MIX`, `SCORES.MIX`, then `SPEECH.MIX` from its `AUD1` folder, and `LOCAL.MIX` and `TRANSIT.MIX` from its `INSTALL` folder |
+| `cnc\gdi` | from the GDI CD: `GENERAL.MIX` and `MOVIES.MIX` |
+| `cnc\nod` | from the Nod CD: `GENERAL.MIX` and `MOVIES.MIX` |
+
+`MOVIES.MIX` is about 420 MB on each CD. You can leave it out, and play without the films.
+
+**The Covert Operations** add-on: copy these from its CD.
+
+| Copy to | Files |
+| --- | --- |
+| `cnc`, over the ones there | `CONQUER.MIX` and `SCORES.MIX`, then `LOCAL.MIX`, `SC-000.MIX` and `SC-001.MIX` from its `INSTALL` folder |
+| `cnc\covertops` | `GENERAL.MIX` and `MOVIES.MIX` |
+
+### Red Alert (Pi)
+
+From the 1996 PC version, on two CDs.
+
+| Copy to | Files |
+| --- | --- |
+| `redalert` | `REDALERT.MIX`, from either CD's `INSTALL` folder |
+| `redalert\allied` | `MAIN.MIX` from the Allied CD (about 450 MB) |
+| `redalert\soviet` | `MAIN.MIX` from the Soviet CD (about 500 MB) |
+
+**Counterstrike and The Aftermath** add-ons:
+
+| Copy to | Files |
+| --- | --- |
+| `redalert` | `EXPAND.MIX`, `EXPAND2.MIX` and `LORES1.MIX`, from a PC where the add-ons are installed |
+| `redalert\counterstrike` | `MAIN.MIX` from the Counterstrike CD |
+| `redalert\aftermath` | `MAIN.MIX` from The Aftermath CD |
+
+### LucasArts adventures
+
+Each game has its own folder inside `lucasarts`. If a folder isn't there, make it with the name shown.
+
+| Game | Folder | Files |
+| --- | --- | --- |
+| Maniac Mansion | `maniac` | all the `.LFL` files |
+| Zak McKracken | `zak` | all the `.LFL` files |
+| Indiana Jones and the Last Crusade | `indy3` | all the `.LFL` files |
+| Indiana Jones and the Fate of Atlantis | `atlantis` | `ATLANTIS.000`, `ATLANTIS.001`, and `MONSTER.SOU` for speech. The PC demo works too (`PLAYFATE.000`, `PLAYFATE.001`) |
+| Loom | `loom` | all the `.LFL` files; for the CD version the `.LEC` files and `CDDA.SOU` too |
+| Monkey Island 1, floppy version | `monkey1` | all the `.LFL` and `.LEC` files |
+| Monkey Island 1, CD version | `monkey1` | `MONKEY.000`, `MONKEY.001`, and the CD's music as `track1.wav`, `track2.wav` and so on |
+| Monkey Island 2 | `monkey2` | `MONKEY2.000`, `MONKEY2.001` |
+| Day of the Tentacle | `tentacle` | `TENTACLE.000`, `TENTACLE.001`, and `MONSTER.SOU` for speech |
+| Sam & Max Hit the Road | `samnmax` | `SAMNMAX.000`, `SAMNMAX.001`, and `MONSTER.SOU` for speech |
+| Full Throttle | `throttle` | from the CD's `RESOURCE` folder: `FT.LA0`, `FT.LA1`, `MONSTER.SOU`, and the `DATA` and `VIDEO` folders. The PC demo works too (`FT.000`, `FT.001`, `MONSTER.SOU`, `DATA` and `VIDEO`) |
+| The Dig | `dig` | from the CD's `DIG` folder: `DIG.LA0`, `DIG.LA1`, `DIGMUSIC.BUN`, `DIGVOICE.BUN`, and the `VIDEO` folder. The PC demo works too (`DIG.LA0`, `DIG.LA1`, `AUDIO` and `VIDEO`) |
+| Rebel Assault | `rebel1` | everything on the CD, so that `rebel1\ASSAULT.EXE` is there |
+| Rebel Assault II | `rebel2` | everything on both CDs, put together in the one folder, so that `rebel2\REBEL2.EXE` is there |
+
+### Sierra and other adventures
+
+Give each game a folder of its own, with any name you like, and copy every file of the installed game into it: `sierra\Space Quest 3`, for example. The menu lists the games it finds.
+
+| Games | Put their folders in | In the menu |
+| --- | --- | --- |
+| Early Sierra games, with a `logdir` file: King's Quest 1 to 3, Space Quest 1 and 2, the first Leisure Suit Larry and Police Quest, and others | `sierra` | Sierra early adventures |
+| Later Sierra games, with a `resource.map` file: King's Quest 4 to 6, Space Quest 1 VGA and 3 to 5, Leisure Suit Larry 1 VGA and 2 to 5, Police Quest 1 to 3, Quest for Glory 1 to 3, and others | `sierra` | Sierra adventures |
+| Beneath a Steel Sky, Simon the Sorcerer 1 and 2, Elvira 1 and 2, Waxworks, Lure of the Temptress, DreamWeb | `adventures` | Adventures |
+| The Legend of Kyrandia 1, 2 and 3. For the CD of 2 (The Hand of Fate), copy the files in its `HOF_CD` folder | `adventures` | Legend of Kyrandia |
+
+Sierra's 640x480 games don't run: King's Quest 7, Space Quest 6, and the CD versions of Gabriel Knight and Leisure Suit Larry 6.
+
+Leave the `sky.cpt`, `lure.dat` and `kyra.dat` files in the `adventures` folder where they are.
 
 ## General MIDI music
 
