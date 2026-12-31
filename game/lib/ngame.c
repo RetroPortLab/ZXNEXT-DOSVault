@@ -109,6 +109,18 @@ int ng_write(int h, uint32_t at, const void *from, uint32_t n)
 }
 void ng_close(int h) { request(RQ_CLOSE, h, 0, 0, 0); file[h].used = 0; }
 int  ng_delete(const char *path) { if (!in_sram(path, sizeof(path_copy))) { strncpy(path_copy, path, sizeof(path_copy) - 1); path = path_copy; } return request(RQ_DELETE, 0, 0, path, 0); }
+int  ng_dir(const char *path, uint32_t at, char *names, int n)
+{
+	// (the path goes in the same memory as the names come back in; memory the
+	// control CPU can't reach: by way of the bounce buffer)
+	char *b = in_sram(names, n) ? names : (char *)bounce;
+	int bn = b == names ? n : (int)sizeof(bounce) < n ? (int)sizeof(bounce) : n;
+	if (bn < 64 || strlen(path) >= (size_t)bn) return -1;
+	strcpy(b, path);
+	int r = request(RQ_DIR, 0, at, b, bn);
+	if (r > 0 && b != names) memcpy(names, b, bn);
+	return r;
+}
 void ng_log(const char *text) { request(RQ_LOG, 0, 0, text, 0); }
 void ng_exit(const char *why) { request(RQ_EXIT, 0, 0, why, 0); for (;;) ; }
 

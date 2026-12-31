@@ -1,0 +1,10 @@
+Put the files of your Command & Conquer: Red Alert (the PC version of 1996, on two CDs) here.
+Into this folder:
+  REDALERT.MIX from either CD's INSTALL folder
+Then MAIN.MIX of the Allied CD into the allied folder, and that of the Soviet CD into the
+soviet folder. They are large (about 450 and 500 MB): the missions, music and films are in them.
+If you have the add-ons, Counterstrike and The Aftermath:
+  EXPAND.MIX, EXPAND2.MIX and LORES1.MIX from a PC where they are installed, into this folder
+  MAIN.MIX of each one's CD into the counterstrike and aftermath folders
+This game needs the Pi Zero.
+Saved games are kept here too, in saves.

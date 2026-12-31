@@ -1,0 +1,10 @@
+cnc/common/[!f]*.cpp
+cnc/common/fading.cpp
+cnc/common/f[!a]*.cpp
+redalert/ra/*.cpp
+cnc/next_main.cpp
+cnc/next_input.cpp
+cnc/next_video.cpp
+cnc/next_sound.cpp
+cnc/next_net.cpp
+redalert/*.S

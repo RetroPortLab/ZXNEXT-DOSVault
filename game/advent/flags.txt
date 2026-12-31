@@ -1,0 +1,1 @@
+-Iadvent/vm -Isky/vm -Iagos/vm -Iagos/vm/engines -Ilure/vm/engines -Idreamweb/vm/engines -Idreamweb/vm -Iscumm/shadow2 -Iscumm/shadow -Iscumm/vm -Iscumm/vm/engines -Isky/vm/engines -Iduke/shim -Iadvent -Iscumm -Iadventlib -DARENA=262144 -DHAVE_CONFIG_H -DNONSTANDARD_PORT -DNEXT_OTHER_ENGINE -Os -fno-strict-aliasing -w

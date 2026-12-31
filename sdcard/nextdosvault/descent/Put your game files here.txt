@@ -1,0 +1,5 @@
+Put DESCENT.HOG and DESCENT.PIG from your copy of Descent (the full PC version, 1.4a or
+1.5) in this folder. Demos (.DEM) can go here too.
+Add-on missions: put a mission's .MSN and .HOG files here, then choose it as an add-on in
+the core's menu.
+Your pilots and saved games are kept here too, in saves.

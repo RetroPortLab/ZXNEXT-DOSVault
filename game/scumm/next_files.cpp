@@ -278,6 +278,29 @@ Common::SeekableWriteStream *nextCreate(const Common::String &path) {
 	return h < 0 ? nullptr : new NextWrite(h);
 }
 
+#ifdef NEXT_OTHER_ENGINE
+// The names of a folder's files, or of its folders (1.00; none from a core
+// older than that)
+Common::StringArray nextDir(const Common::String &folder, bool folders) {
+	Common::StringArray names;
+	Common::String path = folder;
+	while (path.size() > 1 && path.lastChar() == '/')
+		path.deleteLastChar();
+	static char buf[4096];
+	for (int at = 0; ; ) {
+		const int n = ng_dir(path.c_str(), at | (folders ? NG_DIR_FOLDERS : 0), buf, sizeof(buf));
+		if (n <= 0)
+			break;
+		const char *p = buf;
+		for (int i = 0; i < n; i++, p += strlen(p) + 1)
+			names.push_back(p);
+		at += n;
+		nextSoundPump();
+	}
+	return names;
+}
+#endif
+
 // ------------------------------------------------------------ the game's folder
 class NextArchive : public Common::Archive {
 public:
@@ -288,8 +311,26 @@ public:
 		delete s;
 		return s != nullptr;
 	}
+#ifdef NEXT_OTHER_ENGINE                        // (1.00: engines that look for files by pattern)
+	int listMembers(Common::ArchiveMemberList &list) const override { return listMatchingMembers(list, "*", false); }
+	int listMatchingMembers(Common::ArchiveMemberList &list, const Common::Path &pattern, bool) const override {
+		if (!_listed) {
+			_names = nextDir(_folder, false);
+			_listed = true;
+		}
+		const Common::String p = pattern.toString('/');
+		int n = 0;
+		for (uint i = 0; i < _names.size(); i++)
+			if (_names[i].matchString(p, true)) {
+				list.push_back(Common::ArchiveMemberPtr(new Common::GenericArchiveMember(Common::Path(_names[i]), *this)));
+				n++;
+			}
+		return n;
+	}
+#else
 	int listMembers(Common::ArchiveMemberList &) const override { return 0; }
 	int listMatchingMembers(Common::ArchiveMemberList &, const Common::Path &, bool) const override { return 0; }
+#endif
 	const Common::ArchiveMemberPtr getMember(const Common::Path &path) const override {
 		if (!hasFile(path))
 			return Common::ArchiveMemberPtr();
@@ -310,6 +351,10 @@ public:
 
 private:
 	Common::String _folder;
+#ifdef NEXT_OTHER_ENGINE
+	mutable Common::StringArray _names;
+	mutable bool _listed = false;
+#endif
 };
 
 Common::Archive *nextArchiveCreate(const Common::String &folder) { return new NextArchive(folder); }
@@ -380,6 +425,15 @@ private:
 
 Common::StringArray NextSaves::listSavefiles(const Common::String &pattern) {
 	Common::StringArray found;
+#ifdef NEXT_OTHER_ENGINE                        // (any pattern, by the folder's list)
+	{
+		const Common::StringArray names = nextDir(_folder, false);
+		for (uint i = 0; i < names.size(); i++)
+			if (names[i].matchString(pattern.c_str(), true))
+				found.push_back(names[i]);
+		return found;
+	}
+#endif
 	Common::String base = pattern.c_str();        // (ends in a 0 that the string counts)
 	while (!base.empty() && (base.lastChar() == '*' || base.lastChar() == '?'))
 		base.deleteLastChar();

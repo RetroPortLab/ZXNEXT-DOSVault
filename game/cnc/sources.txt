@@ -1,0 +1,2 @@
+cnc/common/*.cpp
+cnc/td/*.cpp

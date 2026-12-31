@@ -1,0 +1,1 @@
+-march=rv32imf_zicsr -mabi=ilp32f

@@ -1,0 +1,19 @@
+Sierra's adventures of 1984 to 1994 go here, each game in a folder of its own.
+Call the folders what you like: the names are what the list on screen shows.
+For example:
+
+  sierra\Kings Quest 5\      (RESOURCE.MAP, RESOURCE.000 ... and the rest)
+  sierra\Space Quest 3\
+  sierra\Kings Quest 2\      (LOGDIR, VOL.0 ... and the rest)
+
+Copy the whole installed game folder from DOS (or from GOG or Steam): every
+file in it, the loose ones with numbers in their names too.
+
+The main menu gets "Sierra adventures" (the later games, the ones with a
+RESOURCE.MAP file) and "Sierra early adventures" (the first ones, with LOGDIR).
+Each opens a list of the games it finds here.
+
+Games made for 640x480 screens (King's Quest 7, Space Quest 6, Gabriel Knight
+on CD, Larry 6 and 7 on CD ...) don't run.
+
+Saved games are kept in a saves folder inside each game's folder.

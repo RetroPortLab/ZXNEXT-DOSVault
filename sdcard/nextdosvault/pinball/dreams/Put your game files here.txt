@@ -1,0 +1,4 @@
+Put the files of your copy of Pinball Dreams (the first PC version, of 1993) in this folder:
+all of the game's folder, so that PD.EXE, SELECT.VGA and TABLE2M.IGN are here.
+HISCORES.PD1 is worth copying too: it holds your best scores.
+New best scores and the options are kept in the pinball folder, in saves.

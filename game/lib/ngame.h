@@ -148,6 +148,12 @@ int  ng_fd_handle(int fd);                                      // newlib's file
 int  ng_write(int h, uint32_t at, const void *from, uint32_t n);
 void ng_close(int h);
 int  ng_delete(const char *path);
+// (1.00) the names of a folder's files (with NG_DIR_FOLDERS added to at: of its
+// folders), each ended by a 0, from its at-th on, as many as fit in the n
+// bytes: how many (0: no more), or < 0 (also from a core before 1.00).  A file
+// opened with NG_WR in a folder that isn't there gets it made (1.00).
+#define NG_DIR_FOLDERS 0x80000000u
+int  ng_dir(const char *path, uint32_t at, char *names, int n);
 void ng_check_code(int blocks);                // (0.57) look at some of the code: a change goes to the log
 void ng_log(const char *text);                 // the last line shows in the menu's footer
 void ng_exit(const char *why) __attribute__((noreturn));   // back to the menu (why: shown there, or 0)

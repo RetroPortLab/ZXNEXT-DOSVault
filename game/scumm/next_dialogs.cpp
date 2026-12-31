@@ -5,8 +5,10 @@
 #include "next_scumm.h"
 #include "gui/message.h"
 #include "gui/error.h"
+#ifndef NEXT_OTHER_ENGINE                 // (0.96: the other engines' programs have only the message boxes)
 #include "scumm/dialogs.h"
 #include "scumm/scumm.h"
+#endif
 #include "common/events.h"
 #include "common/textconsole.h"
 #include "common/language.h"
@@ -154,6 +156,7 @@ void displayErrorDialog(const Common::U32String &text) {
 
 } // End of namespace GUI
 
+#ifndef NEXT_OTHER_ENGINE
 namespace Scumm {
 
 enum { kDisplayMs = 1500 };
@@ -256,3 +259,4 @@ void Indy3IQPointsDialog::handleKeyDown(Common::KeyState state) {
 }
 
 } // End of namespace Scumm
+#endif

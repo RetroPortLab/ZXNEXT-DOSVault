@@ -1,0 +1,4 @@
+Put the files of your copy of Dune II (the PC version, 1.07) in this folder: all the ones
+ending in .PAK (DUNE.PAK, SCENARIO.PAK, ENGLISH.PAK and the others).
+DUNE.CFG is worth copying too: it holds the language chosen in the game's setup program.
+Your saved games are kept here too, in saves.

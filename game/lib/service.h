@@ -35,12 +35,14 @@ typedef struct {
 } game_header;                          // 0x800 bytes: the code follows
 
 // ---- a request: the game fills one in and writes its address to 0x20
-enum { RQ_OPEN = 1, RQ_READ, RQ_WRITE, RQ_CLOSE, RQ_DELETE, RQ_LOG, RQ_EXIT };
+enum { RQ_OPEN = 1, RQ_READ, RQ_WRITE, RQ_CLOSE, RQ_DELETE, RQ_LOG, RQ_EXIT, RQ_DIR };
 typedef struct {
 	uint32_t op;
 	int32_t  h;                     // the file (given back by RQ_OPEN)
 	uint32_t at;                    // READ, WRITE: where in the file; OPEN: the mode
 	uint32_t mem;                   // READ, WRITE: the SRAM address; OPEN, DELETE, LOG, EXIT: the text's
+	                                // DIR (1.00): n bytes that hold a folder's path and get its files' names, each
+	                                // ended by a 0, from the at-th on (top bit: its folders' names instead), as many as fit: the result is how many
 	uint32_t n;                     // READ, WRITE: bytes
 	int32_t  result;                // < 0: FatFs's error, negated
 	uint32_t size;                  // OPEN: the file's

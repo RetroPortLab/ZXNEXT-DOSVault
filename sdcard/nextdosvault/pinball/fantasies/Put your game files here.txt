@@ -1,0 +1,4 @@
+Put the files of your copy of Pinball Fantasies (the PC version of 1994) in this folder:
+INTRO.PRG, INTRO.MOD, MOD2.MOD, and TABLE1 to TABLE4, both the .PRG and the .MOD of each.
+TABLE1.HI to TABLE4.HI are worth copying too: they hold your best scores.
+New best scores and the options are kept in the pinball folder, in saves.

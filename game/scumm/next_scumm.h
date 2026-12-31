@@ -22,12 +22,20 @@ void nextSystemPalette(byte *rgb768);          // the game's, as it is now
 byte *nextScreen();                            // the game's picture, 320 x 200
 void nextScreenDirty();
 extern bool g_nextQuit;
+// (0.96) an engine that takes its keys as ScummVM's keymapper's actions: the
+// action a key stands for, or 0 (then the key goes to the engine as a key)
+namespace Common { struct KeyState; }
+extern uint32 (*g_nextKeyAction)(const Common::KeyState &key);
 
 // next_files.cpp
 Common::Archive *nextArchiveCreate(const Common::String &folder);
 Common::SeekableReadStream *nextOpen(const Common::String &path);
 Common::SeekableWriteStream *nextCreate(const Common::String &path);
 Common::SaveFileManager *nextSavesCreate(const Common::String &folder);
+#ifdef NEXT_OTHER_ENGINE
+#include "common/str-array.h"
+Common::StringArray nextDir(const Common::String &folder, bool folders);   // its files' or its folders' names (1.00)
+#endif
 
 // next_sound.cpp
 Audio::Mixer *nextMixerCreate();

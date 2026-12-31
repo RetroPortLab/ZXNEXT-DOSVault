@@ -1,0 +1,1 @@
+-Icnc/shadow -Icnc/common -Icnc/td -Icnc -DTRUE_FALSE_DEFINED -DENGLISH -DNEW_VIDEO_BUILD -DNEXTVAULT -DNETWORKING -DWINSOCK_IPX -DOPENAL_BUILD -U__INT32_TYPE__ -D__INT32_TYPE__=int -U__UINT32_TYPE__ -D__UINT32_TYPE__=unsigned -Os -fno-strict-aliasing -fsigned-char -fno-math-errno -ftrivial-auto-var-init=zero -w

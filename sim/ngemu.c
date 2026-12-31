@@ -19,6 +19,7 @@
 // GPL-2.0 or later
 #include <stdint.h>
 #include <stdio.h>
+#include <sys/stat.h>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
@@ -339,7 +340,9 @@ static void request(uint32_t a)
 		char *p = (char *)host(mem); ci_path(p);
 		for (h = 0; h < 8 && fh[h]; h++) ;
 		if (h == 8) break;
+		{ struct stat sb; if (!stat(p, &sb) && S_ISDIR(sb.st_mode)) { res = -4; break; } }       // (a folder is no file: so the card says too)
 		fh[h] = fopen(p, at == 1 ? "w+b" : at == 2 ? "r+b" : "rb");
+		if (!fh[h] && at == 1) { char *s = strrchr(p, '/'); if (s) { *s = 0; mkdir(p, 0777); *s = '/'; fh[h] = fopen(p, "w+b"); } }   // (1.00)
 		if (!fh[h]) { res = -4; break; }
 		fseek(fh[h], 0, SEEK_END); fsz[h] = ftell(fh[h]);
 		w32(a + 24, fsz[h]); res = h; cost = 3000;
@@ -352,6 +355,24 @@ static void request(uint32_t a)
 	case 3: if (h < 8 && fh[h]) { fseek(fh[h], at, SEEK_SET); res = fwrite(ram + (mem & (MEM - 1)), 1, n, fh[h]); cost = 1000 + n / 1; } break;
 	case 4: if (h < 8 && fh[h]) { fclose(fh[h]); fh[h] = 0; } res = 0; break;
 	case 5: res = remove(host(mem)) ? -4 : 0; cost = 3000; break;
+	case 8: {                                  // (1.00) a folder's files, from the at-th on
+		char *p = (char *)host(mem); ci_path(p);
+		char *to = (char *)ram + (mem & (MEM - 1)); uint32_t used = 0, i = 0;
+		struct dirent **list; int k = scandir(p, &list, 0, alphasort);
+		if (k < 0) { res = -5; break; }
+		res = 0;
+		for (int j = 0; j < k; j++) {
+			char q[700]; struct stat sb; snprintf(q, sizeof(q), "%s/%s", p, list[j]->d_name);
+			if (stat(q, &sb) || list[j]->d_name[0] == '.' || (at >> 31 ? !S_ISDIR(sb.st_mode) : !S_ISREG(sb.st_mode))) continue;
+			if (i++ < (at & 0x7FFFFFFF)) continue;
+			uint32_t l = strlen(list[j]->d_name) + 1;
+			if (used + l > n) break;
+			memcpy(to + used, list[j]->d_name, l); used += l; res++;
+		}
+		for (int j = 0; j < k; j++) free(list[j]);
+		free(list);
+		cost = 3000 + 200 * ((at & 0x7FFFFFFF) + res);
+	} break;
 	case 6: printf("%8.3f  %s\n", us_now() / 1e6, (char *)ram + (mem & (MEM - 1))); res = 0; cost = 3000; break;
 	case 7: snprintf(why, sizeof(why), "%s", (mem & (MEM - 1)) ? (char *)ram + (mem & (MEM - 1)) : "(no message)"); stop = 1; return;
 	}

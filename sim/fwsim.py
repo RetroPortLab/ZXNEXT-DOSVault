@@ -177,7 +177,7 @@ def vault(t, old=False):
     """a card, its games' folders inside /nextdosvault and the settings beside them; the
     game programs in /nextdosvault/programs and the Pi's in /nextdosvault (0.37), or with
     old, beside the core in /machines/nextdosvault as before"""
-    v = {g: t.pop(g) for g in ('doom', 'wolf3d', 'duke3d') if g in t}
+    v = {g: t.pop(g) for g in ('doom', 'wolf3d', 'duke3d', 'dune2', 'cnc', 'redalert', 'pinball', 'descent', 'descent2') if g in t}
     if 'nextdosvault.cfg' in v.get('doom', {}): v['nextdosvault.cfg'] = v['doom'].pop('nextdosvault.cfg')
     m = t.get('machines', {}).get('nextdosvault', {})
     if not old:
@@ -244,7 +244,7 @@ if __name__ == '__main__':
 
     hw.ms(700)
     hw.show('1 main'); t = hw.text()
-    check(hw.osd_on and 'NEXTDOSVAULT 0.85' in t[0] and 'choose one' in t[1], 'the menu opens on a new card')
+    check(hw.osd_on and 'NEXTDOSVAULT 1.02' in t[0] and 'choose one' in t[1], 'the menu opens on a new card')
     check(hw.reg[0x1B] & 0x4000 and hw.reg[0x1B] & 8, 'a new install starts at 720p, 4:3')
     hw.key(ENTER); hw.ms(200); hw.show('2 games'); t = hw.text()
     check('Doom (shareware)' in t[1] and 'Doom II' in t[2] and 'Too new' in t[3] and 'Hardware test' in t[4], 'the games found, in order')
@@ -399,6 +399,63 @@ if __name__ == '__main__':
     hw.key(ENTER); hw.ms(1500)
     a = bytes(hw.sram[0x480:0x800]).split(b'\0')[0].decode()
     check('data=/nextdosvault/duke3d/duke3d.grp\n' in a and 'saves=/nextdosvault/duke3d/saves' in a, 'its arguments: ' + a.replace('\n', ' '))
+    # Dune II: its first data file, one entry for the lot
+    dun = open(os.path.join(TOP, 'game', 'bin', 'dune2.bin'), 'rb').read()
+    hw = HW(vault({'machines': {'nextdosvault': {'games': {'dune2.bin': dun}}}, 'dune2': {'DUNE.PAK': b'x' * 100, 'ENGLISH.PAK': b'x' * 100}})); hw.ms(1500)
+    if not hw.osd_on: hw.pad(1 << 10 | 1 << 6); hw.pad(0); hw.ms(60)
+    hw.key(ENTER); hw.ms(300); t = hw.text(); hw.show('19 dune')
+    check('Dune II' in t[1] and not 'Dune' in t[2], 'Dune II is found, once')
+    hw.key(ENTER); hw.ms(1500)
+    a = bytes(hw.sram[0x480:0x800]).split(b'\0')[0].decode()
+    check('data=/nextdosvault/dune2/dune.pak\n' in a.lower() and 'saves=/nextdosvault/dune2/saves/dune' in a.lower(), 'its arguments: ' + a.replace('\n', ' '))
+    # Command & Conquer: found by its first file, and it asks for the Pi
+    cnc = open(os.path.join(TOP, 'game', 'bin', 'cnc.bin'), 'rb').read()
+    hw = HW(vault({'machines': {'nextdosvault': {'games': {'cnc.bin': cnc}}}, 'cnc': {'CONQUER.MIX': b'x' * 100, 'LOCAL.MIX': b'x' * 100}})); hw.ms(1500)
+    if not hw.osd_on: hw.pad(1 << 10 | 1 << 6); hw.pad(0); hw.ms(60)
+    hw.key(ENTER); hw.ms(300); t = hw.text(); hw.show('19 cnc')
+    check('Command & Conquer' in t[1] and not 'Command' in t[2], 'Command & Conquer is found, once')
+    hw.key(ENTER); hw.ms(3000)
+    a = bytes(hw.sram[0x480:0x800]).split(b'\0')[0].decode()
+    check('data=/nextdosvault/cnc/conquer.mix\n' in a.lower() and 'saves=/nextdosvault/cnc/saves' in a.lower(), 'its arguments: ' + a.replace('\n', ' '))
+    # Red Alert: found by the program's own file, once (the CDs' files are in folders)
+    ra = open(os.path.join(TOP, 'game', 'bin', 'redalert.bin'), 'rb').read()
+    hw = HW(vault({'machines': {'nextdosvault': {'games': {'redalert.bin': ra, 'cnc.bin': cnc}}}, 'cnc': {'CONQUER.MIX': b'x' * 100}, 'redalert': {'REDALERT.MIX': b'x' * 100, 'allied': {'MAIN.MIX': b'x' * 100}}})); hw.ms(1500)
+    if not hw.osd_on: hw.pad(1 << 10 | 1 << 6); hw.pad(0); hw.ms(60)
+    hw.key(ENTER); hw.ms(300); t = hw.text(); hw.show('21 redalert')
+    r = [i for i, l in enumerate(t) if 'Red Alert' in l]
+    check(len(r) == 1 and any('Command & Conquer' in l for l in t), 'Red Alert is found, once, beside Command & Conquer')
+    for _ in range(r[0] - 1): hw.key(DOWN); hw.ms(60)
+    hw.key(ENTER); hw.ms(3000)
+    a = bytes(hw.sram[0x480:0x800]).split(b'\0')[0].decode()
+    check('data=/nextdosvault/redalert/redalert.mix\n' in a.lower() and 'saves=/nextdosvault/redalert/saves' in a.lower(), 'its arguments: ' + a.replace('\n', ' '))
+    # Pinball Fantasies: in a folder of the pinball games' own
+    pin = open(os.path.join(TOP, 'game', 'bin', 'fantasies.bin'), 'rb').read()
+    hw = HW(vault({'machines': {'nextdosvault': {'games': {'fantasies.bin': pin}}}, 'pinball': {'fantasies': {'INTRO.PRG': b'x' * 100, 'TABLE1.PRG': b'x' * 100}}})); hw.ms(1500)
+    if not hw.osd_on: hw.pad(1 << 10 | 1 << 6); hw.pad(0); hw.ms(60)
+    hw.key(ENTER); hw.ms(300); t = hw.text(); hw.show('20 fantasies')
+    check('Pinball Fantasies' in t[1] and not 'Pinball' in t[2], 'Pinball Fantasies is found, once')
+    hw.key(ENTER); hw.ms(3000)
+    a = bytes(hw.sram[0x480:0x800]).split(b'\0')[0].decode()
+    check('data=/nextdosvault/pinball/fantasies/intro.prg\n' in a.lower() and 'saves=/nextdosvault/pinball/saves/' in a.lower(), 'its arguments: ' + a.replace('\n', ' '))
+    # Pinball Dreams, beside it
+    pin2 = open(os.path.join(TOP, 'game', 'bin', 'dreams.bin'), 'rb').read()
+    hw = HW(vault({'machines': {'nextdosvault': {'games': {'fantasies.bin': pin, 'dreams.bin': pin2}}}, 'pinball': {'fantasies': {'INTRO.PRG': b'x' * 100}, 'dreams': {'PD.EXE': b'x' * 100}}})); hw.ms(1500)
+    if not hw.osd_on: hw.pad(1 << 10 | 1 << 6); hw.pad(0); hw.ms(60)
+    hw.key(ENTER); hw.ms(300); t = hw.text(); hw.show('20 dreams')
+    check('Pinball Dreams' in t[1] and 'Pinball Fantasies' in t[2] and 'Pinball' not in t[3], 'both pinball games are found, once each')
+    hw.key(ENTER); hw.ms(3000)
+    a = bytes(hw.sram[0x480:0x800]).split(b'\0')[0].decode()
+    check('data=/nextdosvault/pinball/dreams/pd.exe\n' in a.lower() and 'saves=/nextdosvault/pinball/saves/' in a.lower(), 'its arguments: ' + a.replace('\n', ' '))
+    # Descent and Descent 2: each found once, and an add-on mission is offered
+    d1, d2 = (open(os.path.join(TOP, 'game', 'bin', n + '.bin'), 'rb').read() for n in ('descent', 'descent2'))
+    hw = HW(vault({'machines': {'nextdosvault': {'games': {'descent.bin': d1, 'descent2.bin': d2}}},
+                   'descent': {'DESCENT.HOG': b'x' * 100, 'DESCENT.PIG': b'x' * 100}, 'descent2': {'DESCENT2.HOG': b'x' * 100, 'MINES.MN2': b'x' * 100, 'MINES.HOG': b'x' * 100}})); hw.ms(1500)
+    if not hw.osd_on: hw.pad(1 << 10 | 1 << 6); hw.pad(0); hw.ms(60)
+    hw.key(ENTER); hw.ms(300); t = hw.text(); hw.show('19 descent')
+    check('Descent' in t[1] and 'Descent 2' in t[2] and 'Descent' not in t[3], 'Descent and Descent 2 are found, once each')
+    hw.key(DOWN); hw.ms(60); hw.key(ENTER); hw.ms(3000)
+    a = bytes(hw.sram[0x480:0x800]).split(b'\0')[0].decode()
+    check('data=/nextdosvault/descent2/descent2.hog\n' in a.lower() and 'saves=/nextdosvault/descent2/saves' in a.lower(), 'its arguments: ' + a.replace('\n', ' '))
     # each game its own actions and settings: Duke's jump and crouch, then Wolfenstein, and Duke again
     card5 = vault({'machines': {'nextdosvault': {'games': {'wolf.bin': wolf, 'duke.bin': duke}}}, 'wolf3d': {'VSWAP.WL6': b'x' * 100}, 'duke3d': {'DUKE3D.GRP': b'x' * 100}})
     BIT = {n: 1 << (4 + i) for i, n in enumerate(('B', 'C', 'Z', 'Y', 'X', 'A', 'Start'))}; BIT['Mode'] = 1 << 22
@@ -439,13 +496,13 @@ if __name__ == '__main__':
     hw = HW(cardp); hw.ms(1200); hw.key(UP, UP, UP); hw.ms(40); check('Pi link test' in hw.text()[hw.text().index(next(l for l in hw.text() if 'Pi link' in l))], 'the Pi link test is on the main page')
     hw.key(ENTER); hw.ms(800); t = hw.text(); hw.show('22 no pi')
     check(any('No Pi found' in l for l in t), 'without a Pi it says so')
-    hw.key(ESC); hw.ms(60); check(hw.text()[0].strip().startswith('NEXTDOSVAULT 0.85'), 'Esc goes back to the menu')
+    hw.key(ESC); hw.ms(60); check(hw.text()[0].strip().startswith('NEXTDOSVAULT 1.02'), 'Esc goes back to the menu')
     hw = HW(cardp); hw.pi = PiModel(); hw.ms(1200); hw.key(UP, UP, UP, ENTER); hw.ms(20000); t = hw.text(); hw.show('23 pi link test')
     print('\n'.join(t))
     check(hw.pi.file == pib, 'the program reaches the Pi whole (%d of %d bytes)' % (len(hw.pi.file), len(pib)))
     check(hw.pi.started == 1 and sum(l.endswith('10us') for l in t) == 8 and all(l.split()[-2] == '0' for l in t if l.endswith('10us')), 'logged in, started, eight runs shown')
     check(all('  4.80     0      10us' in l for l in t if l.endswith('10us')), 'the speed worked out: words x 2 bytes x 48 MHz / clocks')
     check(not hw.pi.armed, 'the Pi program is stopped afterwards (Ctrl-C) and the link let go')
-    hw.key(ESC); hw.ms(60); check(hw.text()[0].strip().startswith('NEXTDOSVAULT 0.85'), 'and back to the menu')
+    hw.key(ESC); hw.ms(60); check(hw.text()[0].strip().startswith('NEXTDOSVAULT 1.02'), 'and back to the menu')
     print('\n%s' % ('ALL GOOD' if not bad else 'WRONG: ' + '; '.join(bad)))
     sys.exit(bool(bad))

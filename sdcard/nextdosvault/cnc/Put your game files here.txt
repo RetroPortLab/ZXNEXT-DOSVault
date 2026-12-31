@@ -1,0 +1,10 @@
+Put the files of your Command & Conquer (the PC version of 1995, on two CDs) here.
+From either CD into this folder:
+  CONQUER.MIX, DESERT.MIX, TEMPERAT.MIX, WINTER.MIX, SOUNDS.MIX and SCORES.MIX
+  SPEECH.MIX from the CD's AUD1 folder
+  LOCAL.MIX and TRANSIT.MIX from the CD's INSTALL folder
+Then GENERAL.MIX and MOVIES.MIX of the GDI CD into the gdi folder, and those of the
+Nod CD into the nod folder. The films are large (about 420 MB a CD): without
+MOVIES.MIX the game plays without them.
+This game needs the Pi Zero.
+Saved games are kept here too, in saves.

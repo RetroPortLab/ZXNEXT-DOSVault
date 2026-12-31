@@ -691,3 +691,28 @@ the path. About 900 LUTs and 1 block RAM (48/50).
 - f2bgl changes: mixer.cpp frees in mixBuf deferred (Mixer::reap in the main loop); util.cpp error() goes to ng_exit with its text; cutscene.cpp PC films only.
 - Card: \NEXTDOSVault\fadeblack\DATA\PLAYER.INI (+ TEXT, VOICE); saves in the menu's saves folder. fw BINS_MAX 12 -> 16 (11 programs now).
 - Not yet run with the game's data: the renderer was checked on the PC with a test scene (sim: the program starts and reports missing data).
+
+## 0.98: Descent and Descent II
+- `game/descent/` (both games; `game/descent2/` only has the second's lists): Parallax's source as kept by Chocolate Descent (github.com/InsanityBringer/ChocolateDescent, 03cfb6e; `engine/`, changes marked NEXTVAULT or NEXTDOSVAULT). Licence: Parallax's, non-commercial only; D1X's for the film player; MIT for Chocolate Descent's parts (`engine/copying.txt`, shipped as LICENSE.txt). D1X's asks that a modified version's source is public.
+- `next_draw.cpp`: walls, flat and scaled pictures on the span engine (light per pixel: COUNT bit 19), pictures in 4 KB SRAM pages filled from the Pi's memory. See-through is 255 in Descent and 0 in the unit, so pictures and tables are kept turned round. `nounit=1` draws with the engine's own.
+- `next_models.cpp`: robots' models laid out again with their words aligned. `next_sound.cpp`: 32 voices. `next_music.cpp`: HMP songs from the file. `next_files.cpp`: files.txt in saves lists what the game asks lists of (pilots, demos, missions chosen so far).
+- Memory: 24 KB blocks and larger, and `NEXT_IN_PI` tables, are in the Pi's memory (GAME_FLAGS 33); pager pool 512 KB (32 sets).
+- Esc in a game opens a menu (back, save, load, options, leave). No multiplayer, no CD music.
+- Test args: level= demo= mission= win= god= diff= perf= nounit= (next_test.cpp).
+
+## 0.99: Pinball Dreams
+- `game/dreams/`: the first DOS edition's (1993) tables. `engine/` is pinball-dreams-native's Go program (github.com/voobrazimoe/pinball-dreams-native, MIT) turned into C++ by a small translator (files with a "Made from" line), with `machine.*` (registers, planes side by side), `sprites.cpp` and `records.cpp` written by hand. It works on the DOS program's memory; the data comes from the player's PD.EXE.
+- `records.cpp`: the 1993 PD.EXE to the layout the engine expects (the 1995 Deluxe edition's). Sites of pointers: `sites.inc`. Deluxe's own PD.EXE is not taken.
+- `next_table.cpp`: int 21h (files, memory), int 66h (sound driver, on Fantasies' MusicDriver), keys, 70.086 frames a second. `next_menu.cpp`: slides and menu.
+- One change to the rules: booster points go to the score, as in 1993's program (Deluxe's adds them 4 bytes too far).
+- Checked against the original PD.EXE in an emulator (Unicorn), same keys frame by frame: state, ball, scroll, score, seeds and sound calls the same in 4 tables, 19 runs, 820,000 frames (with the original's pauses before a ball: `slow=1`; without it a ball is served at once).
+- Test args: table= slow=1 noslides=1 perf=1.
+
+## 1.00: Command & Conquer: Red Alert
+- `game/redalert/`: Vanilla Conquer 9103a8e's `redalert/` (GPL-3 with EA's additional terms) in `ra/`, changes marked NEXTVAULT; it shares `game/cnc/common/`, `next_main.cpp` and `next_net.cpp` with Command & Conquer, each game with its own `next_game.h`. The DOS picture (320x200, LORES).
+- Memory: 700 KB of the SRAM is kept for blocks under 16 KB (KEEP), the others go to the Pi. The map's cells are 64 bytes, laid out 8x8 to a page, or big missions spent their time swapping pages.
+- `next_align.c`, `next_trap.S`: misaligned loads and stores (packed classes) are done in the trap, from Magic Carpet's. Saves: a faster LCW_Comp and writes gathered in 4 KB.
+- Speed in sim: most missions 17-21 turns a second (21 is full speed), the biggest (Allied 14, Soviet 12 and 14, ants 4) 8-12.
+- Online: the lobby relay as game "RA1". Two players, same state in every turn compared.
+- Command & Conquer: without SCORES.MIX it no longer stops at the start of a mission.
+- Test args: scen= win= lose= seeall= money= nofilms=1 perf= sync= auto= netserver=.

@@ -1,0 +1,8 @@
+Put these files from your copy of Descent II (the full PC version, 1.2) in this folder:
+DESCENT2.HOG, DESCENT2.HAM, DESCENT2.S11, DESCENT2.S22, ALIEN1.PIG, ALIEN2.PIG, FIRE.PIG,
+GROUPA.PIG, ICE.PIG and WATER.PIG.
+For the films, copy INTRO-H.MVL, OTHER-H.MVL, ROBOTS-H.MVL and ROBOTS-L.MVL too (or the
+ones ending in -L.MVL). Without them the game plays, but shows none.
+Add-on missions: put a mission's .MN2 and .HOG files here, then choose it as an add-on in
+the core's menu.
+Your pilots and saved games are kept here too, in saves.

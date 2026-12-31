@@ -1,0 +1,163 @@
+# NEXTDOSVAULT: the functions of ScummVM that only versions of the games for
+# other machines, or later games, would call: they end the program with a message
+# (next_main.cpp).  Made by tools/scumm_missing.py
+# GPL-3.0 or later
+	.text
+	.align 2
+next_missing:
+	mv a0, ra
+	tail next_missing_called
+	.global _ZN13PC98AudioCore12ssgSetVolumeEi
+	.set _ZN13PC98AudioCore12ssgSetVolumeEi, next_missing
+	.global _ZN13PC98AudioCore16stackUnlockMutexEv
+	.set _ZN13PC98AudioCore16stackUnlockMutexEv, next_missing
+	.global _ZN13PC98AudioCore22setSoundEffectChanMaskEi
+	.set _ZN13PC98AudioCore22setSoundEffectChanMaskEi, next_missing
+	.global _ZN13PC98AudioCore4initEv
+	.set _ZN13PC98AudioCore4initEv, next_missing
+	.global _ZN13PC98AudioCore8writeRegEhhh
+	.set _ZN13PC98AudioCore8writeRegEhhh, next_missing
+	.global _ZN13PC98AudioCore9MutexLockD1Ev
+	.set _ZN13PC98AudioCore9MutexLockD1Ev, next_missing
+	.global _ZN13PC98AudioCoreC1EPN5Audio5MixerEP21PC98AudioPluginDriverNS3_7EmuTypeE
+	.set _ZN13PC98AudioCoreC1EPN5Audio5MixerEP21PC98AudioPluginDriverNS3_7EmuTypeE, next_missing
+	.global _ZN13PC98AudioCoreD1Ev
+	.set _ZN13PC98AudioCoreD1Ev, next_missing
+	.global _ZN16MidiDriver_Casio12getBaseTempoEv
+	.set _ZN16MidiDriver_Casio12getBaseTempoEv, next_missing
+	.global _ZN16MidiDriver_Casio12processEventEamh
+	.set _ZN16MidiDriver_Casio12processEventEamh, next_missing
+	.global _ZN16MidiDriver_Casio12stopAllNotesEb
+	.set _ZN16MidiDriver_Casio12stopAllNotesEb, next_missing
+	.global _ZN16MidiDriver_Casio12stopAllNotesEhh
+	.set _ZN16MidiDriver_Casio12stopAllNotesEhh, next_missing
+	.global _ZN16MidiDriver_Casio13controlChangeEhhha
+	.set _ZN16MidiDriver_Casio13controlChangeEhhha, next_missing
+	.global _ZN16MidiDriver_Casio13mapInstrumentEhb
+	.set _ZN16MidiDriver_Casio13mapInstrumentEhb, next_missing
+	.global _ZN16MidiDriver_Casio15allocateChannelEv
+	.set _ZN16MidiDriver_Casio15allocateChannelEv, next_missing
+	.global _ZN16MidiDriver_Casio17applySourceVolumeEh
+	.set _ZN16MidiDriver_Casio17applySourceVolumeEh, next_missing
+	.global _ZN16MidiDriver_Casio17calculateVelocityEah
+	.set _ZN16MidiDriver_Casio17calculateVelocityEah, next_missing
+	.global _ZN16MidiDriver_Casio20getPercussionChannelEv
+	.set _ZN16MidiDriver_Casio20getPercussionChannelEv, next_missing
+	.global _ZN16MidiDriver_Casio21BASS_INSTRUMENT_CT460E
+	.set _ZN16MidiDriver_Casio21BASS_INSTRUMENT_CT460E, next_missing
+	.global _ZN16MidiDriver_Casio21BASS_INSTRUMENT_MT540E
+	.set _ZN16MidiDriver_Casio21BASS_INSTRUMENT_MT540E, next_missing
+	.global _ZN16MidiDriver_Casio23CASIO_CHANNEL_POLYPHONYE
+	.set _ZN16MidiDriver_Casio23CASIO_CHANNEL_POLYPHONYE, next_missing
+	.global _ZN16MidiDriver_Casio23RHYTHM_INSTRUMENT_CT460E
+	.set _ZN16MidiDriver_Casio23RHYTHM_INSTRUMENT_CT460E, next_missing
+	.global _ZN16MidiDriver_Casio23RHYTHM_INSTRUMENT_MT540E
+	.set _ZN16MidiDriver_Casio23RHYTHM_INSTRUMENT_MT540E, next_missing
+	.global _ZN16MidiDriver_Casio35INSTRUMENT_REMAPPING_MT540_TO_CT460E
+	.set _ZN16MidiDriver_Casio35INSTRUMENT_REMAPPING_MT540_TO_CT460E, next_missing
+	.global _ZN16MidiDriver_Casio4openEP10MidiDriver9MusicType
+	.set _ZN16MidiDriver_Casio4openEP10MidiDriver9MusicType, next_missing
+	.global _ZN16MidiDriver_Casio4openEv
+	.set _ZN16MidiDriver_Casio4openEv, next_missing
+	.global _ZN16MidiDriver_Casio4sendEam
+	.set _ZN16MidiDriver_Casio4sendEam, next_missing
+	.global _ZN16MidiDriver_Casio5closeEv
+	.set _ZN16MidiDriver_Casio5closeEv, next_missing
+	.global _ZN16MidiDriver_Casio6noteOnEhhha
+	.set _ZN16MidiDriver_Casio6noteOnEhhha, next_missing
+	.global _ZN16MidiDriver_Casio7mapNoteEhh
+	.set _ZN16MidiDriver_Casio7mapNoteEhh, next_missing
+	.global _ZN16MidiDriver_Casio7noteOffEhhhha
+	.set _ZN16MidiDriver_Casio7noteOffEhhhha, next_missing
+	.global _ZN16MidiDriver_Casio9metaEventEahPKht
+	.set _ZN16MidiDriver_Casio9metaEventEahPKht, next_missing
+	.global _ZN16MidiDriver_CasioC2E9MusicType
+	.set _ZN16MidiDriver_CasioC2E9MusicType, next_missing
+	.global _ZN16MidiDriver_CasioD2Ev
+	.set _ZN16MidiDriver_CasioD2Ev, next_missing
+	.global _ZN19TownsAudioInterface22setSoundEffectChanMaskEi
+	.set _ZN19TownsAudioInterface22setSoundEffectChanMaskEi, next_missing
+	.global _ZN19TownsAudioInterface4initEv
+	.set _ZN19TownsAudioInterface4initEv, next_missing
+	.global _ZN19TownsAudioInterface8callbackEiz
+	.set _ZN19TownsAudioInterface8callbackEiz, next_missing
+	.global _ZN19TownsAudioInterfaceC1EPN5Audio5MixerEP31TownsAudioInterfacePluginDriverb
+	.set _ZN19TownsAudioInterfaceC1EPN5Audio5MixerEP31TownsAudioInterfacePluginDriverb, next_missing
+	.global _ZN19TownsAudioInterfaceD1Ev
+	.set _ZN19TownsAudioInterfaceD1Ev, next_missing
+	.global _ZN22MidiDriver_Multisource12deinitSourceEh
+	.set _ZN22MidiDriver_Multisource12deinitSourceEh, next_missing
+	.global _ZN22MidiDriver_Multisource15setSourceVolumeEht
+	.set _ZN22MidiDriver_Multisource15setSourceVolumeEht, next_missing
+	.global _ZN22MidiDriver_Multisource22setInstrumentRemappingEPKh
+	.set _ZN22MidiDriver_Multisource22setInstrumentRemappingEPKh, next_missing
+	.global _ZN22MidiDriver_Multisource4sendEm
+	.set _ZN22MidiDriver_Multisource4sendEm, next_missing
+	.global _ZN22MidiDriver_Multisource7onTimerEv
+	.set _ZN22MidiDriver_Multisource7onTimerEv, next_missing
+	.global _ZN22MidiDriver_Multisource8propertyEim
+	.set _ZN22MidiDriver_Multisource8propertyEim, next_missing
+	.global _ZN3CMS6Config6createEv
+	.set _ZN3CMS6Config6createEv, next_missing
+	.global _ZN5Audio14makeAIFFStreamEPN6Common18SeekableReadStreamEN15DisposeAfterUse4FlagE
+	.set _ZN5Audio14makeAIFFStreamEPN6Common18SeekableReadStreamEN15DisposeAfterUse4FlagE, next_missing
+	.global _ZN5Audio16makeMacSndStreamEPN6Common18SeekableReadStreamEN15DisposeAfterUse4FlagE
+	.set _ZN5Audio16makeMacSndStreamEPN6Common18SeekableReadStreamEN15DisposeAfterUse4FlagE, next_missing
+	.global _ZN5Audio5Paula10clearVoiceEh
+	.set _ZN5Audio5Paula10clearVoiceEh, next_missing
+	.global _ZN5Audio5Paula10readBufferEPsi
+	.set _ZN5Audio5Paula10readBufferEPsi, next_missing
+	.global _ZN5Audio5PaulaC2EbijNS0_10FilterModeEi
+	.set _ZN5Audio5PaulaC2EbijNS0_10FilterModeEi, next_missing
+	.global _ZN5Audio5PaulaD2Ev
+	.set _ZN5Audio5PaulaD2Ev, next_missing
+	.global _ZN5Image11PICTDecoder10loadStreamERN6Common18SeekableReadStreamE
+	.set _ZN5Image11PICTDecoder10loadStreamERN6Common18SeekableReadStreamE, next_missing
+	.global _ZN5Image11PICTDecoderC1Ev
+	.set _ZN5Image11PICTDecoderC1Ev, next_missing
+	.global _ZN5Image11PICTDecoderD1Ev
+	.set _ZN5Image11PICTDecoderD1Ev, next_missing
+	.global _ZN5Video10AVIDecoderC1Ev
+	.set _ZN5Video10AVIDecoderC1Ev, next_missing
+	.global _ZN5Video16QuickTimeDecoderC1Ev
+	.set _ZN5Video16QuickTimeDecoderC1Ev, next_missing
+	.global _ZN6Common17convertBiDiStringERKNS_6StringENS_8LanguageENS_13BiDiParagraphE
+	.set _ZN6Common17convertBiDiStringERKNS_6StringENS_8LanguageENS_13BiDiParagraphE, next_missing
+	.global _ZN6Common19TextToSpeechManager6enableEb
+	.set _ZN6Common19TextToSpeechManager6enableEb, next_missing
+	.global _ZN8Graphics10FontKorean10createFontEPKc
+	.set _ZN8Graphics10FontKorean10createFontEPKc, next_missing
+	.global _ZN8Graphics13g_consolefontE
+	.set _ZN8Graphics13g_consolefontE, next_missing
+	.global _ZN8Graphics13g_sysfont_bigE
+	.set _ZN8Graphics13g_sysfont_bigE, next_missing
+	.global _ZN8Graphics14MacFontManager11getFontNameERKNS_7MacFontE
+	.set _ZN8Graphics14MacFontManager11getFontNameERKNS_7MacFontE, next_missing
+	.global _ZN8Graphics14MacFontManager11getFontNameEt
+	.set _ZN8Graphics14MacFontManager11getFontNameEt, next_missing
+	.global _ZN8Graphics14MacFontManager16registerFontNameEN6Common6StringEi
+	.set _ZN8Graphics14MacFontManager16registerFontNameEN6Common6StringEi, next_missing
+	.global _ZN8Graphics14MacFontManager9loadFontsEPN6Common13MacResManagerE
+	.set _ZN8Graphics14MacFontManager9loadFontsEPN6Common13MacResManagerE, next_missing
+	.global _ZN8Graphics14MacFontManagerC1EmN6Common8LanguageE
+	.set _ZN8Graphics14MacFontManagerC1EmN6Common8LanguageE, next_missing
+	.global _ZN8Graphics14MacFontManagerD1Ev
+	.set _ZN8Graphics14MacFontManagerD1Ev, next_missing
+	.global _ZN8Graphics16create_g_sysfontEv
+	.set _ZN8Graphics16create_g_sysfontEv, next_missing
+	.global _ZN8Graphics20create_g_consolefontEv
+	.set _ZN8Graphics20create_g_consolefontEv, next_missing
+	.global _ZN8Graphics20create_g_sysfont_bigEv
+	.set _ZN8Graphics20create_g_sysfont_bigEv, next_missing
+	.global _ZN8Graphics8FontSJIS10createFontEN6Common8PlatformE
+	.set _ZN8Graphics8FontSJIS10createFontEN6Common8PlatformE, next_missing
+	.global _ZN8Graphics9MacCursor14readFromStreamERN6Common18SeekableReadStreamEbhb
+	.set _ZN8Graphics9MacCursor14readFromStreamERN6Common18SeekableReadStreamEbhb, next_missing
+	.global _ZN8Graphics9MacCursorC1Ev
+	.set _ZN8Graphics9MacCursorC1Ev, next_missing
+	.global _ZN8Graphics9g_sysfontE
+	.set _ZN8Graphics9g_sysfontE, next_missing
+	.global _ZNK16MidiDriver_Casio6isOpenEv
+	.set _ZNK16MidiDriver_Casio6isOpenEv, next_missing
+	.global _ZNK8Graphics7BdfFont13getFamilyNameEv
+	.set _ZNK8Graphics7BdfFont13getFamilyNameEv, next_missing

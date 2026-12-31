@@ -14,6 +14,9 @@
 #ifdef NEXT_ONLY_V7
 #include "scumm/scumm.h"
 #endif
+#ifdef NEXT_OTHER_ENGINE
+#include "backends/keymapper/keymapper.h"
+#endif
 #include "common/queue.h"
 #include "common/rect.h"
 #include "common/textconsole.h"
@@ -116,7 +119,12 @@ public:
 	void resetQuit() override { g_nextQuit = false; }
 	void clear();                          // what the player did so far is not wanted
 
+#ifdef NEXT_OTHER_ENGINE                       // (0.96: named sets of keys, to switch off and on)
+	Common::Keymapper *getKeymapper() override { return &_keymapper; }
+	Common::Keymapper _keymapper;
+#else
 	Common::Keymapper *getKeymapper() override { return nullptr; }
+#endif
 	Common::Keymap *getGlobalKeymap() override { return nullptr; }
 
 	void read();                           // what waits at the hardware
@@ -141,6 +149,9 @@ private:
 #endif
 };
 
+#ifdef NEXT_OTHER_ENGINE
+uint32 (*g_nextKeyAction)(const Common::KeyState &key);
+#endif
 static NextEvents *_events;
 static Common::EventObserver *_observer;       // (Rebel Assault looks at the events before the engine does)
 
@@ -286,6 +297,17 @@ void NextEvents::key(int code, bool down, bool repeat) {
 		e.type = down ? EVENT_CUSTOM_ENGINE_ACTION_START : EVENT_CUSTOM_ENGINE_ACTION_END;
 		e.customType = Scumm::kScummActionInsaneCheat;
 		_queue.push(e);
+	}
+#endif
+#ifdef NEXT_OTHER_ENGINE
+	if (g_nextKeyAction && !repeat) {
+		const uint32 action = g_nextKeyAction(k);
+		if (action) {
+			e.type = down ? EVENT_CUSTOM_ENGINE_ACTION_START : EVENT_CUSTOM_ENGINE_ACTION_END;
+			e.customType = action;
+			_queue.push(e);
+			return;
+		}
 	}
 #endif
 	e.type = down ? EVENT_KEYDOWN : EVENT_KEYUP;
@@ -628,6 +650,15 @@ private:
 };
 
 void NextSystem::updateScreen() {
+#ifdef NEXT_OTHER_ENGINE                        // (a test, mem=1: the memory that is free, as it shrinks)
+	{
+		extern int nextHeapFreeNow();
+		static int least = 0x7FFFFFFF;
+		static const bool on = ng_arg("mem", 0) != nullptr;
+		if (on && nextHeapFreeNow() < least - 16384)
+			nextLog("memory: %d KB free", (least = nextHeapFreeNow()) >> 10);
+	}
+#endif
 	nextSoundPump();
 	_events->read();
 	const bool moved = _cursor.shown && (_cursor.x != _shownX || _cursor.y != _shownY);

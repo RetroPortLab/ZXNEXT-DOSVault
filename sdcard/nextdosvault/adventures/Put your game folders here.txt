@@ -1,0 +1,22 @@
+More adventures go here, each game in a folder of its own. Call the folders
+what you like: the names are what the list on screen shows. For example:
+
+  adventures\Beneath a Steel Sky\    (SKY.DNR and SKY.DSK)
+  adventures\Simon the Sorcerer\     (GAMEPC, SIMON.GME, SIMON.VOC and the rest)
+  adventures\Simon the Sorcerer 2\   (GSPTR30 or GAME32, SIMON2.GME and the rest)
+
+  adventures\Lure of the Temptress\   (DISK1.VGA to DISK4.VGA)
+  adventures\DreamWeb\                (every DREAMWEB.* file)
+  adventures\Kyrandia\                (every file of The Legend of Kyrandia)
+  adventures\Kyrandia 2\              (The Hand of Fate: from the CD, the files
+                                       in its HOF_CD folder)
+
+Also runs Elvira 1 and 2, Waxworks and Kyrandia 3, Malcolm's Revenge (PC
+versions).
+
+Leave sky.cpt, lure.dat and kyra.dat in this folder: Beneath a Steel Sky, Lure
+of the Temptress and the Kyrandia games need them (they come from ScummVM).
+
+The main menu gets "Adventures", which opens a list of the games it finds here,
+and "Legend of Kyrandia" for the Kyrandia games.
+Saved games are kept in a saves folder inside each game's folder.

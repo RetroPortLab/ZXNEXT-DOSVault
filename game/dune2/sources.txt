@@ -1,0 +1,14 @@
+dune2/engine/*.c
+dune2/engine/audio/*.c
+dune2/engine/codec/*.c
+dune2/engine/gui/*.c
+dune2/engine/input/*.c
+dune2/engine/os/*.c
+dune2/engine/pool/*.c
+dune2/engine/saveload/*.c
+dune2/engine/script/*.c
+dune2/engine/table/*.c
+dune2/scummvm/*.cpp
+port/i_gmmusic.c
+port/opl_next.c
+port/midi_stream.c

@@ -1,0 +1,1 @@
+-Idreams -Ifantasies/std -Ifantasies -std=gnu++20 -fno-strict-aliasing -fwrapv -DNEXTDOSVAULT -Wno-unused-function -Wno-comment -Wno-narrowing -Wno-unused-variable

@@ -1,0 +1,105 @@
+# NEXTDOSVAULT: the functions of ScummVM that only versions of the games for
+# other machines, or later games, would call: they end the program with a message
+# (next_main.cpp).  Made by tools/scumm_missing.py
+# GPL-3.0 or later
+	.text
+	.align 2
+next_missing:
+	mv a0, ra
+	tail next_missing_called
+	.global _ZN10MidiParser18createParser_XMIDIEPFvhPvES0_i
+	.set _ZN10MidiParser18createParser_XMIDIEPFvhPvES0_i, next_missing
+	.global _ZN10MidiParser20defaultXMidiCallbackEhPv
+	.set _ZN10MidiParser20defaultXMidiCallbackEhPv, next_missing
+	.global _ZN22MidiDriver_Multisource15setSourceVolumeEht
+	.set _ZN22MidiDriver_Multisource15setSourceVolumeEht, next_missing
+	.global _ZN22MidiDriver_Multisource20setControllerDefaultENS_21ControllerDefaultTypeE
+	.set _ZN22MidiDriver_Multisource20setControllerDefaultENS_21ControllerDefaultTypeE, next_missing
+	.global _ZN4Kyra13SoundPC98_LoKC1EPNS_13KyraEngine_v1EPN5Audio5MixerE
+	.set _ZN4Kyra13SoundPC98_LoKC1EPNS_13KyraEngine_v1EPN5Audio5MixerE, next_missing
+	.global _ZN4Kyra14SoundAmiga_LoKC1EPNS_13KyraEngine_v1EPN5Audio5MixerE
+	.set _ZN4Kyra14SoundAmiga_LoKC1EPNS_13KyraEngine_v1EPN5Audio5MixerE, next_missing
+	.global _ZN4Kyra14SoundTowns_LoKC1EPNS_13KyraEngine_v1EPN5Audio5MixerE
+	.set _ZN4Kyra14SoundTowns_LoKC1EPNS_13KyraEngine_v1EPN5Audio5MixerE, next_missing
+	.global _ZN4Kyra17SoundTownsPC98_v2C1EPNS_13KyraEngine_v1EPN5Audio5MixerE
+	.set _ZN4Kyra17SoundTownsPC98_v2C1EPNS_13KyraEngine_v1EPN5Audio5MixerE, next_missing
+	.global _ZN4Kyra8SoundMacC1EPNS_13KyraEngine_v1EPN5Audio5MixerE
+	.set _ZN4Kyra8SoundMacC1EPNS_13KyraEngine_v1EPN5Audio5MixerE, next_missing
+	.global _ZN5Audio28MidiDriver_Miles_MIDI_createE9MusicTypeRKN6Common4PathE
+	.set _ZN5Audio28MidiDriver_Miles_MIDI_createE9MusicTypeRKN6Common4PathE, next_missing
+	.global _ZN5Video12VideoDecoder10AudioTrack11pauseInternEb
+	.set _ZN5Video12VideoDecoder10AudioTrack11pauseInternEb, next_missing
+	.global _ZN5Video12VideoDecoder10AudioTrackC2EN5Audio5Mixer9SoundTypeE
+	.set _ZN5Video12VideoDecoder10AudioTrackC2EN5Audio5Mixer9SoundTypeE, next_missing
+	.global _ZN5Video12VideoDecoder10getPaletteEv
+	.set _ZN5Video12VideoDecoder10getPaletteEv, next_missing
+	.global _ZN5Video12VideoDecoder10seekInternERKN5Audio9TimestampE
+	.set _ZN5Video12VideoDecoder10seekInternERKN5Audio9TimestampE, next_missing
+	.global _ZN5Video12VideoDecoder11seekToFrameEj
+	.set _ZN5Video12VideoDecoder11seekToFrameEj, next_missing
+	.global _ZN5Video12VideoDecoder15decodeNextFrameEv
+	.set _ZN5Video12VideoDecoder15decodeNextFrameEv, next_missing
+	.global _ZN5Video12VideoDecoder21setVideoCodecAccuracyEN5Image13CodecAccuracyE
+	.set _ZN5Video12VideoDecoder21setVideoCodecAccuracyEN5Image13CodecAccuracyE, next_missing
+	.global _ZN5Video12VideoDecoder5Track6rewindEv
+	.set _ZN5Video12VideoDecoder5Track6rewindEv, next_missing
+	.global _ZN5Video12VideoDecoder5TrackC2Ev
+	.set _ZN5Video12VideoDecoder5TrackC2Ev, next_missing
+	.global _ZN5Video12VideoDecoder5closeEv
+	.set _ZN5Video12VideoDecoder5closeEv, next_missing
+	.global _ZN5Video12VideoDecoder5startEv
+	.set _ZN5Video12VideoDecoder5startEv, next_missing
+	.global _ZN5Video12VideoDecoder6rewindEv
+	.set _ZN5Video12VideoDecoder6rewindEv, next_missing
+	.global _ZN5Video12VideoDecoder8addTrackEPNS0_5TrackEb
+	.set _ZN5Video12VideoDecoder8addTrackEPNS0_5TrackEb, next_missing
+	.global _ZN5Video12VideoDecoder8getTrackEj
+	.set _ZN5Video12VideoDecoder8getTrackEj, next_missing
+	.global _ZN5Video12VideoDecoder8loadFileERKN6Common4PathE
+	.set _ZN5Video12VideoDecoder8loadFileERKN6Common4PathE, next_missing
+	.global _ZN5Video12VideoDecoderC2Ev
+	.set _ZN5Video12VideoDecoderC2Ev, next_missing
+	.global _ZN6Common13MacResManager18openFileOrDataForkERKNS_4PathE
+	.set _ZN6Common13MacResManager18openFileOrDataForkERKNS_4PathE, next_missing
+	.global _ZN6Common13MacResManager6existsERKNS_4PathE
+	.set _ZN6Common13MacResManager6existsERKNS_4PathE, next_missing
+	.global _ZN6Common13MacResManagerC1Ev
+	.set _ZN6Common13MacResManagerC1Ev, next_missing
+	.global _ZN6Common13MacResManagerD1Ev
+	.set _ZN6Common13MacResManagerD1Ev, next_missing
+	.global _ZN6Common20createStuffItArchiveEPNS_18SeekableReadStreamEb
+	.set _ZN6Common20createStuffItArchiveEPNS_18SeekableReadStreamEb, next_missing
+	.global _ZN8Graphics8FontSJIS10createFontEN6Common8PlatformE
+	.set _ZN8Graphics8FontSJIS10createFontEN6Common8PlatformE, next_missing
+	.global _ZNK5Video12VideoDecoder10AudioTrack10endOfTrackEv
+	.set _ZNK5Video12VideoDecoder10AudioTrack10endOfTrackEv, next_missing
+	.global _ZNK5Video12VideoDecoder10VideoTrack10endOfTrackEv
+	.set _ZNK5Video12VideoDecoder10VideoTrack10endOfTrackEv, next_missing
+	.global _ZNK5Video12VideoDecoder10endOfVideoEv
+	.set _ZNK5Video12VideoDecoder10endOfVideoEv, next_missing
+	.global _ZNK5Video12VideoDecoder10isSeekableEv
+	.set _ZNK5Video12VideoDecoder10isSeekableEv, next_missing
+	.global _ZNK5Video12VideoDecoder11getDurationEv
+	.set _ZNK5Video12VideoDecoder11getDurationEv, next_missing
+	.global _ZNK5Video12VideoDecoder11needsUpdateEv
+	.set _ZNK5Video12VideoDecoder11needsUpdateEv, next_missing
+	.global _ZNK5Video12VideoDecoder12getSoundTypeEv
+	.set _ZNK5Video12VideoDecoder12getSoundTypeEv, next_missing
+	.global _ZNK5Video12VideoDecoder12isRewindableEv
+	.set _ZNK5Video12VideoDecoder12isRewindableEv, next_missing
+	.global _ZNK5Video12VideoDecoder13getFrameCountEv
+	.set _ZNK5Video12VideoDecoder13getFrameCountEv, next_missing
+	.global _ZNK5Video12VideoDecoder19FixedRateVideoTrack11getDurationEv
+	.set _ZNK5Video12VideoDecoder19FixedRateVideoTrack11getDurationEv, next_missing
+	.global _ZNK5Video12VideoDecoder19FixedRateVideoTrack12getFrameTimeEj
+	.set _ZNK5Video12VideoDecoder19FixedRateVideoTrack12getFrameTimeEj, next_missing
+	.global _ZNK5Video12VideoDecoder19FixedRateVideoTrack21getNextFrameStartTimeEv
+	.set _ZNK5Video12VideoDecoder19FixedRateVideoTrack21getNextFrameStartTimeEv, next_missing
+	.global _ZNK5Video12VideoDecoder5Track11getDurationEv
+	.set _ZNK5Video12VideoDecoder5Track11getDurationEv, next_missing
+	.global _ZNK5Video12VideoDecoder5Track12isRewindableEv
+	.set _ZNK5Video12VideoDecoder5Track12isRewindableEv, next_missing
+	.global _ZNK5Video12VideoDecoder8getWidthEv
+	.set _ZNK5Video12VideoDecoder8getWidthEv, next_missing
+	.global _ZNK5Video12VideoDecoder9getHeightEv
+	.set _ZNK5Video12VideoDecoder9getHeightEv, next_missing
