@@ -182,78 +182,498 @@ The game goes on while you look at the options. To leave, choose **Abort mission
 
 ## Using it
 
-**Open the menu:** F12 on a PS/2 keyboard, EXTEND + ENTER on the Next's keyboard, Start + Z on a Mega Drive pad, or the Drive button. A running game pauses while the menu is open, unless others are playing in it.
+**Open the menu:** EXTEND + ENTER on the Next's keyboard, F12 on a PS/2 keyboard, Start + Z on a Mega Drive pad, or the Next's Drive button. Go to **Game** and press Enter on the one you want to play. A running game pauses while the menu is open, unless others are playing in it.
 
-**Main menu:**
-- **Game:** the games found on your SD card. Enter starts one.
-- **Add-on 1, Add-on 2:** extra levels for the game (`.wad` or `.deh` files). Press left to take one out.
-- **Start the game**
-- **Game options:** always run, screen size and detail.
-- **Controls:** Mega Drive pads on or off, which port is player 1, and **Buttons**, the pad's buttons for the chosen game. Mouse on or off, and its speed.
-- **Picture:** HDMI at 720p or 480p, 4:3 or square pixels, scanlines, brightness from -4 to +4, vsync (stops the picture tearing, and can slow busy scenes a little), the VGA connector (as the Next is set up, 31 kHz, or 15 kHz RGB), and the frame rate.
-- **Sound:** the music as AdLib or General MIDI, and its instruments, music and effects volume, then the sound's colour. **AdLib** is wide stereo, or as it was on one chip. **Reverb** and **Chorus** are off, light, medium or strong: set both to off for the dry sound of the old cards. **Bass** and **Treble** go from -8 to +8 dB. Below them are a low-pass filter for a softer sound, stereo or mono, and HDMI sound on or off.
-- **Internet game:** play Doom, Heretic, Hexen or Strife with others: see "Playing over the internet" above.
-- **At start:** the last game, or this menu.
+Click a heading below to open it.
 
-Brightness, the volumes, AdLib or General MIDI, add-ons, the mouse and everything in Game options and Buttons are kept separately for each game. The rest is shared by all of them.
+### The core
 
-**Choosing the pad's buttons:**
+<details>
+<summary><b>The menu</b></summary>
+
+| Menu | What is in it |
+| --- | --- |
+| **Game** | The games found on your SD card. Enter starts one |
+| **Add-on 1, Add-on 2** | Extra levels for the game. Press left to take one out |
+| **Start the game** | Starts the chosen game, or starts it again |
+| **Game options** | Always run, screen size and detail. Low detail is faster |
+| **Controls** | Mega Drive pads on or off, which port is player 1, the pad's buttons, mouse on or off, and its speed |
+| **Picture** | HDMI at 720p or 480p, 4:3 or square pixels, scanlines (at 720p), brightness, vsync, and the VGA connector: as the Next is set up, 31 kHz, or 15 kHz RGB. The VGA connector is off while HDMI is at 720p |
+| **Sound** | AdLib or General MIDI music, its instruments, music and effects volume, wide or original AdLib, reverb, chorus, bass, treble, low-pass filter, stereo or mono, and HDMI sound on or off |
+| **Internet game** | Play with others: see [Playing over the internet](#playing-over-the-internet) |
+| **At start** | Start with the last game, or with this menu |
+
+- **Vsync** stops the picture tearing, and can slow busy scenes a little.
+- For the dry sound of the old cards, set **Reverb** and **Chorus** to off.
+- Brightness, the volumes, AdLib or General MIDI, add-ons, the mouse, the game options and the pad's buttons are kept separately for each game. The rest is shared by all of them.
+
+</details>
+
+<details>
+<summary><b>The keyboard and the Next's buttons</b></summary>
+
+The game lists below use the names of the Next's keys. On a PS/2 keyboard:
+
+| Next | PS/2 keyboard |
+| --- | --- |
+| CAPS SHIFT | Shift |
+| SYMBOL SHIFT | Ctrl |
+| GRAPH | Alt |
+| CAPS LOCK | Tab |
+| BREAK or EDIT | Esc |
+| DELETE | Backspace |
+| EXTEND + 1 to 0 | F1 to F10 |
+| EXTEND + V, B, N, M | / \ [ ] |
+| EXTEND + C | `` ` `` |
+
+| The Next's buttons | |
+| --- | --- |
+| Drive | opens the menu |
+| NMI | Esc |
+| Reset | starts the game again. Hold it for two seconds to go back to the Next |
+
+</details>
+
+<details>
+<summary><b>Changing the pad's buttons</b></summary>
+
 1. Choose the game in **Game**, then open the menu again and go to **Controls**, then **Buttons**. It lists everything that game can do.
 2. Go to an action, press Enter, then press the pad button you want. If another action had that button, the two change places.
-3. For two buttons together, hold the Strafe button and press the other one. The list shows it as, for example, Y+X.
+3. In games with a Strafe button, you can use two buttons together: hold Strafe and press the other one. The list shows it as, for example, Y+X.
 4. Left takes the button off an action. **Default buttons**, at the end of the list, puts them all back for this game.
 
-**The pad, unless you change it:** B fires, C opens doors, A runs, Y strafes, X and Z change weapon, Mode shows the map, Start opens the game's own menu.
+The game lists below show the buttons as they are before you change them. The D-pad does the same as the cursor keys.
 
-**In the games' own menus:** up and down choose, Fire or Enter accepts (and means yes to a question), the Use button goes back (and means no), Start or Esc closes. Saving with the pad names the saved game after its level.
+</details>
 
-**Keyboard and mouse in Doom:** the cursor keys or W A S D move, Ctrl fires, Space or E opens doors, Shift runs, Alt strafes, 1 to 7 choose a weapon, Tab shows the map. The left mouse button fires.
+### Doom and other shooters
 
-**Heretic:** the same, and for the things you carry: ; and ' choose one and Enter uses it. On the pad, hold Strafe (Y) and press X or Z to choose, and C to use. Page Up and Insert fly up and down, Page Down and Delete look up and down, and Home and End level out again.
+In the menus of Doom, Heretic, Hexen and Strife, up and down choose, Fire or Enter accepts (and means yes to a question), Use goes back (and means no), and Start or BREAK closes. Saving with the pad names the saved game after its level.
 
-**Hexen:** the same as Heretic, and / jumps. On the pad, X jumps and Z goes to the next weapon. Deathkings of the Dark Citadel (`hexdd.wad`) goes in the `hexen` folder: choose Hexen as the game and `hexdd.wad` as an add-on.
+<details>
+<summary><b>Doom, Doom II, Final Doom, Freedoom</b></summary>
 
-**Strife:** Space or E talks to people, and up, down and Enter choose what to say. / jumps, ; and ' choose a thing you carry, Enter uses it and Backspace drops it. O shows your mission, Z what you carry and K your keys. On the pad, X jumps, Z goes to the next weapon and C talks; hold Strafe (Y) and press X or Z to choose a thing you carry, C to use it, or Mode to see your mission. A new game asks for a name: Fire takes the one offered.
+| | Keyboard | Pad |
+| --- | --- | --- |
+| Move | cursor keys, or W A S D | D-pad |
+| Fire | SYMBOL SHIFT, or left mouse button | B |
+| Open doors, use | Space or E | C |
+| Run | CAPS SHIFT | A |
+| Strafe (hold) | GRAPH | Y |
+| Weapons | 1 to 7 | X and Z |
+| Map | CAPS LOCK | Mode |
+| Game's menu | BREAK | Start |
 
-**Wolfenstein 3D and Spear of Destiny:** the cursor keys or W A S D move, Ctrl fires, Space or E opens doors and pushes walls, Shift runs, Alt strafes, 1 to 4 or [ and ] choose a weapon. F2 saves, F3 loads. On the pad the buttons are the same as in Doom; in these games' own menus Fire or the Use button accepts, and Start goes back. Their music is always AdLib. Their own Sound menu can switch the effects to the PC speaker.
+</details>
 
-**Duke Nukem 3D:** the cursor keys or W A S D move, Ctrl fires, Space or E opens doors and presses switches, Shift runs, Alt strafes, / or Q jumps, Z crouches, 1 to 0 choose a weapon, and P and ] go to the one before and after. ; and ' choose a thing you carry and Enter uses it. Page Up and Page Down look up and down, Tab shows the map, F2 saves and F3 loads. The mouse fires with the left button, jumps with the right one and opens with the middle one. On the pad, X jumps and Z goes to the next weapon; hold Strafe (Y) and press X to crouch for as long as you hold them, Z to choose a thing you carry, or C to use it.
+<details>
+<summary><b>Heretic</b></summary>
 
-**Theme Park:** a mouse is best, but a pad is enough. On the pad, the directions move the pointer (faster the longer you hold them), B is the left mouse button, C the right one, A cancels, Start is Enter, Z opens and closes the park, and Y and X make time go slower and faster. On the keyboard, the cursor keys move the view, the keypad's 0 and full stop are the mouse's buttons, O opens and closes the park, P pauses, + and - change the speed, and F5, F6 and F7 list the shops, rides and staff. Click at the very top of the screen for the game's own menu, which has ten places for saved games, or use Alt + S to save and Alt + L to load. At the fastest speed a full park is drawn less smoothly.
+As in Doom, and:
 
-**Quake:** the cursor keys move, Ctrl fires, Space jumps, Shift runs, Alt strafes, , and . step sideways, A and Z look up and down, D and C swim up and down, 1 to 8 choose a weapon, / and [ go to the next and the one before. The mouse looks around, fires with the left button and walks forward with the right one. - and = make the view smaller and bigger: smaller is quicker. Esc opens the game's own menu; F6 saves and F9 loads quickly; ` (EXTEND + C on the Next's keyboard) opens the console. On the pad, B fires, C jumps, A runs, Y strafes, Z goes to the next weapon and X to the one before.
+| | Keyboard | Pad |
+| --- | --- | --- |
+| Choose a thing you carry | ; and ' | Y + X, Y + Z |
+| Use it | Enter | Y + C |
+| Fly up, down | Page Up, Insert | |
+| Look up, down | Page Down, Delete | |
+| Level out again | Home, End | |
 
-**Fade to Black:** the cursor keys move Conrad, SYMBOL SHIFT shoots, GRAPH draws and puts away the gun, CAPS SHIFT walks (and steps sideways with the gun out), Space opens doors, presses switches and talks, Enter reloads, J jumps, I shows what you carry, CAPS LOCK changes the group of things and U uses the chosen one; 1 to 5 use the things in the first places. EDIT or BREAK opens the game's own menu, where you save and load. EXTEND + 1 turns the fog off and on, and EXTEND + 2 the shading. On the pad, B shoots, C opens and talks, Z draws the gun, Y jumps, X walks, A reloads, Mode shows what you carry and Start opens the game's menu. The music plays on the AdLib, or on the General MIDI SoundFont if you have chosen one. The core now draws most of the 3D picture itself, whole triangles at a time (walls and floors too), which makes the game faster. The drawing unit itself is quicker too (it keeps the memory busy and doesn't read the same thing twice), which also helps Tomb Raider and the Doom family. The Pi Zero now does Fade to Black's 3D maths too (where every corner of the picture lands on the screen, the light on it, and getting each triangle ready for the drawing unit) while the Next gets on with the game, so busy scenes run about twice as fast. If the Pi can't do it, the Next does it as before. New in 0.54: the drawing unit now also draws the pictures with see-through parts (the panel in the corner, the backdrop, flat objects), and the small, thin or very near triangles the Next used to draw itself, and the game carries on with its work while the unit draws, so Fade to Black runs faster again. The core, the Pi's program (`pilink.bin`) and the game must all be from 0.54 for the whole gain. New in 0.56: a fault that could freeze the machine while the Pi's memory was in use is fixed (when the Pi and the game reached the memory at the same moment, a write could go to the wrong place). New in 0.64: saving a game no longer freezes it (the save is written to the card in large pieces, not thousands of tiny ones). New in 0.66: a save's picture no longer comes out blank late in a game. For more speed still, set Game options > Detail to Low in the menu (the picture is drawn half as wide). EXTEND + 3 shows the speed line (PI is the time spent waiting for the Pi), and EXTEND + 4 starts and stops the profiler (saves\prof.bin). To save time the back of each 3D object is not drawn: if part of something ever goes missing, EXTEND + 5 draws the backs again (and turns it back off).
+The keys for flying and looking are on a PS/2 keyboard. You can give them pad buttons in **Buttons**.
 
-**Tomb Raider:** the cursor keys move Lara, SYMBOL SHIFT is action (grab, use, shoot), GRAPH or J jumps, CAPS SHIFT walks, Space draws and puts away the guns, A rolls, C looks around, EDIT or BREAK opens the inventory (save and load there) and Enter chooses in it. 5 saves quickly and 9 loads. On the pad, B is action, C jumps, Z rolls, Y looks, X walks, A draws the guns, Start opens the inventory and Mode is Enter. The films between levels are left out for now (too slow). The CD music no longer slows the game down. The core's drawing unit now draws most of Tomb Raider's walls, floors and objects whole triangles at a time, which makes it much faster. New in 0.58: this now works when you start from the title screen too (before, the level's pictures could end up in the Pi's memory, where the drawing unit can't use them, so the game was much slower), and the pink spots on Lara are gone. New in 0.59: the Pi Zero now does Tomb Raider's 3D maths too (where every corner lands on the screen, its light, and getting each triangle ready for the drawing unit) while the Next feeds the drawing unit, so the game runs faster again. It needs the Pi's program from 0.59 (`pilink.bin`, which build_all copies to the card); with an older one the Next does the maths itself as before. New in 0.60: the Pi's answers are shorter and come in fewer, bigger batches, and small, evenly lit triangles are drawn more simply, so Tomb Raider is a little faster again (it needs the Pi's program, `pilink.bin`, from 0.60; with an older one the Next does the maths). EXTEND+3 shows the frame rate and where the time goes along the top of the screen, in Tomb Raider and in Fade to Black.
+</details>
 
-**Magic Carpet:** in the menus the cursor keys move the pointer, SYMBOL SHIFT (or Enter) clicks and GRAPH is the right button; a mouse works too. The first time, choose your language and press Enter, and Enter again on the sound page. Flying: the cursor keys steer the carpet, W goes faster and S slower, A and D slide left and right, SYMBOL SHIFT or Z casts the left hand's spell and GRAPH or X the right hand's, Enter opens the spell book and map, Space flies you back after you are killed, P pauses and BREAK leaves the level. On the pad, the D-pad steers, B and C cast the left and right spells, A goes faster and X slower, Y opens the spell book and map, Z is Space, Mode pauses and Start leaves; the buttons can be changed on the Controls page. Saved games are kept in `magiccarpet\saves`. EXTEND+9 shows the frame rate along the top of the screen.
+<details>
+<summary><b>Hexen</b></summary>
 
-**System Shock:** the cursor keys move the pointer, SYMBOL SHIFT is the left button and GRAPH the right one; a mouse works too. Double-click a thing to use it or a door's button to open it, and use the right button to fire. W and S walk forward and back, A and D slide left and right, Z and C turn, Q and E lean left and right, X straightens up, R and V look up and down, T, G and B stand, crouch and lie down, and Space jumps. K makes the cursor keys walk instead, and K again gives you the pointer back. F looks around with the mouse, 2 shows the full-screen view, and BREAK opens the options, where you save and load. On the pad, the D-pad moves the pointer (Mode makes it walk instead), B and C are the left and right buttons, A walks forward and X back, Y and Z turn left and right, and Start opens the options; the buttons can be changed on the Controls page. Saved games are kept in `systemshock\saves`. EXTEND+9 with CAPS SHIFT shows the frame rate.
+As in Heretic, but on the pad X jumps and Z goes to the next weapon. On the keyboard, / jumps.
 
-**Dune II:** the cursor keys move the pointer, faster the longer you hold them; SYMBOL SHIFT is the left button and GRAPH the right one. A mouse works too. Move the pointer to the edge of the screen to scroll the map, or hold CAPS SHIFT and press the cursor keys. Click a unit or building to choose it; CAPS LOCK goes to the next one. A, M, R and G give the orders attack, move, retreat and guard. EXTEND+1 asks the Mentat, EXTEND+2 opens the options, where you save and load, and EXTEND+3 opens the building list. Space skips the films. On the pad, the D-pad moves the pointer, B and C are the left and right buttons, Z attacks, Y moves, X goes to the next unit, holding A scrolls the map with the D-pad, Start opens the options and Mode cancels; the buttons can be changed on the Controls page. The game is in the language chosen in its own setup program (kept in `DUNE.CFG`): English, French or German, and English without that file. The music plays on the AdLib, or on the General MIDI SoundFont if you have chosen one. Saved games are kept in `dune2\saves`.
+For Deathkings of the Dark Citadel, choose Hexen as the game and `hexdd.wad` as an add-on.
 
-**Command & Conquer:** the cursor keys move the pointer, faster the longer you hold them; SYMBOL SHIFT is the left button and GRAPH the right one. A mouse works too. Click a unit to choose it, or hold the left button and draw a box around several, then click where they should go or what they should attack; the right button lets them go. Move the pointer to the edge of the screen to scroll the map, or hold CAPS SHIFT and press the cursor keys. Click SIDEBAR at the top right for the building list, and "," and "." move through it. H goes to your base, S stops the chosen units, G guards, X scatters them, N goes to the next unit, E chooses all the units on the screen, and T and Y start repairing and selling. Hold C and press a number to make a team, and the number alone chooses it again. Hold C and click to fire on anything, or hold Z and click to drive over it. BREAK opens the options, where you save and load, and skips a film. On the pad, the D-pad moves the pointer, B and C are the left and right buttons, holding A scrolls the map with the D-pad and Start opens the options; the buttons can be changed on the Controls page. The game takes about 8 seconds to start. Against the computer, there are the two campaigns and the skirmish at Multiplayer game. Two to six Nexts can play each other at Multiplayer game > Internet game: see "Command & Conquer and Red Alert over the internet" above. Saved games are kept in `cnc\saves`; a save without a name is given one. EXTEND+9 with CAPS SHIFT shows the frame rate.
+</details>
 
-**Red Alert:** everything works as in Command & Conquer above: the pointer, choosing units, scrolling, the keys, the teams, the pad and the options. F also makes the chosen units keep their formation. The game takes about 20 seconds to start; BREAK skips the opening film, and any other. Choose the difficulty and then the side, Allied or Soviet. With the add-ons' files on the card, their missions are at Counterstrike and Aftermath in the menu. Against the computer there is also the skirmish at Multiplayer game, and two or more Nexts can play each other at Multiplayer game > Internet game. The biggest of the late missions run at about half speed. Saved games are kept in `redalert\saves`.
+<details>
+<summary><b>Strife</b></summary>
 
-**Pinball Fantasies:** in the menu the cursor keys choose a table, the options or Quit, and Enter accepts; 1 to 4 go straight to a table. At a table, Enter starts a game, and pressed again before the first ball is lost it adds a player; 1 to 8 start a game for that many. CAPS SHIFT is the left flipper and SYMBOL SHIFT the right one, and the left and right cursor keys work them too. Hold cursor down to pull the plunger and let go to shoot. Space nudges the table: too much and it tilts. P pauses, and while paused A changes the table's angle, S how the screen follows the ball and M turns the music off and on; the up and down cursor keys look round the table. M works during play too. BREAK leaves the table: while nobody plays, or while paused, it asks first (Y or Enter for yes); while the ball waits on the plunger it gives the game up. For a best score, type your three initials. On the pad, A or left on the D-pad is the left flipper, C or right the right one, down or Z pulls the plunger, B nudges, Start starts and adds players, Mode pauses, Y is the music and X leaves; for your initials, up and down change the letter and B takes it. The buttons can be changed on the Controls page. Options and best scores are kept in `pinball\saves`.
+As in Doom, and:
 
-**Pinball Dreams:** in the menu the cursor keys choose a table, the best scores, the options or Quit, and Enter accepts; 1 to 4 go straight to a table. The options are three or five balls, the table's angle and the music. At a table, Enter starts a game, and 1 to 8 start one for that many players. CAPS SHIFT is the left flipper and SYMBOL SHIFT the right one, and the left and right cursor keys work them too. Hold cursor down to pull the plunger and let go to shoot. Space nudges the table: too much and it tilts. P pauses, and any key goes on. M turns the music off and on. BREAK gives the game up, and while nobody plays it leaves the table: it asks first (Y or Enter for yes). For a best score, type your three initials. On the pad, A or left on the D-pad is the left flipper, C or right the right one, down or Z pulls the plunger, B nudges, Start starts a game, Mode pauses, Y is the music and X leaves; for your initials, left and right change the letter and B takes it. The buttons can be changed on the Controls page. Options and best scores are kept in `pinball\saves`.
+| | Keyboard | Pad |
+| --- | --- | --- |
+| Talk to people | Space or E, then up, down and Enter | C |
+| Jump | / | X |
+| Weapons | 1 to 7 | Z for the next |
+| Choose a thing you carry | ; and ' | Y + X, Y + Z |
+| Use it | Enter | Y + C |
+| Drop it | DELETE | |
+| Your mission | O | Y + Mode |
+| What you carry, your keys | Z, K | |
 
-**Descent and Descent II:** the cursor keys turn the ship and tip it up and down, A goes forwards and Z backwards, and Q and E bank. Hold GRAPH and press the cursor keys to slide sideways, up and down. SYMBOL SHIFT fires, Space fires a missile, F drops a flare and B a bomb. 1 to 5 choose a gun and 6 to 0 a missile. CAPS LOCK shows the map, R looks behind you, and EXTEND+3 changes the cockpit. In Descent II, S is the afterburner and H the headlight. A mouse works too. BREAK stops the game and opens a menu where you save, load, change the options and leave; a save without a name is given one. In the menus, SYMBOL SHIFT or Enter chooses. BREAK also skips a briefing or a film. On the pad, the D-pad turns, B fires, C fires a missile, Z goes forwards and Y backwards, holding X slides with the D-pad, A drops a flare, Mode shows the map and Start opens the menu; the buttons can be changed on the Controls page. The first time, the game asks for a pilot's name: press Enter to be called PILOT. An add-on mission is offered at New Game once you have chosen it in the core's menu. The games are for one player here: there are no network games. The music plays on the AdLib, or on the General MIDI SoundFont if you have chosen one; the CD's own music is not played. Pilots and saved games are kept in each game's `saves` folder. EXTEND+9 shows the frame rate.
+A new game asks for a name: Fire takes the one offered.
 
-**The LucasArts adventures:** the cursor keys move the pointer, faster the longer you hold them; SYMBOL SHIFT is the left button and GRAPH the right one. A mouse works too. "." skips a line of talk, BREAK skips a scene, Space pauses, and + and - change how fast the text goes. EXTEND+5 opens the game's own menu, where you save, load and leave the game: in most of them, to save, choose Save, click a line, type a name and press Enter. In The Dig, the small button at the bottom left of the screen, or the right button, opens what you carry. Maniac Mansion, Zak McKracken, Loom and Indiana Jones and the Last Crusade have a save screen of their own on the same keys. In Maniac Mansion and Zak McKracken, EXTEND+1, 2 and 3 change who you play. On the pad, the D-pad moves the pointer, and the buttons can be changed on the Controls page. Saved games are kept in `lucasarts\saves`. With General MIDI chosen on the Sound page the music plays on the SoundFont's instruments. In Full Throttle, hold the left button on something to get the skull, fist and boot, move to the one you want and let go; the right button shows what you carry. In the fights on the road the pointer steers, the left button hits and the right one changes weapon; CAPS SHIFT+V wins a fight for you, as in the original. BREAK skips a film.
+</details>
 
-**Sierra adventures, Beneath a Steel Sky, Simon the Sorcerer, Lure of the Temptress, DreamWeb, Legend of Kyrandia:** each of these menu entries opens a list of the games in its folder: the cursor keys choose, Enter plays and BREAK goes back. In the games the cursor keys move the pointer, SYMBOL SHIFT is the left button and GRAPH the right one, and a mouse works too. BREAK skips a scene. The Sierra games use their own keys: EXTEND+5 saves and EXTEND+7 restores (type a name, press Enter), and the bar at the top of the screen has the rest. The early Sierra games are typed to ("open door", Enter) and the cursor keys walk. In Beneath a Steel Sky EXTEND+5 opens the control panel, where you save and restore, and "." skips a line of talk. In Simon the Sorcerer the postcard in what you carry saves and restores. In Lure of the Temptress EXTEND+5 saves and EXTEND+7 restores: point at a line, click, type a name and press Enter; BREAK asks whether to leave. In the Kyrandia games the Options button at the bottom left has save, load and the settings. DreamWeb saves and loads from its own disk screen. Saved games are kept in a `saves` folder inside each game's own folder.
+<details>
+<summary><b>Wolfenstein 3D and Spear of Destiny</b></summary>
 
-**Rebel Assault 1 and 2:** the cursor keys steer the ship or the sight, SYMBOL SHIFT fires, and GRAPH is the second button (in Rebel Assault II, take cover). In the menus the cursor keys choose, Enter or SYMBOL SHIFT accepts and BREAK goes back. BREAK also skips a film. In Rebel Assault II, Space pauses. On the pad, the D-pad steers, B fires and C is the second button; the buttons can be changed on the Controls page. A mouse works too. Rebel Assault keeps the last chapter you reached: EXTEND+5 goes on from it. Rebel Assault II starts with a new pilot: type a name on the keyboard and press Enter. It keeps your pilots' progress by itself. Both are kept in `lucasarts\saves`.
+| | Keyboard | Pad |
+| --- | --- | --- |
+| Move | cursor keys, or W A S D | D-pad |
+| Fire | SYMBOL SHIFT | B |
+| Open doors, push walls | Space or E | C |
+| Run | CAPS SHIFT | A |
+| Strafe (hold) | GRAPH | Y |
+| Weapons | 1 to 4, or [ and ] | X and Z |
+| Save, load | EXTEND + 2, EXTEND + 3 | |
+| Game's menu | BREAK | Start |
 
-**Pi Zero memory:** 0.61 tried sending the Next's pages to the Pi in one quick stream, but on a real Next the Pi misread too many of them (Tomb Raider's textures came out scrambled), so from 0.63 the pages go a word at a time again, as before. New in 0.65: when Tomb Raider hands the Pi a batch of work, only the part of the last page that holds it is sent, not the whole page, so the Next spends much less time waiting on the link and Tomb Raider runs faster (about 15% in busy views). The core, the Pi's program (`pilink.bin`) and the game must all be from 0.65 for this; with any older one, whole pages go as before.
+In the game's own menus, Fire or Use accepts and Start goes back. The music is always AdLib.
 
-**The Next's keyboard:** CAPS SHIFT is Shift, SYMBOL SHIFT is Ctrl, GRAPH is Alt, CAPS LOCK is Tab, EDIT and BREAK are Esc. EXTEND with a number is F1 to F10. EXTEND with V, B, N and M gives / \ [ and ], and EXTEND with C gives ` (which opens Quake's console).
+</details>
 
-**The Next's buttons:** Drive opens the menu, NMI is Esc, Reset starts the game again (hold it for two seconds to go back to the Next).
+<details>
+<summary><b>Duke Nukem 3D</b></summary>
+
+| | Keyboard | Pad |
+| --- | --- | --- |
+| Move | cursor keys, or W A S D | D-pad |
+| Fire | SYMBOL SHIFT, or left mouse button | B |
+| Open doors, press switches | Space or E, or middle mouse button | C |
+| Run | CAPS SHIFT | A |
+| Strafe (hold) | GRAPH | Y |
+| Jump | / or Q, or right mouse button | X |
+| Crouch | Z | Y + X (hold) |
+| Weapons | 1 to 0, or P and ] | Z for the next |
+| Choose a thing you carry | ; and ' | Y + Z |
+| Use it | Enter | Y + C |
+| Look up, down | Page Up, Page Down | |
+| Map | CAPS LOCK | Mode |
+| Save, load | EXTEND + 2, EXTEND + 3 | |
+| Game's menu | BREAK | Start |
+
+</details>
+
+<details>
+<summary><b>Quake</b></summary>
+
+| | Keyboard | Pad |
+| --- | --- | --- |
+| Move | cursor keys | D-pad |
+| Fire | SYMBOL SHIFT, or left mouse button | B |
+| Jump | Space | C |
+| Run | CAPS SHIFT | A |
+| Strafe (hold) | GRAPH | Y |
+| Step sideways | , and . | |
+| Weapons | 1 to 8, or [ and / | X and Z |
+| Look up, down | A, Z, or the mouse | |
+| Swim up, down | D, C | |
+| Smaller, bigger view | - and = | |
+| Quick save, load | EXTEND + 6, EXTEND + 9 | |
+| Console | EXTEND + C | |
+| Game's menu | BREAK | Start |
+
+The right mouse button walks forward. A smaller view is quicker.
+
+</details>
+
+<details>
+<summary><b>Descent and Descent II</b></summary>
+
+| | Keyboard | Pad |
+| --- | --- | --- |
+| Turn, tip up and down | cursor keys, or the mouse | D-pad |
+| Forwards, backwards | A, Z | Z, Y |
+| Slide (hold) | GRAPH + cursor keys | X + D-pad |
+| Bank | Q and E | |
+| Fire | SYMBOL SHIFT | B |
+| Fire a missile | Space | C |
+| Choose a gun, a missile | 1 to 5, 6 to 0 | |
+| Flare, bomb | F, B | A for a flare |
+| Map | CAPS LOCK | Mode |
+| Look behind | R | |
+| Change the cockpit | EXTEND + 3 | |
+| Afterburner, headlight (Descent II) | S, H | |
+| Menu: save, load, options, leave | BREAK | Start |
+
+- In the menus, SYMBOL SHIFT or Enter chooses. BREAK skips a briefing or a film.
+- The first time, the game asks for a pilot's name: press Enter to be called PILOT.
+- An add-on mission is offered at New Game, once you have chosen it in the core's menu.
+- The games are for one player here. The CD's own music is not played.
+- Pilots and saved games are kept in each game's `saves` folder.
+
+</details>
+
+### Action, strategy and pinball
+
+<details>
+<summary><b>Theme Park</b></summary>
+
+A mouse is best, but a pad is enough.
+
+| | Keyboard | Pad |
+| --- | --- | --- |
+| Move the pointer | mouse | D-pad, faster the longer you hold it |
+| Left, right button | keypad 0 and full stop, or the mouse | B, C |
+| Move the view | cursor keys | |
+| Open and close the park | O | Z |
+| Time slower, faster | - and + | Y, X |
+| Pause | P | |
+| Shops, rides, staff | EXTEND + 5, 6, 7 | |
+| Save, load | GRAPH + S, GRAPH + L | |
+| Cancel, Enter | BREAK, Enter | A, Start |
+
+Click at the very top of the screen for the game's own menu, which has ten places for saved games.
+
+</details>
+
+<details>
+<summary><b>Fade to Black</b></summary>
+
+| | Keyboard | Pad |
+| --- | --- | --- |
+| Move Conrad | cursor keys | D-pad |
+| Draw, put away the gun | GRAPH | Z |
+| Shoot | SYMBOL SHIFT | B |
+| Reload | Enter | A |
+| Open, press, talk | Space | C |
+| Jump | J | Y |
+| Walk (steps sideways with the gun out) | CAPS SHIFT | X |
+| What you carry | I | Mode |
+| Change the group, use the chosen thing | CAPS LOCK, U | |
+| Use things 1 to 5 | 1 to 5 | |
+| Fog, shading on or off | EXTEND + 1, EXTEND + 2 | |
+| Game's menu: save and load | BREAK | Start |
+
+For more speed, set **Game options**, then **Detail**, to low in the core's menu.
+
+</details>
+
+<details>
+<summary><b>Tomb Raider</b></summary>
+
+| | Keyboard | Pad |
+| --- | --- | --- |
+| Move Lara | cursor keys | D-pad |
+| Action: grab, use, shoot | SYMBOL SHIFT | B |
+| Jump | GRAPH or J | C |
+| Walk | CAPS SHIFT | X |
+| Draw, put away the guns | Space | A |
+| Roll | A | Z |
+| Look around | C | Y |
+| Inventory: save and load | BREAK | Start |
+| Choose in the inventory | Enter | Mode |
+| Quick save, load | 5, 9 | |
+
+The films between levels are not shown.
+
+</details>
+
+<details>
+<summary><b>Magic Carpet</b></summary>
+
+| | Keyboard | Pad |
+| --- | --- | --- |
+| Steer | cursor keys | D-pad |
+| Faster, slower | W, S | A, X |
+| Slide left, right | A, D | |
+| Left hand's spell | SYMBOL SHIFT or Z | B |
+| Right hand's spell | GRAPH or X | C |
+| Spell book and map | Enter | Y |
+| Fly again after you are killed | Space | Z |
+| Pause | P | Mode |
+| Leave the level | BREAK | Start |
+
+- In the menus the cursor keys or a mouse move the pointer, SYMBOL SHIFT or Enter clicks, and GRAPH is the right button.
+- The first time, choose your language and press Enter, then Enter again on the sound page.
+- Saved games are kept in `magiccarpet\saves`.
+
+</details>
+
+<details>
+<summary><b>System Shock</b></summary>
+
+| | Keyboard | Pad |
+| --- | --- | --- |
+| Move the pointer | cursor keys, or the mouse | D-pad |
+| Left, right button | SYMBOL SHIFT, GRAPH | B, C |
+| Walk forward, back | W, S | A, X |
+| Turn left, right | Z, C | Y, Z |
+| Slide left, right | A, D | |
+| Lean left, right, straighten up | Q, E, X | |
+| Look up, down | R, V | |
+| Stand, crouch, lie down | T, G, B | |
+| Jump | Space | |
+| Cursor keys or D-pad: walk or point | K | Mode |
+| Look around with the mouse | F | |
+| Full-screen view | 2 | |
+| Options: save and load | BREAK | Start |
+
+Double-click a thing to use it, or a door's button to open it. The right button fires. Saved games are kept in `systemshock\saves`.
+
+</details>
+
+<details>
+<summary><b>Dune II</b></summary>
+
+| | Keyboard | Pad |
+| --- | --- | --- |
+| Move the pointer | cursor keys, or the mouse | D-pad |
+| Left, right button | SYMBOL SHIFT, GRAPH | B, C |
+| Scroll the map | CAPS SHIFT + cursor keys | A + D-pad |
+| Next unit | CAPS LOCK | X |
+| Attack, move | A, M | Z, Y |
+| Retreat, guard | R, G | |
+| Mentat | EXTEND + 1 | |
+| Options: save and load | EXTEND + 2 | Start |
+| Building list | EXTEND + 3 | |
+| Cancel | BREAK | Mode |
+
+- Moving the pointer to the edge of the screen scrolls the map too. Space skips the films.
+- The game is in the language chosen in its own setup program: English, French or German.
+- Saved games are kept in `dune2\saves`.
+
+</details>
+
+<details>
+<summary><b>Command & Conquer</b></summary>
+
+| | Keyboard | Pad |
+| --- | --- | --- |
+| Move the pointer | cursor keys, or the mouse | D-pad |
+| Left, right button | SYMBOL SHIFT, GRAPH | B, C |
+| Scroll the map | CAPS SHIFT + cursor keys | A + D-pad |
+| Go to your base | H | Mode |
+| Stop | S | Z |
+| Next unit | N | X |
+| All units on the screen | E | Y |
+| Guard, scatter | G, X | |
+| Repair, sell | T, Y | |
+| Move through the building list | , and . | |
+| Make a team, choose it again | C + a number, the number | |
+| Fire on anything (hold) | C + click | |
+| Drive over it (hold) | Z + click | |
+| Options: save and load | BREAK | Start |
+
+- Click a unit to choose it, or hold the left button and draw a box around several. Then click where they should go or what they should attack. The right button lets them go.
+- Moving the pointer to the edge of the screen scrolls the map too.
+- Click SIDEBAR at the top right for the building list.
+- BREAK skips a film.
+- There are the two campaigns, the skirmish at Multiplayer game, and [games over the internet](#command--conquer-and-red-alert-over-the-internet).
+- Saved games are kept in `cnc\saves`. A save without a name is given one.
+
+</details>
+
+<details>
+<summary><b>Red Alert</b></summary>
+
+Everything works as in Command & Conquer above. F also makes the chosen units keep their formation.
+
+- The game takes about 20 seconds to start. BREAK skips a film.
+- Choose the difficulty and then the side, Allied or Soviet.
+- With the add-ons' files on the card, their missions are at Counterstrike and Aftermath in the menu.
+- Saved games are kept in `redalert\saves`.
+
+</details>
+
+<details>
+<summary><b>Pinball Dreams</b></summary>
+
+| | Keyboard | Pad |
+| --- | --- | --- |
+| Left flipper | CAPS SHIFT, or cursor left | A, or left |
+| Right flipper | SYMBOL SHIFT, or cursor right | C, or right |
+| Plunger: hold, then let go | cursor down | Z, or down |
+| Nudge the table | Space | B |
+| Start a game | Enter, or 1 to 8 for that many players | Start |
+| Pause | P | Mode |
+| Music on or off | M | Y |
+| Give up, leave the table | BREAK | X |
+
+- In the menu, the cursor keys choose a table, the best scores, the options or Quit, and Enter accepts. 1 to 4 go straight to a table.
+- The options are three or five balls, the table's angle and the music.
+- Nudge too much and the table tilts.
+- For a best score, type your three initials. On the pad, left and right change the letter and B takes it.
+- Options and best scores are kept in `pinball\saves`.
+
+</details>
+
+<details>
+<summary><b>Pinball Fantasies</b></summary>
+
+The controls are the same as in Pinball Dreams, with these differences:
+
+- Enter or Start, pressed again before the first ball is lost, adds a player.
+- While paused, A changes the table's angle, S how the screen follows the ball, and the up and down cursor keys look round the table.
+- For your initials on the pad, up and down change the letter and B takes it.
+
+</details>
+
+### Adventures
+
+In all of these the cursor keys or a mouse move the pointer, faster the longer you hold a key.
+
+| | Keyboard | Pad |
+| --- | --- | --- |
+| Left, right button | SYMBOL SHIFT, GRAPH | B, C |
+| Skip a scene or film | BREAK | A |
+| Skip a line of talk (not in every game) | . | X |
+| Pause | | Start |
+
+<details>
+<summary><b>LucasArts adventures</b></summary>
+
+| | Keyboard |
+| --- | --- |
+| Game's menu: save, load, leave | EXTEND + 5 |
+| Pause | Space |
+| Text slower, faster | - and + |
+| Change who you play (Maniac Mansion, Zak McKracken) | EXTEND + 1, 2, 3 |
+
+- **To save,** in most of them: choose Save, click a line, type a name and press Enter.
+- **The Dig:** the right button, or the small button at the bottom left of the screen, opens what you carry.
+- **Full Throttle:** hold the left button on something to get the skull, fist and boot, move to the one you want and let go. The right button shows what you carry. In the fights on the road the pointer steers, the left button hits and the right one changes weapon. CAPS SHIFT + V wins a fight for you.
+- Saved games are kept in `lucasarts\saves`.
+
+</details>
+
+<details>
+<summary><b>Rebel Assault 1 and 2</b></summary>
+
+The cursor keys or D-pad steer the ship or the sight. The left button fires, and the right one is the second button: in Rebel Assault II it takes cover. In the menus the cursor keys choose, Enter accepts and BREAK goes back.
+
+- **Rebel Assault** keeps the last chapter you reached: EXTEND + 5 goes on from it.
+- **Rebel Assault II** starts with a new pilot: type a name on the keyboard and press Enter. It keeps your pilots' progress by itself. Space pauses.
+- Both are kept in `lucasarts\saves`.
+
+</details>
+
+<details>
+<summary><b>Sierra adventures</b></summary>
+
+The two Sierra entries in the menu each open a list of the games in your `sierra` folder: the cursor keys choose, Enter plays and BREAK goes back.
+
+- EXTEND + 5 saves and EXTEND + 7 loads: type a name and press Enter.
+- The bar at the top of the screen has the rest.
+- In the early games you type what to do ("open door", then Enter), and the cursor keys walk.
+- Saved games are kept in a `saves` folder inside each game's own folder.
+
+</details>
+
+<details>
+<summary><b>Beneath a Steel Sky, Simon the Sorcerer, Lure of the Temptress, DreamWeb, The Legend of Kyrandia</b></summary>
+
+**Adventures** and **Legend of Kyrandia** in the menu each open a list of the games found: the cursor keys choose, Enter plays and BREAK goes back.
+
+| Game | To save and load |
+| --- | --- |
+| Beneath a Steel Sky | EXTEND + 5 opens the control panel |
+| Simon the Sorcerer | use the postcard you carry |
+| Lure of the Temptress | EXTEND + 5 saves and EXTEND + 7 loads: click a line, type a name and press Enter. BREAK asks whether to leave |
+| DreamWeb | use its own disk screen |
+| The Legend of Kyrandia | the Options button at the bottom left |
+
+Saved games are kept in a `saves` folder inside each game's own folder.
+
+</details>
 
 ## Credits
 
